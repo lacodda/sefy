@@ -1778,12 +1778,9 @@ pub fn run(
         .command
         .split_first()
         .context("no command to run; name one after --")?;
-    Ok(crate::launch::replace_with(
-        program,
-        arguments,
-        password_env,
-        set,
-    )?)
+    // Only the failure comes back: wrapping the uninhabited success in `Ok`
+    // is unreachable code to rustc.
+    crate::launch::replace_with(program, arguments, password_env, set).map_err(Into::into)
 }
 
 /// One `--env VAR=REFERENCE[#FIELD]` of `sefy run`.
