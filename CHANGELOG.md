@@ -19,7 +19,7 @@ Any change that would break an existing file gets its own "Breaking Changes"
 section here, with the migration path or a plain statement that there is none.
 This paragraph survives regenerating the file.
 
-## [0.21.0] - 2026-11-11
+## [0.21.0] - 2026-12-09
 
 The window edits: **New item**, **Edit** and **Delete**, as the approved design has
 them. Adding, changing and removing an item no longer needs the command line; taking a
