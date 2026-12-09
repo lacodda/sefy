@@ -116,11 +116,11 @@ fn stand_in() -> &'static Path {
             .join("tests")
             .join("fixture_stand_in.rs.txt");
 
-        // Beside the test binary, so it is rebuilt whenever the target
-        // directory is cleaned and never lands in the packaged crate.
-        let mut output = std::env::current_exe().unwrap();
-        output.pop();
-        let output = output.join(format!("sefy-stand-in{}", std::env::consts::EXE_SUFFIX));
+        // In the directory cargo keeps for integration tests' own files, so it
+        // is rebuilt whenever the target directory is cleaned and never lands
+        // in the packaged crate.
+        let output = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("sefy-stand-in{}", std::env::consts::EXE_SUFFIX));
 
         let status = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
             .arg("--edition=2024")
@@ -140,14 +140,10 @@ fn stand_in() -> &'static Path {
     })
 }
 
-/// Path of the built plugin, beside the test binary.
+/// Path of the built plugin, as cargo names it: where the binary lands in the
+/// target directory is cargo's business and has moved before.
 fn plugin_binary() -> PathBuf {
-    let mut path = std::env::current_exe().unwrap();
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join(format!("sefy-plugin-sftp{}", std::env::consts::EXE_SUFFIX))
+    PathBuf::from(env!("CARGO_BIN_EXE_sefy-plugin-sftp"))
 }
 
 fn request(operation: &str, file: &Path, name: &str) -> String {

@@ -36,17 +36,10 @@ fn run_plugin(request: &str, repository: &Path, working_copy: &Path) -> (bool, S
     )
 }
 
-/// Path of the built plugin, beside the test binary.
+/// Path of the built plugin, as cargo names it: where the binary lands in the
+/// target directory is cargo's business and has moved before.
 fn plugin_binary() -> PathBuf {
-    let mut path = std::env::current_exe().unwrap();
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.join(format!(
-        "sefy-plugin-github{}",
-        std::env::consts::EXE_SUFFIX
-    ))
+    PathBuf::from(env!("CARGO_BIN_EXE_sefy-plugin-github"))
 }
 
 fn git(directory: Option<&Path>, arguments: &[&str]) -> String {
