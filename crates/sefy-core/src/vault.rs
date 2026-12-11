@@ -958,13 +958,29 @@ fn write_out(path: &Path, bytes: &[u8]) -> Result<()> {
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let failed = |source| Error::io(format!("cannot write {}", path.display()), source);
+    let failed = |source| {
+        Error::io(
+            format!("cannot write {}", path.display()),
+            without_temporary_name(source),
+        )
+    };
     let mut file = tempfile::NamedTempFile::new_in(directory).map_err(failed)?;
     file.write_all(bytes).map_err(failed)?;
     file.as_file().sync_all().map_err(failed)?;
     // Dropping what failed to persist removes the temporary file.
     file.persist(path).map_err(|error| failed(error.error))?;
     Ok(())
+}
+
+/// What went wrong, without the temporary file's name: tempfile adds
+/// `at path "…\.tmpXXXX"` to what it reports, which reads as a second
+/// destination nobody chose, and keeps the system's error only as text.
+fn without_temporary_name(error: std::io::Error) -> std::io::Error {
+    let said = error.to_string();
+    match said.split_once(" at path ") {
+        Some((what, _)) => std::io::Error::new(error.kind(), what.to_owned()),
+        None => error,
+    }
 }
 
 /// Sibling path holding the ciphertext until the rename makes it the vault.

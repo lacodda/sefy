@@ -151,12 +151,17 @@ fn a_kept_file_goes_out_whole_in_place_of_what_was_there() {
     ));
     assert!(!elsewhere.exists());
 
-    // A folder that is not there is an error, and leaves nothing behind.
+    // A folder that is not there is an error, and leaves nothing behind. It
+    // names the file asked for, and no other.
     let nowhere = out.path().join("missing").join("id_ed25519");
-    assert!(matches!(
-        vault.extract(file, &nowhere),
-        Err(Error::Io { .. })
-    ));
+    let error = vault.extract(file, &nowhere).unwrap_err();
+    assert!(matches!(error, Error::Io { .. }), "{error:?}");
+    let said = error.to_string();
+    assert!(said.starts_with("cannot write "), "{said}");
+    assert!(
+        !said.contains("at path"),
+        "the temporary file is named: {said}"
+    );
     assert_eq!(fs::read_dir(out.path()).unwrap().count(), 1);
 }
 
