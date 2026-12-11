@@ -651,3 +651,123 @@ fn every_command_has_a_reference_page() {
         );
     }
 }
+
+/// `site`, `base`, the crates' `homepage` and `documentation` and the npm
+/// page's `homepage` name the same place.
+///
+/// A docs site lives either on github.io under `/sefy` (needs `base`) or on a
+/// domain of its own from the root (`docs/public/CNAME`, no `base`). A mix of
+/// the two builds fine and serves bare HTML with every asset 404 - it lived on
+/// a sibling project's production site for a month with no gate noticing.
+#[test]
+fn the_docs_site_agrees_with_itself_about_where_it_lives() {
+    let astro = read("docs/astro.config.mjs");
+    let setting = |key: &str| {
+        astro
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//"))
+            .find_map(|line| line.strip_prefix(key))
+            .map(|value| value.trim().trim_end_matches(',').trim_matches(['\'', '"']).to_owned())
+    };
+    let site = setting("site:").expect("`site` not found in docs/astro.config.mjs");
+    let base = setting("base:");
+    let cname = fs::read_to_string(repo_root().join("docs/public/CNAME")).ok().map(|text| text.trim().to_owned());
+
+    let home = match &cname {
+        Some(domain) => {
+            assert_eq!(
+                site,
+                format!("https://{domain}"),
+                "docs/public/CNAME says `{domain}` but astro.config.mjs builds for `{site}`"
+            );
+            assert!(base.is_none(), "astro.config.mjs keeps `base` while {domain} serves from the root");
+            format!("https://{domain}/")
+        }
+        None => {
+            assert_eq!(
+                site, "https://lacodda.github.io",
+                "no docs/public/CNAME, so the site must build for lacodda.github.io"
+            );
+            assert_eq!(
+                base.as_deref(),
+                Some("/sefy"),
+                "a github.io project site needs `base: '/sefy'`, or every asset resolves to the wrong path"
+            );
+            "https://lacodda.github.io/sefy/".to_owned()
+        }
+    };
+
+    for (file, section, key) in
+        [("Cargo.toml", "[workspace.package]", "homepage"), ("Cargo.toml", "[workspace.package]", "documentation")]
+    {
+        assert_eq!(
+            manifest_field(file, section, key),
+            home,
+            "{key} in {file} sends crates.io readers somewhere other than where the docs are served"
+        );
+    }
+    assert_eq!(
+        json_field("npm/package.json", "homepage"),
+        home,
+        "the npm page's homepage is not where the docs are served"
+    );
+}
+
+/// Every page of the docs site, by its path under the repository.
+fn docs_pages() -> Vec<(String, String)> {
+    fn walk(dir: &Path, out: &mut Vec<(String, String)>) {
+        for entry in fs::read_dir(dir).unwrap_or_else(|e| panic!("cannot read {}: {e}", dir.display())) {
+            let path = entry.expect("cannot read a directory entry").path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "md" || ext == "mdx") {
+                let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+                out.push((path.display().to_string(), text));
+            }
+        }
+    }
+    let mut pages = Vec::new();
+    walk(&repo_root().join("docs/src/content/docs"), &mut pages);
+    pages
+}
+
+/// The transports' versions in sample output are the release's.
+///
+/// `sefy plugin list` and `sefy doctor` print each transport's version, and
+/// the pages show that output. The release engine bumps a version written
+/// after the product's name; `github  0.22.0` is neither, so these were
+/// bumped by hand, and a release that forgot one would show last month's
+/// number as what the release installs.
+#[test]
+fn sample_output_names_the_transports_of_this_release() {
+    let version = workspace_version();
+    let mut seen = 0;
+    for (file, text) in docs_pages() {
+        for (number, line) in text.lines().enumerate() {
+            let words: Vec<&str> = line.split([' ', ',']).filter(|word| !word.is_empty()).collect();
+            for pair in words.windows(2) {
+                let [name, value] = pair else { continue };
+                if !matches!(*name, "github" | "sftp") {
+                    continue;
+                }
+                let is_version =
+                    value.split('.').count() == 3 && value.split('.').all(|part| part.parse::<u32>().is_ok());
+                if !is_version {
+                    continue;
+                }
+                seen += 1;
+                assert_eq!(
+                    *value,
+                    version,
+                    "{file}:{}: the {name} transport is shown at {value}, and this release is {version}",
+                    number + 1
+                );
+            }
+        }
+    }
+    assert!(
+        seen > 0,
+        "no transport version found in the docs' sample output; has `sefy plugin list` changed its shape?"
+    );
+}
