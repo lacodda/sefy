@@ -191,7 +191,7 @@ fn all_three_masters_reach_the_icon() {
 ///
 /// A copy under `assets/` beside the SVG masters is the obvious thing to add
 /// back — it is where the rest of the artwork lives — and it is exactly what
-/// would let the icon Explorer shows drift from the one the exporter draws.
+/// would let the icon Explorer shows drift from the one `lyrn assets` draws.
 #[test]
 fn the_icon_has_no_second_copy() {
     let stray = repo_root().join("assets/icon.ico");
@@ -205,7 +205,7 @@ fn the_icon_has_no_second_copy() {
 /// The docs site shows the mark the repository holds, level for level.
 ///
 /// The site keeps its own copies because Astro wants them under `docs/`, and
-/// they are copies, so they can go stale: the exporter rewrites the artwork in
+/// they are copies, so they can go stale: `lyrn assets` rewrites the artwork in
 /// `assets/` and the site keeps serving last month's. The pairing also fixes
 /// which level goes where — the header takes the L tile, the favicon the S
 /// one, and swapping them puts a solid coloured block in a 40px header, which
@@ -222,7 +222,7 @@ fn the_docs_site_carries_the_same_mark_as_the_repository() {
         assert!(
             from_site == from_repo,
             "{site} differs from {repo}; the docs site shows a different mark \
-             than the repository - re-run the asset exporter"
+             than the repository - run `lyrn assets`"
         );
     }
 }
