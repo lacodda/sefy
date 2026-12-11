@@ -81,6 +81,24 @@ jobs:
       - name: Build on the declared MSRV
         run: cargo check --workspace ${{ steps.msrv.outputs.exclude }} --all-targets --all-features
 
+  # The npm wrapper unpacks the release archive on the user's machine, from
+  # whatever shell npm was started in: each system's own way of doing it is
+  # held here, Windows above all.
+  npm:
+    name: npm wrapper (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm test
+        working-directory: npm
+
   # The desktop app's page: types, the line's lint rules, and its tests.
   gui:
     name: desktop app (frontend)

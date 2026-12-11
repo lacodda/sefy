@@ -30,7 +30,8 @@
   ],
   "scripts": {
     "prepack": "node -e \"require('fs').copyFileSync('../README.md','README.md')\"",
-    "postinstall": "node install.js"
+    "postinstall": "node install.js",
+    "test": "node --test test/unpack.test.js"
   },
   "os": [
     "win32",

@@ -21,6 +21,43 @@ const TARGETS = {
 const exe = process.platform === "win32" ? "sefy.exe" : "sefy";
 const exePath = path.join(__dirname, exe);
 
+// The tar that unpacks the archive, named so that nothing on the user's
+// machine can stand in for it. On Windows that is the system's own bsdtar,
+// which reads zip, by absolute path: a GNU tar earlier on PATH (Git Bash
+// ships one) cannot read zip, and PowerShell - the previous way in - loads
+// whichever Archive module PSModulePath names first, which under
+// PowerShell 7 is a module Windows PowerShell cannot run.
+function systemTar() {
+  if (process.platform !== "win32") return "tar";
+  const root = process.env.SystemRoot || process.env.windir || "C:\\Windows";
+  return path.join(root, "System32", "tar.exe");
+}
+
+// Unpacks a release archive lying in `dir` and leaves the binary at
+// `dir/<exe>`: the archive holds one directory, `name`, with the binary and
+// its neighbours, and only the binary is kept. Throws on any failure, so the
+// caller decides how to report it.
+function unpack(dir, archiveFile, name) {
+  const flags = archiveFile.endsWith(".zip") ? "-xf" : "-xzf";
+  // The archive goes by its name relative to `dir`: a GNU tar reads `C:` in an
+  // absolute Windows path as a remote host.
+  const result = spawnSync(systemTar(), [flags, archiveFile], { cwd: dir, stdio: "inherit" });
+  if (result.error) {
+    throw new Error(`cannot run ${systemTar()}: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(`${systemTar()} could not extract ${archiveFile} (exit ${result.status})`);
+  }
+  const target = path.join(dir, exe);
+  fs.renameSync(path.join(dir, name, exe), target);
+  fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+  fs.rmSync(path.join(dir, archiveFile), { force: true });
+  if (process.platform !== "win32") {
+    fs.chmodSync(target, 0o755);
+  }
+  return target;
+}
+
 function download(url, file, redirects, done) {
   if (redirects > 5) return done(new Error("too many redirects"));
   https
@@ -51,38 +88,23 @@ function install(done) {
   const [target, ext] = entry;
   const name = `sefy-${TAG}-${target}`;
   const url = `https://github.com/${REPO}/releases/download/${TAG}/${name}.${ext}`;
-  const archive = path.join(__dirname, `archive.${ext}`);
+  const archiveFile = `archive.${ext}`;
 
   console.log(`sefy-cli: downloading ${url}`);
-  download(url, archive, 0, (err) => {
+  download(url, path.join(__dirname, archiveFile), 0, (err) => {
     if (err) {
       console.error(`sefy-cli: download failed: ${err.message}`);
       process.exit(1);
     }
-    // Extraction must not depend on which tar happens to be first in PATH
-    // (Git Bash ships a GNU tar that cannot read zip): zip goes through
-    // PowerShell's Expand-Archive, tar.gz through tar on Unix systems.
-    const result =
-      ext === "zip"
-        ? spawnSync(
-            "powershell.exe",
-            ["-NoProfile", "-NonInteractive", "-Command", "Expand-Archive -LiteralPath 'archive.zip' -DestinationPath . -Force"],
-            { cwd: __dirname, stdio: "inherit" },
-          )
-        : spawnSync("tar", ["-xzf", `archive.${ext}`], { cwd: __dirname, stdio: "inherit" });
-    if (result.status !== 0) {
-      console.error("sefy-cli: cannot extract the archive");
+    try {
+      unpack(__dirname, archiveFile, name);
+    } catch (error) {
+      console.error(`sefy-cli: cannot extract the archive: ${error.message}`);
       process.exit(1);
-    }
-    fs.renameSync(path.join(__dirname, name, exe), exePath);
-    fs.rmSync(path.join(__dirname, name), { recursive: true, force: true });
-    fs.rmSync(archive, { force: true });
-    if (process.platform !== "win32") {
-      fs.chmodSync(exePath, 0o755);
     }
     console.log(`sefy-cli: installed sefy ${TAG}`);
     done();
   });
 }
 
-module.exports = { install, exePath };
+module.exports = { install, unpack, systemTar, exePath };
