@@ -78,6 +78,9 @@ Fields: **`number`**, `holder`, `expires`, **`cvv`**, **`pin`**, `notes`.
 | `--notes <TEXT>` | Bank, account, anything else. |
 | `--no-cvv` | Do not ask for the CVV. |
 | `--no-pin` | Do not ask for the PIN. |
+| `--number-env <VAR>` | Read the card number from this variable instead of asking. |
+| `--cvv-env <VAR>` | Read the CVV from this variable instead of asking. |
+| `--pin-env <VAR>` | Read the PIN from this variable instead of asking. |
 | `--tag <TAG>` | Tags. |
 
 ```console
@@ -96,6 +99,11 @@ nothing does the same. Nothing typed is nothing stored — the field is left out
 rather than kept empty, since "there is none" and "it is the empty string" are
 different claims.
 
+A script that has the values already names the variables holding them with
+`--number-env`, `--cvv-env` and `--pin-env`, as it names the master password's
+with `--password-env`: the value reaches sefy without passing through a command
+line.
+
 The month is kept as the month it names, `2029-01`, which is what
 [`sefy audit`](/sefy/reference/audit/) counts from; [`fill`](/sefy/reference/fill/)
 hands it to a payment form as printed again. Up to 0.14.0 this field was called
@@ -113,6 +121,7 @@ Fields: **`private-key`**, **`passphrase`**, `public-key`, `host`, `notes`.
 | `--host <HOST>` | Where the key is used. |
 | `--notes <TEXT>` | Anything else worth remembering. |
 | `--no-passphrase` | Do not ask for the passphrase; for a key that has none. |
+| `--passphrase-env <VAR>` | Read the passphrase from this variable instead of asking. |
 | `--tag <TAG>` | Tags. |
 
 ```console
@@ -133,7 +142,7 @@ Storing the key as a file instead is still a reasonable choice when what you
 want back is a file on disk with its own path; see
 [Keeping ssh keys in a vault](/sefy/guides/ssh-keys/).
 
-## `sefy add wifi <TITLE>`, `api-token`, `bank`
+## `sefy add wifi`, `sefy add api-token`, `sefy add bank`
 
 Three kinds that are nothing but their fields, and take them the same way:
 public fields with `--set NAME=VALUE`, secret ones asked for one after another.
@@ -159,6 +168,10 @@ added "home" as 2
 $ sefy add api-token ci --set url=https://example.com/settings/tokens --set expires=2027-01-31
 token (the token itself; empty to leave out):
 added "ci" as 3
+
+$ sefy add bank savings --set bank="Example Bank" --set holder="A LOVELACE" --tag money
+account (account number or IBAN; empty to leave out):
+added "savings" as 4
 ```
 
 `expires` is the last day the record works, `2027-01-31`, or a month,
