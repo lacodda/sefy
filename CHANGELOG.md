@@ -19,6 +19,54 @@ Any change that would break an existing file gets its own "Breaking Changes"
 section here, with the migration path or a plain statement that there is none.
 This paragraph survives regenerating the file.
 
+## [0.23.0] - 2026-12-11
+
+The repository on the line's standard, and a release that proves what it put out.
+
+**Audits on every push and every Monday.** `cargo deny` holds the crates to the
+advisory database and to the licenses the project accepts; `pnpm audit` and the same
+license list hold the window's packages, and `pnpm audit` the docs site's. An advisory
+with no fixed version yet is accepted in the configuration with its reason beside it -
+three, all in the site's build tooling. Dependabot stays off (ADR-0016): dependencies
+are updated by hand, in one commit, majors included.
+
+**Dependencies.** rusqlite 0.44 brings the bundled SQLite past the C library's
+advisory RUSTSEC-2026-0459; the refreshed lock closes the cookie, serde_json and url
+advisories and four yanked crates. Tauri 2.13, windows 0.101, dowel-ui 1.5.
+
+**The npm package carries the transports.** It kept `sefy` alone and deleted
+`sefy-plugin-github` and `sefy-plugin-sftp` from the archive, so `sefy sync`
+installed through npm had nothing to call. They stay beside the binary in the
+package, and sefy runs with that directory at the end of `PATH`: found after any
+installed by hand, removed with the package, always of the same release.
+
+**The installers.** `install.ps1` unpacks with the system's `tar.exe`, by its full
+path - `Expand-Archive` failed in Windows PowerShell started from PowerShell 7. With
+`SEFY_NO_PATH=1` both installers put the binary alone into `SEFY_INSTALL_DIR` and leave
+the `PATH`, the transports and the desktop app as they are.
+
+**The release.** Nothing reaches crates.io or npm before the release page has every
+file: the publish workflow waits for the release workflow on the tag's commit.
+`release.toml` names the packages, the six files of the release page and the install,
+for the line's release tooling; the tests hold the docs site's address and the
+transports' versions in sample output to the release.
+
+The mark's rasters and the executable's icon are drawn by `lyrn assets`, by the line's
+rule. The `add` page names the options a script passes secrets through
+(`--number-env`, `--cvv-env`, `--pin-env`, `--passphrase-env`) and `sefy add bank`;
+the ssh-key guide adds a key the way `sefy add ssh-key` takes it now.
+
+### Breaking Changes
+
+**Vault files: none.** The file format is still version 1 and the database schema is
+unchanged at 5.
+
+The minimum Rust for `cargo install sefy` is 1.89, which rusqlite 0.44 needs.
+
+For code built on `sefy-core`: `Vault::save` and `db::dump` take the vault and the
+connection mutably - SQLite may hand back its own pages, and nothing may write to them
+while they are read.
+
 ## [0.22.0] - 2026-12-11
 
 The window and the command line on par for a single item and the vault's settings:
