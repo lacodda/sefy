@@ -14,7 +14,7 @@ import {
   ConfirmDialogTitle,
 } from '@/components/ui/confirm-dialog'
 import * as ipc from '@/ipc'
-import type { CardBody, CardField, Failure, ItemCard, VersionRow } from '@/ipc'
+import type { CardBody, CardField, Failure, ItemCard, Saved, VersionRow } from '@/ipc'
 import { CopyButton, unexpected } from '@/lib/copies'
 import { Button } from '@/components/ui/button'
 import { ago, nowSeconds, size } from '@/lib/format'
@@ -181,11 +181,17 @@ function Body({
   id,
   body,
   version,
+  restoreLabel,
+  onRestoreField,
   onFailure,
 }: {
   id: number
   body: CardBody
   version?: string
+  /** How the button that brings one field of this version back is named. */
+  restoreLabel?: (name: string) => string
+  /** Brings one field of this version back: offered on an earlier version. */
+  onRestoreField?: (name: string) => void
   onFailure: (failure: Failure) => void
 }) {
   switch (body.shape) {
@@ -205,24 +211,78 @@ function Body({
       return (
         <div className="flex flex-col gap-3">
           {body.fields.map((field) => (
-            <Field key={field.name} id={id} field={field} version={version} onFailure={onFailure} />
+            <Field
+              key={field.name}
+              id={id}
+              field={field}
+              version={version}
+              restoreLabel={restoreLabel?.(field.name)}
+              onRestore={onRestoreField === undefined ? undefined : () => onRestoreField(field.name)}
+              onFailure={onFailure}
+            />
           ))}
         </div>
       )
     case 'file':
-      return (
-        <section aria-label={text.card.file} className="flex flex-col gap-1.5">
-          <Label>{text.card.file}</Label>
-          <Line>
-            <span className="min-w-0 flex-1 truncate font-mono text-sm text-text">{body.filename}</span>
-            <span className="font-mono text-xs text-dim">{size(body.size)}</span>
-          </Line>
-          <p className="text-xs text-dim">{text.card.fileHint}</p>
-        </section>
-      )
+      return <FileBody id={id} filename={body.filename} bytes={body.size} current={version === undefined} onFailure={onFailure} />
     case 'unknown':
       return <p className="text-sm text-dim">{text.card.unknown}</p>
   }
+}
+
+/**
+ * A file kept in the vault, and Save as: the process asks the system where it
+ * goes and writes it there, so its bytes never come to the page. An earlier
+ * version's file is brought back first; Save as writes the item as it is.
+ */
+function FileBody({
+  id,
+  filename,
+  bytes,
+  current,
+  onFailure,
+}: {
+  id: number
+  filename: string
+  bytes: number
+  current: boolean
+  onFailure: (failure: Failure) => void
+}) {
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState<Saved | null>(null)
+
+  const save = () => {
+    setSaving(true)
+    ipc
+      .saveFile(id)
+      .then((done) => {
+        if (done !== null) setSaved(done)
+      })
+      .catch((cause: unknown) => onFailure(ipc.isFailure(cause) ? cause : unexpected(cause)))
+      .finally(() => setSaving(false))
+  }
+
+  return (
+    <section aria-label={text.card.file} className="flex flex-col gap-1.5">
+      <Label>{text.card.file}</Label>
+      <Line>
+        <span className="min-w-0 flex-1 truncate font-mono text-sm text-text">{filename}</span>
+        <span className="font-mono text-xs text-dim">{size(bytes)}</span>
+        {current ? (
+          <Button size="sm" disabled={saving} onClick={save} className="shrink-0">
+            {saving ? text.card.savingFile : text.card.saveAs}
+          </Button>
+        ) : null}
+      </Line>
+      {saved === null ? (
+        <p className="text-xs text-dim">{text.card.fileHint}</p>
+      ) : (
+        <Alert tone="good" role="status">
+          <span className="break-all">{text.card.savedTo(saved.path, size(saved.size))}</span>
+        </Alert>
+      )}
+    </section>
+  )
 }
 
 function Label({ children }: { children: string }) {
@@ -235,21 +295,35 @@ function Line({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** One field of a record. */
+/** One field of a record; of an earlier version, with the way to bring it back
+ * by itself. */
 function Field({
   id,
   field,
   version,
+  restoreLabel,
+  onRestore,
   onFailure,
 }: {
   id: number
   field: CardField
   version?: string
+  restoreLabel?: string
+  onRestore?: () => void
   onFailure: (failure: Failure) => void
 }) {
   return (
     <section aria-label={field.name} className="flex flex-col gap-1.5">
-      <Label>{field.name}</Label>
+      {onRestore === undefined ? (
+        <Label>{field.name}</Label>
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <Label>{field.name}</Label>
+          <Button variant="link" aria-label={restoreLabel} onClick={onRestore} className="text-xs">
+            {text.card.restoreFieldShort}
+          </Button>
+        </div>
+      )}
       {field.shape === 'plain' ? (
         <Line>
           <span className="min-w-0 flex-1 truncate font-mono text-sm text-text" title={field.value}>
@@ -441,7 +515,8 @@ function History({
 }) {
   const [versions, setVersions] = useState<VersionRow[] | null>(null)
   const [opened, setOpened] = useState<string | null>(null)
-  const [restored, setRestored] = useState<number | null>(null)
+  // What the last Bring back did, in words.
+  const [said, setSaid] = useState<string | null>(null)
 
   useEffect(() => {
     let live = true
@@ -464,8 +539,19 @@ function History({
     ipc
       .restore(id, version.uuid)
       .then((changed) => {
-        if (changed) setRestored(version.number)
+        if (changed) setSaid(text.card.restored(version.number))
       })
+      .catch((cause: unknown) => onFailure(ipc.isFailure(cause) ? cause : unexpected(cause)))
+  }
+
+  // One field of a version, as `sefy restore --field`: the others keep what
+  // they hold now.
+  const restoreField = (version: VersionRow, name: string) => {
+    ipc
+      .restore(id, version.uuid, name)
+      .then((changed) =>
+        setSaid(changed ? text.card.restoredField(name, version.number) : text.card.alreadyField(name, version.number)),
+      )
       .catch((cause: unknown) => onFailure(ipc.isFailure(cause) ? cause : unexpected(cause)))
   }
 
@@ -473,9 +559,9 @@ function History({
 
   return (
     <section aria-label={text.card.history} className="flex flex-col gap-2">
-      {restored === null ? null : (
+      {said === null ? null : (
         <Alert tone="good" role="status">
-          {text.card.restored(restored)}
+          {said}
         </Alert>
       )}
       {(versions ?? []).toReversed().map((version) => {
@@ -506,6 +592,8 @@ function History({
                   id={id}
                   body={version.body}
                   version={version.current ? undefined : version.uuid}
+                  restoreLabel={(name) => text.card.restoreField(name, version.number)}
+                  onRestoreField={version.current ? undefined : (name) => restoreField(version, name)}
                   onFailure={onFailure}
                 />
                 {version.current ? null : (

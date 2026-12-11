@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,7 +22,7 @@ import { PasswordField } from '@/components/ui/password-field'
 import { Spinner } from '@/components/ui/spinner'
 import { StatusDot } from '@/components/ui/status-dot'
 import * as ipc from '@/ipc'
-import type { Failure, Transfer, Transport, Transports, VaultStatus } from '@/ipc'
+import type { Failure, Operation, Transfer, Transport, Transports, Underway, VaultStatus } from '@/ipc'
 import { unexpected } from '@/lib/copies'
 import { ago, count, nowSeconds } from '@/lib/format'
 import { text } from '@/text'
@@ -34,8 +35,12 @@ interface Props {
   onOpenHistory: (id: number) => void
 }
 
+/** The event the process sends when a transfer ended, however it ended
+ * (`session::TRANSFER_ENDED` in src-tauri/src/session.rs). */
+export const TRANSFER_ENDED_EVENT = 'transfer-ended'
+
 /** What is being done through which transport, while it is. */
-type Busy = { transport: string; what: 'sync' | 'push' } | null
+type Busy = { transport: string; what: Operation } | null
 
 /**
  * The transports on this machine, and what the last transfer through one did.
@@ -50,11 +55,20 @@ type Busy = { transport: string; what: 'sync' | 'push' } | null
  * What came down is shown once, here, for as long as the vault stays unlocked,
  * with one thing singled out: an item changed on both machines. Nothing was
  * thrown away, and the row goes to the version that was kept (ADR-0013).
+ *
+ * A transfer outlives the screen that started it: the process says what is
+ * under way, and when it ends, so a screen that was left and came back shows
+ * it running rather than offering to start another.
  */
 export function Sync({ status, revision = 0, onOpenHistory }: Props) {
   const [transports, setTransports] = useState<Transports | null>(null)
   const [transfer, setTransfer] = useState<Transfer | null>(null)
+  // What this screen started, from the moment it did; and what the process
+  // says is under way, which is what a screen that came back has to go on.
   const [busy, setBusy] = useState<Busy>(null)
+  const [underWay, setUnderWay] = useState<Underway | null>(null)
+  // Goes up when a transfer ended, wherever it was started.
+  const [ended, setEnded] = useState(0)
   const [failure, setFailure] = useState<Failure | null>(null)
   // The transport whose copy did not open with this vault's password.
   const [askFor, setAskFor] = useState<string | null>(null)
@@ -71,18 +85,33 @@ export function Sync({ status, revision = 0, onOpenHistory }: Props) {
     }
   }, [])
 
-  // Asked again when the vault moves on: a sync that finished while this screen
-  // was elsewhere has something to say when it comes back.
+  useEffect(() => {
+    if (!('__TAURI_INTERNALS__' in window)) return
+    const unlisten = getCurrentWebviewWindow().listen(TRANSFER_ENDED_EVENT, () => setEnded((count) => count + 1))
+    return () => {
+      void unlisten.then((stop) => stop())
+    }
+  }, [])
+
+  // Asked again when the vault moves on and when a transfer ends: a sync that
+  // finished while this screen was elsewhere has something to say when it
+  // comes back, and one still running is not to be offered again.
   useEffect(() => {
     let current = true
     ipc
       .lastTransfer()
       .then((last) => current && setTransfer(last))
       .catch(() => undefined)
+    ipc
+      .underWay()
+      .then((running) => current && setUnderWay(running))
+      .catch(() => undefined)
     return () => {
       current = false
     }
-  }, [revision])
+  }, [revision, ended])
+
+  const shown: Busy = busy ?? (underWay === null ? null : { transport: underWay.transport, what: underWay.operation })
 
   const run = async (next: Busy, ask: () => Promise<Transfer>) => {
     setBusy(next)
@@ -139,7 +168,7 @@ export function Sync({ status, revision = 0, onOpenHistory }: Props) {
                 transport={transport}
                 remote={transports.remote}
                 last={status.lastSync?.transport === transport.name ? status.lastSync : null}
-                busy={busy}
+                busy={shown}
                 onSync={() => void sync(transport.name, null)}
                 onPush={() => setPushTo(transport.name)}
               />
@@ -159,7 +188,7 @@ export function Sync({ status, revision = 0, onOpenHistory }: Props) {
       {askFor === null ? null : (
         <RemotePassword
           transport={askFor}
-          busy={busy !== null}
+          busy={shown !== null}
           failure={failure}
           onCancel={() => {
             setAskFor(null)

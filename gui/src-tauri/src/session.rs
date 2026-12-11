@@ -11,7 +11,7 @@
 
 use crate::wire::{
     CardBody, Draft, DraftContents, Edit, Failure, FailureKind, FieldEdit, Filter, ItemCard,
-    ItemRow, Opening, TagCount, Transfer, Value, VaultStatus, VersionRow,
+    ItemRow, Opening, Operation, TagCount, Transfer, Underway, Value, VaultStatus, VersionRow,
 };
 use sefy_core::agent::Keeper;
 use sefy_core::crypto::{DerivedKey, SALT_LEN};
@@ -23,7 +23,7 @@ use sefy_core::{
 };
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use zeroize::Zeroizing;
@@ -42,6 +42,10 @@ pub const CHANGED: &str = "vault-changed";
 /// The event the page is sent when the file changed and the window cannot read
 /// the new version.
 pub const UNREADABLE: &str = "vault-unreadable";
+
+/// The event the page is sent when a transfer ended, however it ended: a screen
+/// that was left while it ran and came back is waiting to hear it.
+pub const TRANSFER_ENDED: &str = "transfer-ended";
 
 /// How often the window looks at the file. It reads no more than the salt at the
 /// front, so it can afford to, and a person switching back from a terminal should
@@ -89,8 +93,8 @@ pub struct Session {
     unreadable: Mutex<Option<Option<[u8; SALT_LEN]>>>,
     /// What the last transfer did, until the vault locks.
     last_transfer: Mutex<Option<Transfer>>,
-    /// Whether a transfer is under way: there is one remote and one file.
-    transferring: AtomicBool,
+    /// The transfer under way, if one is: there is one remote and one file.
+    under_way: Mutex<Option<Underway>>,
 }
 
 impl Default for Session {
@@ -101,17 +105,18 @@ impl Default for Session {
             opened: AtomicU64::new(0),
             unreadable: Mutex::new(None),
             last_transfer: Mutex::new(None),
-            transferring: AtomicBool::new(false),
+            under_way: Mutex::new(None),
         }
     }
 }
 
-/// Holds [`Session::transferring`] for as long as a transfer lasts.
-struct OneTransfer<'a>(&'a AtomicBool);
+/// Holds [`Session::under_way`] for as long as a transfer lasts, however it
+/// ends.
+struct OneTransfer<'a>(&'a Mutex<Option<Underway>>);
 
 impl Drop for OneTransfer<'_> {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::SeqCst);
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 }
 
@@ -321,12 +326,32 @@ impl Session {
                 Ok((Zeroizing::new(stored.value.clone()), stored.name.clone()))
             }
             Payload::File { .. } => Err(refused(format!(
-                "{title:?} is a file; files leave the vault with sefy extract"
+                "{title:?} is a file; Save as on its card writes it out"
             ))),
             Payload::Unknown { kind } => Err(refused(format!(
                 "{title:?} is a {kind}, which a newer sefy wrote; update sefy to open it"
             ))),
         }
+    }
+
+    /// The name the file kept in item `id` had: what Save as offers.
+    pub fn file_name(&self, id: i64) -> Result<String, Failure> {
+        let slot = self.slot();
+        let vault = slot.as_ref().ok_or_else(Failure::locked)?;
+        let item = vault.get(id)?;
+        match item.payload {
+            Payload::File { filename, .. } => Ok(filename),
+            _ => Err(refused(format!("{:?} is not a file", item.summary.title))),
+        }
+    }
+
+    /// Writes the file kept in item `id` to `path`, whole or not at all, and
+    /// says how many bytes went out: `sefy extract`, to where the save dialog
+    /// said. The bytes go from the vault to the disk here and nowhere else.
+    pub fn extract(&self, id: i64, path: &Path) -> Result<usize, Failure> {
+        let slot = self.slot();
+        let vault = slot.as_ref().ok_or_else(Failure::locked)?;
+        Ok(vault.extract(id, path)?)
     }
 
     /// Every version of the item with `id`, oldest first, the current one last,
@@ -467,12 +492,13 @@ impl Session {
         }
     }
 
-    /// Brings back an earlier version of an item, whole, and says whether that
-    /// changed anything. What it replaces becomes a version of its own, so this
-    /// can be undone the same way.
-    pub fn restore(&self, id: i64, version: &str) -> Result<bool, Failure> {
+    /// Brings back an earlier version of an item, whole or one `field` of it,
+    /// and says whether that changed anything: `sefy restore`, with or without
+    /// `--field`. What it replaces becomes a version of its own, so this can be
+    /// undone the same way.
+    pub fn restore(&self, id: i64, version: &str, field: Option<&str>) -> Result<bool, Failure> {
         self.write(|vault| {
-            let changed = vault.restore(id, version, None)?;
+            let changed = vault.restore(id, version, field)?;
             if changed {
                 vault.save()?;
             }
@@ -606,11 +632,35 @@ impl Session {
     }
 
     /// One transfer at a time, or a word about the one under way.
-    fn one_transfer(&self) -> Result<OneTransfer<'_>, Failure> {
-        if self.transferring.swap(true, Ordering::SeqCst) {
-            return Err(refused("a transfer is already under way".to_owned()));
+    fn one_transfer(
+        &self,
+        transport: &str,
+        operation: Operation,
+    ) -> Result<OneTransfer<'_>, Failure> {
+        let mut slot = self
+            .under_way
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(running) = slot.as_ref() {
+            return Err(refused(format!(
+                "a {} through {} is already under way",
+                running.operation.as_str(),
+                running.transport
+            )));
         }
-        Ok(OneTransfer(&self.transferring))
+        *slot = Some(Underway {
+            transport: transport.to_owned(),
+            operation,
+        });
+        Ok(OneTransfer(&self.under_way))
+    }
+
+    /// The transfer under way, if one is, whoever started it.
+    pub fn under_way(&self) -> Option<Underway> {
+        self.under_way
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Pull, then push, through `plugin`, as `sefy sync` does and in the same
@@ -629,7 +679,7 @@ impl Session {
         remote_password: Option<&[u8]>,
         now: i64,
     ) -> Result<Transfer, Failure> {
-        let _one = self.one_transfer()?;
+        let _one = self.one_transfer(plugin.name(), Operation::Sync)?;
         let (path, opened) = self.open_file()?;
         let name = sync::remote_name();
 
@@ -648,11 +698,11 @@ impl Session {
 
         let merged = self.write_to(opened, |vault| {
             let merged = sefy_core::merge(vault, &remote)?;
-            sync::stamp(vault, plugin, "sync")?;
+            sync::stamp(vault, plugin, Operation::Sync.as_str())?;
             Ok(merged)
         })?;
 
-        let mut transfer = Transfer::new(now, plugin.name(), "sync").with_merge(&merged);
+        let mut transfer = Transfer::new(now, plugin.name(), Operation::Sync).with_merge(&merged);
         transfer.said.extend(fetched.transport.message);
         match sync::send(&path, plugin, &name) {
             Ok(sent) => transfer.said.extend(sent.message),
@@ -665,17 +715,17 @@ impl Session {
     /// Sends this vault up through `plugin`, replacing what is there: how a first
     /// copy gets to a remote that has none, as `sefy push`.
     pub fn push_through(&self, plugin: &Plugin, now: i64) -> Result<Transfer, Failure> {
-        let _one = self.one_transfer()?;
+        let _one = self.one_transfer(plugin.name(), Operation::Push)?;
         let (path, opened) = self.open_file()?;
         let name = sync::remote_name();
 
         self.write_to(opened, |vault| {
-            sync::stamp(vault, plugin, "push")?;
+            sync::stamp(vault, plugin, Operation::Push.as_str())?;
             Ok(())
         })?;
 
         let sent = sync::send(&path, plugin, &name)?;
-        let mut transfer = Transfer::new(now, plugin.name(), "push");
+        let mut transfer = Transfer::new(now, plugin.name(), Operation::Push);
         transfer.said.extend(sent.message);
         self.remember(transfer.clone());
         Ok(transfer)
@@ -1409,11 +1459,7 @@ mod tests {
         let failure = session
             .value(id_of(&session, "scan.pdf"), None, 0)
             .unwrap_err();
-        assert!(
-            failure.message.contains("sefy extract"),
-            "{}",
-            failure.message
-        );
+        assert!(failure.message.contains("Save as"), "{}", failure.message);
     }
 
     #[test]
@@ -1749,7 +1795,7 @@ mod tests {
             })
             .unwrap();
         let versions = session.history(id, 0).unwrap();
-        assert!(session.restore(id, &versions[0].uuid).unwrap());
+        assert!(session.restore(id, &versions[0].uuid, None).unwrap());
         let (value, _) = session.value(id, None, 0).unwrap();
         assert_eq!(value.as_str(), "mailbox: F7Q2-XXXX");
 
@@ -1758,7 +1804,77 @@ mod tests {
 
         // Nothing to bring back: nothing is written.
         let current = after.last().unwrap().uuid.clone();
-        assert!(!session.restore(id, &current).unwrap());
+        assert!(!session.restore(id, &current, None).unwrap());
+    }
+
+    #[test]
+    fn a_kept_file_goes_out_where_it_is_told_and_nothing_else_does() {
+        let directory = tempfile::tempdir().unwrap();
+        let session = browsing(&directory);
+        let file = id_of(&session, "scan.pdf");
+        assert_eq!(session.file_name(file).unwrap(), "scan.pdf");
+
+        let out = tempfile::tempdir().unwrap();
+        let target = out.path().join("chosen name.pdf");
+        assert_eq!(session.extract(file, &target).unwrap(), 3);
+        assert_eq!(std::fs::read(&target).unwrap(), [1, 2, 3]);
+
+        // Only a file has a name to offer and bytes to write.
+        let note = id_of(&session, "recovery codes");
+        assert!(session.file_name(note).is_err());
+        assert!(session.extract(note, &out.path().join("note")).is_err());
+        assert!(!out.path().join("note").exists());
+
+        session.lock();
+        assert_eq!(
+            session.extract(file, &target).unwrap_err().kind,
+            FailureKind::Locked
+        );
+    }
+
+    #[test]
+    fn one_field_comes_back_and_the_others_keep_what_they_hold() {
+        let directory = tempfile::tempdir().unwrap();
+        let session = browsing(&directory);
+        let id = id_of(&session, "mailbox");
+        let (before, _) = session.value(id, Some("password"), 0).unwrap();
+        // The password and the login both change after the first version.
+        session
+            .write(|vault| {
+                let item = vault.get(id)?;
+                let Payload::Fields { kind, mut fields } = item.payload else {
+                    panic!("a login is a record");
+                };
+                for field in &mut fields {
+                    match field.name.as_str() {
+                        "password" => field.value = "new-not-real".into(),
+                        "login" => field.value = "renamed".into(),
+                        _ => {}
+                    }
+                }
+                vault.update(id, None, Some(Payload::Fields { kind, fields }), None)?;
+                vault.save()?;
+                Ok(())
+            })
+            .unwrap();
+        let first = session.history(id, 0).unwrap()[0].uuid.clone();
+
+        assert!(session.restore(id, &first, Some("password")).unwrap());
+
+        let (password, _) = session.value(id, Some("password"), 0).unwrap();
+        assert_eq!(password.as_str(), before.as_str(), "the field came back");
+        let (login, _) = session.value(id, Some("login"), 0).unwrap();
+        assert_eq!(login.as_str(), "renamed", "the field beside it stayed");
+        assert_eq!(
+            session.history(id, 0).unwrap().len(),
+            3,
+            "what it replaced is a version of its own"
+        );
+
+        // Already what that version held: nothing is written.
+        assert!(!session.restore(id, &first, Some("password")).unwrap());
+        // A field the version never had is not made up.
+        assert!(session.restore(id, &first, Some("no such field")).is_err());
     }
 
     #[test]
@@ -1861,7 +1977,7 @@ mod tests {
             .unwrap();
 
         let transfer = session.sync_through(&plugin, None, 1_000).unwrap();
-        assert_eq!(transfer.operation, "sync");
+        assert_eq!(transfer.operation, Operation::Sync);
         assert_eq!(transfer.send_failure, None);
         assert_eq!(transfer.added.len(), 1);
         assert_eq!(transfer.added[0].title, "their note");
@@ -1944,10 +2060,34 @@ mod tests {
     #[test]
     fn one_transfer_at_a_time() {
         let session = Session::default();
-        let first = session.one_transfer().unwrap();
-        assert!(session.one_transfer().is_err());
+        assert_eq!(session.under_way(), None);
+
+        let first = session.one_transfer("relay", Operation::Sync).unwrap();
+        // Whoever asks sees it, not only whoever started it.
+        assert_eq!(
+            session.under_way(),
+            Some(Underway {
+                transport: "relay".to_owned(),
+                operation: Operation::Sync,
+            })
+        );
+        let refused = session
+            .one_transfer("other", Operation::Push)
+            .err()
+            .expect("a second transfer is refused");
+        assert!(
+            refused.message.contains("sync through relay"),
+            "{}",
+            refused.message
+        );
+
         drop(first);
-        assert!(session.one_transfer().is_ok());
+        assert_eq!(
+            session.under_way(),
+            None,
+            "a transfer that ended is not under way"
+        );
+        assert!(session.one_transfer("other", Operation::Push).is_ok());
     }
 
     #[test]
@@ -1962,7 +2102,7 @@ mod tests {
             .unwrap();
 
         let transfer = session.push_through(&plugin, 1_000).unwrap();
-        assert_eq!(transfer.operation, "push");
+        assert_eq!(transfer.operation, Operation::Push);
         assert_eq!(
             std::fs::read(&path).unwrap(),
             std::fs::read(&remote).unwrap(),

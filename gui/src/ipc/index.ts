@@ -13,11 +13,13 @@ import type { PasswordStrength } from './generated/PasswordStrength'
 import type { Policy } from './generated/Policy'
 import type { Recipe } from './generated/Recipe'
 import type { Revealed } from './generated/Revealed'
+import type { Saved } from './generated/Saved'
 import type { Shortcut } from './generated/Shortcut'
 import type { TagCount } from './generated/TagCount'
 import type { Transfer } from './generated/Transfer'
 import type { Transport } from './generated/Transport'
 import type { Transports } from './generated/Transports'
+import type { Underway } from './generated/Underway'
 import type { VaultStatus } from './generated/VaultStatus'
 import type { VersionRow } from './generated/VersionRow'
 import type { WipeOutcome } from './generated/WipeOutcome'
@@ -46,17 +48,20 @@ export type {
   Policy,
   Recipe,
   Revealed,
+  Saved,
   Shortcut,
   TagCount,
   Transfer,
   Transport,
   Transports,
+  Underway,
   VaultStatus,
   VersionRow,
   WipeOutcome,
   WipePreview,
   Worth,
 }
+export type { Operation } from './generated/Operation'
 export type { CardBody } from './generated/CardBody'
 export type { CardField } from './generated/CardField'
 export type { DraftContents } from './generated/DraftContents'
@@ -78,6 +83,10 @@ export const touch = () => invoke<void>('touch')
 
 /** The system's file dialog, opening beside `near`; `null` when cancelled. */
 export const chooseFile = (near: string | null) => invoke<string | null>('choose_file', { near })
+
+/** Writes the file kept in an item where the system's save dialog says, without
+ * its bytes passing through the page; `null` when cancelled. */
+export const saveFile = (id: number) => invoke<Saved | null>('save_file', { id })
 
 /** Unlocks the vault at `path`. Rejects with a `Failure`. */
 export const unlock = (path: string, password: string) =>
@@ -120,8 +129,10 @@ export const deleteItem = (uuid: string) => invoke<boolean>('delete_item', { uui
 /** Every version of an item, oldest first: every secret named, none filled in. */
 export const history = (id: number) => invoke<VersionRow[]>('history', { id })
 
-/** Brings back an earlier version of an item; says whether anything changed. */
-export const restore = (id: number, version: string) => invoke<boolean>('restore', { id, version })
+/** Brings back an earlier version of an item, or one field of it; says whether
+ * anything changed. */
+export const restore = (id: number, version: string, field?: string) =>
+  invoke<boolean>('restore', field === undefined ? { id, version } : { id, version, field })
 
 /** One secret field, because someone asked to see it; of an earlier version,
  * when one is named. */
@@ -169,6 +180,9 @@ export const pushNow = (transport: string) => invoke<Transfer>('push_now', { tra
 
 /** What the last transfer did, since the vault was unlocked. */
 export const lastTransfer = () => invoke<Transfer | null>('last_transfer')
+
+/** The transfer going on now, if one is, wherever it was started from. */
+export const underWay = () => invoke<Underway | null>('under_way')
 
 /** Puts the quick search window away. */
 export const dismiss = () => invoke<void>('dismiss')

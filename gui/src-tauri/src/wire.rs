@@ -736,6 +736,17 @@ pub struct Revealed {
     pub value: String,
 }
 
+/// Where Save as wrote a file kept in the vault. What it wrote never crosses:
+/// the bytes go from the vault to the disk in the process.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Saved {
+    /// The path it was written to.
+    pub path: String,
+    /// How many bytes.
+    #[ts(type = "number")]
+    pub size: usize,
+}
+
 /// What a Copy put on the clipboard.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct Copied {
@@ -869,8 +880,8 @@ pub struct Transfer {
     pub at: i64,
     /// Through which transport.
     pub transport: String,
-    /// `sync` or `push`.
-    pub operation: String,
+    /// What it was.
+    pub operation: Operation,
     /// Items the other copy had and this one did not.
     pub added: Vec<MergedRow>,
     /// Items whose contents were taken from the other copy.
@@ -896,13 +907,48 @@ pub struct Transfer {
     pub send_failure: Option<String>,
 }
 
+/// What a transfer does: the window's two, as the command line's `sync` and
+/// `push`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum Operation {
+    /// Pull, merge, push back.
+    Sync,
+    /// Replace the remote copy with this vault.
+    Push,
+}
+
+impl Operation {
+    /// The word the command line and the stamp in the vault use.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Sync => "sync",
+            Self::Push => "push",
+        }
+    }
+}
+
+/// A transfer still going on.
+///
+/// Held by the process rather than by the screen that started it: a transfer
+/// takes as long as the network does, and the Sync screen can be left and come
+/// back to meanwhile. Coming back, it says what is under way instead of
+/// offering to start what would only be refused.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct Underway {
+    /// Through which transport.
+    pub transport: String,
+    /// What it is.
+    pub operation: Operation,
+}
+
 impl Transfer {
     /// A transfer that moved nothing into the vault, yet.
-    pub fn new(at: i64, transport: &str, operation: &str) -> Self {
+    pub fn new(at: i64, transport: &str, operation: Operation) -> Self {
         Self {
             at,
             transport: transport.to_owned(),
-            operation: operation.to_owned(),
+            operation,
             added: Vec::new(),
             updated: Vec::new(),
             conflicts: Vec::new(),

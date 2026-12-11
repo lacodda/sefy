@@ -102,6 +102,7 @@ pub fn run() {
             commands::take_handover,
             commands::touch,
             commands::choose_file,
+            commands::save_file,
             commands::unlock,
             commands::lock,
             commands::status,
@@ -127,6 +128,7 @@ pub fn run() {
             commands::sync_now,
             commands::push_now,
             commands::last_transfer,
+            commands::under_way,
             commands::dismiss,
         ])
         .build(tauri::generate_context!())

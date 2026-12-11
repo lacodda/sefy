@@ -78,8 +78,18 @@ at all until you press **Show** beside it, and it forgets it when you press
 A one-time password key is shown as the code it makes, with a ring for the
 seconds the code has left; the key itself never leaves the vault.
 
-Files stay in the vault: take one out with
-[`sefy extract`](/sefy/reference/extract/).
+## Files
+
+A file's card has **Save as…**, which is [`sefy extract`](/sefy/reference/extract/)
+with the system's save dialog in place of the path. The dialog offers the name the
+file was kept under and lists every kind of file; it is told not to put the file in
+the recently used list, and to forget the folder it was in once it closes. The bytes
+go from the vault to the disk in the window's own process, never through its page,
+and they are written whole or not at all: a file already there is replaced in one
+step, after the dialog has asked.
+
+The card then says where it went. That copy is a plain file outside the vault:
+delete it when you are done with it.
 
 ## Adding an item
 
@@ -110,6 +120,12 @@ when you opened it - and whatever you changed replaces theirs, which stays in th
 file, and an item of a kind written by a newer sefy, can only be retitled and
 retagged.
 
+The form does not keep that to itself. As soon as the window sees the item changed
+elsewhere, a line at the top of the form says so, and **Start again from it as it is
+now** opens the form afresh on what the file holds, dropping what you typed. If the
+item was deleted elsewhere, the line says that instead, and there is nothing left to
+save to.
+
 ## Generating a password
 
 **Generate** beside a password, a Wi-Fi password or a key's passphrase offers what
@@ -139,8 +155,13 @@ they are, secrets named until you ask. Comparing them line by line is what
 [`sefy history`](/sefy/reference/history/) does.
 
 **Bring back** makes an earlier version current. What it replaces becomes a version
-of its own, so bringing one back can be undone the same way. To bring back one field
-and keep the rest, use [`sefy restore --field`](/sefy/reference/restore/).
+of its own, so bringing one back can be undone the same way.
+
+Each field of an earlier version has a **Bring back** of its own, as
+[`sefy restore --field`](/sefy/reference/restore/) does: that field takes the value
+it had then, the others keep what they hold now, and what it replaced is kept as a
+version too. The value is moved inside the vault; the page never holds it. A field
+that already holds that value is left alone, and the card says so.
 
 ## Copying
 
@@ -171,6 +192,10 @@ that one, for this sync only.
 replaces what the remote holds. It is how a first copy gets to a remote that has
 none.
 
+A transfer belongs to the window's process, not to the screen: leave **Sync** while
+one runs and come back, and its button still says it is under way, until it ends.
+One transfer runs at a time.
+
 Below the transports is what the last sync brought, by title, for as long as the
 vault stays unlocked. An item changed on both machines is marked **kept both**: both
 versions are in the vault, the one changed more recently is current, and the name
@@ -188,8 +213,9 @@ out, and says what the vault is.
 Both are kept **inside the vault**, encrypted: sefy keeps no settings file, which
 would be one more thing on disk saying it is used here. So they apply wherever this
 copy of the vault is opened, and the command line obeys them too - see
-[`sefy status`](/sefy/reference/status/) - unless a flag says otherwise. A merge does
-not carry them, so another copy of the vault can have its own.
+[`sefy status`](/sefy/reference/status/) - unless a flag says otherwise.
+[`sefy settings`](/sefy/reference/settings/) shows and sets the same two, to the same
+choices. A merge does not carry them, so another copy of the vault can have its own.
 
 **Master password** takes the current one, typed, not a vault found unlocked, and
 the new one twice. The vault and the copies beside it are sealed under the new one,
@@ -275,5 +301,7 @@ the window is kept by it on disk.
 - [`add`](/sefy/reference/add/) and [`edit`](/sefy/reference/edit/) - the same items, from a terminal
 - [`get`](/sefy/reference/get/) - the command line's copy, and the clipboard rules
 - [`status`](/sefy/reference/status/) - what **Settings** shows
+- [`settings`](/sefy/reference/settings/) - **Auto-lock** and **Clear the clipboard** from a terminal
+- [`extract`](/sefy/reference/extract/) - what **Save as…** does
 - [`sync`](/sefy/reference/sync/) - what **Sync now** does
 - [Threat model](/sefy/concepts/threat-model/)

@@ -22,11 +22,29 @@ export type Editing = { at: 'new'; kind: string } | { at: 'edit'; card: ItemCard
 interface Props {
   forms: Forms
   editing: Editing
+  /** Goes up when what the vault holds may have moved on. */
+  revision?: number
   /** Saved: the id of the item made or changed, and whether anything changed. */
   onSaved: (id: number, changed: boolean) => void
   onCancel: () => void
   /** Whether there is something here that leaving would lose. */
   onDirtyChange?: (dirty: boolean) => void
+  /** Open the editor again on the item as it is now, leaving what was typed. */
+  onStartOver?: (card: ItemCard) => void
+}
+
+/** The item being changed, as the file has it now: the same as when the form
+ * opened, changed since by something else, or gone. */
+type Since = 'same' | { changed: ItemCard } | 'gone'
+
+/** What a card says about its item, leaving out what only the passing of time
+ * changes: the days left before a date. */
+function contentsOf(card: ItemCard): string {
+  const body =
+    card.body.shape === 'record'
+      ? { ...card.body, fields: card.body.fields.map((field) => (field.shape === 'plain' ? { ...field, daysLeft: null } : field)) }
+      : card.body
+  return JSON.stringify({ ...card, body })
 }
 
 /** The name of a kind, for one item of it: `Login`, `SSH key`. */
@@ -202,9 +220,12 @@ function changesSomething(edit: Edit): boolean {
  * process generates when the item is saved, which this page never sees.
  *
  * What is sent for an item already there is what changed, so a field that the
- * command line or a sync changed meanwhile keeps what was written there.
+ * command line or a sync changed meanwhile keeps what was written there. That
+ * the item changed is said over the form as soon as the window hears of it,
+ * with a way to start again from it as it is now: the form itself goes on
+ * showing the item as it was opened, which is what was typed against.
  */
-export function Editor({ forms, editing, onSaved, onCancel, onDirtyChange }: Props) {
+export function Editor({ forms, editing, revision = 0, onSaved, onCancel, onDirtyChange, onStartOver }: Props) {
   const card = editing.at === 'edit' ? editing.card : null
   const [kind, setKind] = useState(editing.at === 'new' ? editing.kind : editing.card.kind)
   const form = forms.kinds.find((entry) => entry.kind === kind)
@@ -218,6 +239,30 @@ export function Editor({ forms, editing, onSaved, onCancel, onDirtyChange }: Pro
   const [added, setAdded] = useState(0)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
+  const [since, setSince] = useState<Since>('same')
+
+  // Asked again whenever the vault moves on: the command line or a sync can
+  // change or remove the item while the form is open. By identity, as saving
+  // goes: an id can pass to another item once its own is removed.
+  const opened = card === null ? null : contentsOf(card)
+  useEffect(() => {
+    if (card === null) return
+    let live = true
+    ipc
+      .item(card.id)
+      .then((now) => {
+        if (!live) return
+        if (now.uuid !== card.uuid) setSince('gone')
+        else setSince(contentsOf(now) === opened ? 'same' : { changed: now })
+      })
+      .catch((cause: unknown) => {
+        // Locked: the form is on its way out with the rest of the vault.
+        if (live && !(ipc.isFailure(cause) && cause.kind === 'locked')) setSince('gone')
+      })
+    return () => {
+      live = false
+    }
+  }, [revision, card, opened])
 
   // What a new item is made of, or what an item being changed is, decides the
   // form: a note has text, a record fields, a file a file, and an item of a
@@ -298,10 +343,31 @@ export function Editor({ forms, editing, onSaved, onCancel, onDirtyChange }: Pro
   }
 
   const fileName = file === null ? null : (file.split(/[\\/]/).pop() ?? file)
-  const ready = !busy && (shape === 'file' && card === null ? file !== null : title.trim() !== '')
+  const ready =
+    !busy && since !== 'gone' && (shape === 'file' && card === null ? file !== null : title.trim() !== '')
 
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" aria-label={card === null ? text.editor.newTitle : text.editor.editTitle}>
+      {since === 'gone' ? (
+        <Alert tone="warn" role="status">
+          {text.editor.goneElsewhere}
+        </Alert>
+      ) : since === 'same' ? null : (
+        <Alert
+          tone="warn"
+          role="status"
+          action={
+            onStartOver === undefined ? undefined : (
+              <Button type="button" variant="link" onClick={() => onStartOver(since.changed)}>
+                {text.editor.startOver}
+              </Button>
+            )
+          }
+        >
+          {text.editor.changedElsewhere}
+        </Alert>
+      )}
+
       {card === null ? <KindChoice forms={forms} kind={kind} onPick={pickKind} /> : null}
 
       <Field label={text.editor.title} required={!(shape === 'file' && card === null)}>

@@ -112,11 +112,20 @@ export const text = {
     keptFromConflict: 'kept from a conflict',
     restore: (number: number) => `Bring back version ${number}`,
     restored: (number: number) => `Version ${number} is back. What it replaced is kept as a version of its own.`,
+    restoreField: (name: string, number: number) => `Bring back ${name} from version ${number}`,
+    restoreFieldShort: 'Bring back',
+    restoredField: (name: string, number: number) =>
+      `${name} from version ${number} is back; the other fields keep what they hold. What it replaced is kept as a version of its own.`,
+    alreadyField: (name: string, number: number) => `${name} already holds what version ${number} held.`,
     uuid: 'uuid',
     text: 'Note',
     file: 'File',
     size: 'size',
-    fileHint: 'Files leave the vault with the command line: sefy extract.',
+    fileHint: 'Save as writes it where you choose, whole or not at all, as sefy extract does.',
+    saveAs: 'Save as…',
+    savingFile: 'Saving…',
+    savedTo: (path: string, size: string) =>
+      `Written to ${path} (${size}). That copy is outside the vault: delete it when you are done with it.`,
     unknown: 'A newer sefy wrote this item, in a kind this version does not know. Update sefy to open it; nothing in it is lost.',
   },
   editor: {
@@ -131,7 +140,7 @@ export const text = {
     file: 'File',
     chooseFile: 'Choose a file…',
     noFile: 'No file chosen',
-    fileHint: 'Read when you save and kept byte for byte. It leaves the vault with sefy extract.',
+    fileHint: 'Read when you save and kept byte for byte. Save as on its card takes it out again.',
     fileTitle: 'Named after the file unless you name it',
     fileLabels: 'Only the title and the tags of a file change here. To keep another file, add it as an item of its own.',
     unknownLabels:
@@ -158,6 +167,11 @@ export const text = {
     leaveBody: 'What you typed here is not kept.',
     leave: 'Leave',
     stay: 'Keep editing',
+    changedElsewhere:
+      'This item changed since you opened it: the command line or a sync wrote it. Saving changes only what you changed here; everything else keeps what was written there.',
+    startOver: 'Start again from it as it is now',
+    goneElsewhere:
+      'This item was removed since you opened it: the command line or a sync took it out. There is nothing left to save to.',
   },
   generator: {
     how: 'How',

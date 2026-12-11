@@ -179,7 +179,7 @@ interface Bridge {
   of: (cmd: string) => (Record<string, unknown> | undefined)[]
 }
 
-function bridge({ rows = ROWS }: { rows?: ItemRow[] } = {}): Bridge {
+function bridge({ rows = ROWS, cards = CARDS }: { rows?: ItemRow[]; cards?: Record<number, ItemCard> } = {}): Bridge {
   const state: Bridge = {
     calls: [],
     filters: () => state.calls.filter(([cmd]) => cmd === 'items').map(([, args]) => args!.filter as Filter),
@@ -200,6 +200,8 @@ function bridge({ rows = ROWS }: { rows?: ItemRow[] } = {}): Bridge {
         return true
       case 'delete_item':
         return true
+      case 'save_file':
+        return { path: 'C:\\Users\\you\\Documents\\scan.pdf', size: 3 }
       case 'items': {
         const filter = given!.filter as Filter
         return rows.filter(
@@ -226,8 +228,11 @@ function bridge({ rows = ROWS }: { rows?: ItemRow[] } = {}): Bridge {
         return HISTORY
       case 'restore':
         return true
-      case 'item':
-        return CARDS[given!.id as number]
+      case 'item': {
+        const found = cards[given!.id as number]
+        if (found === undefined) throw { kind: 'other', message: `no item has id ${String(given!.id)}` }
+        return found
+      }
       case 'reveal':
         return { value: given!.field === 'totp' ? CODE : PASSWORD }
       case 'copy':
@@ -366,6 +371,31 @@ describe('the open vault', () => {
     expect(screen.getByText('Nothing open.')).toBeInTheDocument()
   })
 
+  it('saves a kept file through the process, and says where it went', async () => {
+    const scan: ItemCard = {
+      id: 5,
+      uuid: '0f1e2d3c-4b5a-4968-8776-a5b4c3d2e1f0',
+      title: 'scan.pdf',
+      kind: 'file',
+      tags: [],
+      createdAt: 1_600_000_000,
+      updatedAt: 1_600_000_000,
+      earlierVersions: 0,
+      body: { shape: 'file', filename: 'scan.pdf', size: 3 },
+    }
+    const calls = bridge({
+      rows: [...ROWS, { id: 5, title: 'scan.pdf', kind: 'file', known: true, tags: [], updatedAt: 1_600_000_000 }],
+      cards: { ...CARDS, 5: scan },
+    })
+    render(<Vault status={STATUS} onLock={() => undefined} />)
+    await userEvent.click(await screen.findByRole('button', { name: /scan\.pdf/ }))
+    const pane = await paneOf('scan.pdf')
+
+    await userEvent.click(within(pane).getByRole('button', { name: 'Save as…' }))
+    await waitFor(() => expect(calls.of('save_file')).toEqual([{ id: 5 }]))
+    expect(await within(pane).findByRole('status')).toHaveTextContent('Written to C:\\Users\\you\\Documents\\scan.pdf')
+  })
+
   it('says how long a copy is held and which keys bring up quick search', async () => {
     bridge()
     render(<Vault status={STATUS} onLock={() => undefined} />)
@@ -432,6 +462,23 @@ describe('the open vault', () => {
         ]),
       )
       expect(await within(history).findByRole('status')).toHaveTextContent('Version 2 is back')
+    })
+
+    it('brings one field of a version back, as restore --field does', async () => {
+      const calls = bridge()
+      render(<Vault status={STATUS} onLock={() => undefined} />)
+      const card = await openBank()
+      await userEvent.click(await within(card).findByRole('button', { name: /History/ }))
+      const history = await within(card).findByRole('region', { name: 'History' })
+      await within(history).findByText('k.miller.laptop')
+
+      await userEvent.click(within(history).getByRole('button', { name: 'Bring back password from version 2' }))
+      await waitFor(() => expect(calls.of('restore')).toEqual([{ id: 1, version: 'other-machines', field: 'password' }]))
+      expect(await within(history).findByRole('status')).toHaveTextContent(
+        'password from version 2 is back; the other fields keep what they hold',
+      )
+      // Nothing secret came to the page to do it.
+      expect(calls.of('reveal')).toEqual([])
     })
 
     it('offers no way to bring back what is already current', async () => {
@@ -602,6 +649,60 @@ describe('the open vault', () => {
       })
       expect(calls.of('reveal')).toEqual([])
       expect(document.body.textContent).not.toContain(PASSWORD)
+    })
+
+    it('says when the item changed under the form, and starts again from it as it is now', async () => {
+      const cards: Record<number, ItemCard> = { ...CARDS }
+      bridge({ cards })
+      const { rerender } = render(<Vault status={STATUS} revision={0} onLock={() => undefined} />)
+      const card = await openBank()
+      await userEvent.click(within(card).getByRole('button', { name: 'Edit' }))
+      const form = await editor()
+
+      // A day going by is not a change: only the days left before a date moved.
+      const bank = CARDS[1]!
+      if (bank.body.shape !== 'record') throw new Error('the bank login is a record')
+      cards[1] = {
+        ...bank,
+        body: { shape: 'record', fields: bank.body.fields.map((field) => (field.shape === 'plain' ? { ...field, daysLeft: 3 } : field)) },
+      }
+      rerender(<Vault status={STATUS} revision={1} onLock={() => undefined} />)
+      await waitFor(() => expect(within(form).getByLabelText('login', { selector: 'input' })).toHaveValue('k.miller'))
+      expect(within(form).queryByText(/changed since you opened it/)).toBeNull()
+
+      // The command line changes the login while the form is open.
+      cards[1] = {
+        ...bank,
+        updatedAt: 1_700_000_500,
+        earlierVersions: 3,
+        body: {
+          shape: 'record',
+          fields: bank.body.fields.map((field) => (field.shape === 'plain' && field.name === 'login' ? { ...field, value: 'k.miller.new' } : field)),
+        },
+      }
+      rerender(<Vault status={STATUS} revision={2} onLock={() => undefined} />)
+      expect(await within(form).findByText(/changed since you opened it/)).toBeInTheDocument()
+      // The form goes on showing what was typed against, until asked.
+      expect(within(form).getByLabelText('login', { selector: 'input' })).toHaveValue('k.miller')
+
+      await userEvent.click(within(form).getByRole('button', { name: 'Start again from it as it is now' }))
+      const again = await editor()
+      await waitFor(() => expect(within(again).getByLabelText('login', { selector: 'input' })).toHaveValue('k.miller.new'))
+      await waitFor(() => expect(within(again).queryByText(/changed since you opened it/)).toBeNull())
+    })
+
+    it('says when the item was removed under the form, and offers nothing to save to', async () => {
+      const cards: Record<number, ItemCard> = { ...CARDS }
+      bridge({ cards })
+      const { rerender } = render(<Vault status={STATUS} revision={0} onLock={() => undefined} />)
+      const card = await openBank()
+      await userEvent.click(within(card).getByRole('button', { name: 'Edit' }))
+      const form = await editor()
+
+      delete cards[1]
+      rerender(<Vault status={STATUS} revision={1} onLock={() => undefined} />)
+      expect(await within(form).findByText(/removed since you opened it/)).toBeInTheDocument()
+      expect(within(form).getByRole('button', { name: 'Save' })).toBeDisabled()
     })
 
     it('rotates a password in one gesture, and takes away a key when asked', async () => {

@@ -1,9 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { describe, expect, it, vi } from 'vitest'
-import type { Failure, Transfer, Transports, VaultStatus } from '@/ipc'
-import { Sync } from '@/screens/Sync'
+import type { Failure, Transfer, Transports, Underway, VaultStatus } from '@/ipc'
+import { Sync, TRANSFER_ENDED_EVENT } from '@/screens/Sync'
 
 /*
  * The transports, against a bridge that answers as the process does: every
@@ -87,11 +88,14 @@ function bridge(sync: (password: string | null) => Transfer | Failure, last: Tra
     },
   }
   mockWindows('main')
-  mockIPC((cmd, args) => {
-    const given = args as Record<string, unknown> | undefined
-    state.calls.push([cmd, given])
-    return state.answer(cmd, given)
-  })
+  mockIPC(
+    (cmd, args) => {
+      const given = args as Record<string, unknown> | undefined
+      state.calls.push([cmd, given])
+      return state.answer(cmd, given)
+    },
+    { shouldMockEvents: true },
+  )
   return state
 }
 
@@ -154,6 +158,27 @@ describe('the Sync screen', () => {
     const answer = state.answer
     state.answer = (cmd, args) => (cmd === 'last_transfer' ? MERGED : answer(cmd, args))
     rerender(<Sync status={STATUS} revision={2} onOpenHistory={() => undefined} />)
+    expect(await screen.findByText('vpn office')).toBeInTheDocument()
+  })
+
+  it('shows a transfer still running on coming back to the screen, and hears it end', async () => {
+    const state = bridge(() => MERGED, null)
+    const answer = state.answer
+    let running: Underway | null = { transport: 'relay', operation: 'sync' }
+    let last: Transfer | null = null
+    state.answer = (cmd, args) =>
+      cmd === 'under_way' ? running : cmd === 'last_transfer' ? last : answer(cmd, args)
+    render(<Sync status={STATUS} onOpenHistory={() => undefined} />)
+
+    const relay = await card('relay')
+    expect(await within(relay).findByRole('button', { name: 'Syncing…' })).toBeDisabled()
+    // Nothing else starts while it runs: there is one remote and one file.
+    expect(within(await card('publish')).getByRole('button', { name: 'Push…' })).toBeDisabled()
+
+    running = null
+    last = MERGED
+    await act(() => emit(TRANSFER_ENDED_EVENT))
+    expect(await within(relay).findByRole('button', { name: 'Sync now' })).toBeEnabled()
     expect(await screen.findByText('vpn office')).toBeInTheDocument()
   })
 

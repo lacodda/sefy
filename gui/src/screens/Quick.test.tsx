@@ -12,7 +12,7 @@ const ROWS: ItemRow[] = [
   { id: 9, title: 'scan.pdf', kind: 'file', known: true, tags: [], updatedAt: 1_670_000_000 },
 ]
 
-const A_FILE: Failure = { kind: 'other', message: '"scan.pdf" is a file; files leave the vault with sefy extract' }
+const A_FILE: Failure = { kind: 'other', message: '"scan.pdf" is a file; Save as on its card writes it out' }
 
 function bridge() {
   const calls: [string, Record<string, unknown> | undefined][] = []

@@ -91,6 +91,9 @@ export function Vault({ status, revision = 0, unreadable = false, onLock, onWipe
   const [policy, setPolicy] = useState<Policy | null>(null)
   const [forms, setForms] = useState<Forms | null>(null)
   const [editing, setEditing] = useState<Editing | null>(null)
+  // Goes up when the editor starts again on an item that changed under it, so
+  // the form is made again from it.
+  const [startedOver, setStartedOver] = useState(0)
   const [dirty, setDirty] = useState(false)
   // What was asked for while the editor held something unsaved: done once the
   // person says to leave it.
@@ -420,15 +423,20 @@ export function Vault({ status, revision = 0, unreadable = false, onLock, onWipe
                     bodyClassName="p-4"
                   >
                     <Editor
-                      key={editing.at === 'new' ? 'new' : editing.card.uuid}
+                      key={editing.at === 'new' ? 'new' : `${editing.card.uuid}:${startedOver}`}
                       forms={forms}
                       editing={editing}
+                      revision={revision}
                       onSaved={saved}
                       onCancel={() => {
                         setEditing(null)
                         setDirty(false)
                       }}
                       onDirtyChange={setDirty}
+                      onStartOver={(latest) => {
+                        setStartedOver((count) => count + 1)
+                        setEditing({ at: 'edit', card: latest })
+                      }}
                     />
                   </Pane>
                 ) : shown === null ? (

@@ -9,8 +9,9 @@ use crate::clip::Clip;
 use crate::session::{self, Handover, Session};
 use crate::wire::{
     Copied, Draft, Edit, Failure, FailureKind, Filter, Forms, ItemCard, ItemRow, Opening,
-    PasswordChanged, PasswordStrength, Policy, Recipe, Revealed, Shortcut, TagCount, Transfer,
-    Transport, Transports, VaultStatus, VersionRow, WipeOutcome, WipePart, WipePreview, Worth,
+    PasswordChanged, PasswordStrength, Policy, Recipe, Revealed, Saved, Shortcut, TagCount,
+    Transfer, Transport, Transports, Underway, VaultStatus, VersionRow, WipeOutcome, WipePart,
+    WipePreview, Worth,
 };
 use sefy_core::agent::{Client, Seat};
 use std::path::PathBuf;
@@ -57,6 +58,39 @@ pub async fn choose_file(app: AppHandle, near: Option<String>) -> Option<String>
     .await
     .ok()
     .flatten()
+}
+
+/// Writes the file kept in item `id` where the person says, through the
+/// system's save dialog: what `sefy extract` does, with the dialog in place of
+/// the path. The bytes go from the vault to the disk in this process and never
+/// through the page. Nothing, when the dialog is cancelled.
+///
+/// The dialog is asked the same way as [`choose_file`]: no filter, and no note
+/// of the file kept afterwards.
+#[tauri::command]
+pub async fn save_file(app: AppHandle, id: i64) -> Result<Option<Saved>, Failure> {
+    let name = app.state::<Session>().file_name(id)?;
+    #[cfg(windows)]
+    let owner = app
+        .get_webview_window("main")
+        .and_then(|window| window.hwnd().ok())
+        .map(|handle| handle.0 as isize);
+
+    worker(app, move |app| {
+        #[cfg(windows)]
+        let chosen = crate::pick::save(owner, &name);
+        #[cfg(not(windows))]
+        let chosen = crate::pick::save_through(&app, &name);
+        let Some(path) = chosen else {
+            return Ok(None);
+        };
+        let size = app.state::<Session>().extract(id, &path)?;
+        Ok(Some(Saved {
+            path: path.display().to_string(),
+            size,
+        }))
+    })
+    .await
 }
 
 /// Unlocks the vault at `path` with `password`, and says what it is.
@@ -150,11 +184,18 @@ pub async fn history(session: State<'_, Session>, id: i64) -> Result<Vec<Version
     session.history(id, now() as i64)
 }
 
-/// Brings back an earlier version of an item, and says whether anything changed.
+/// Brings back an earlier version of an item, or the one `field` of it, and
+/// says whether anything changed.
 #[tauri::command]
-pub async fn restore(app: AppHandle, id: i64, version: String) -> Result<bool, Failure> {
+pub async fn restore(
+    app: AppHandle,
+    id: i64,
+    version: String,
+    field: Option<String>,
+) -> Result<bool, Failure> {
     worker(app.clone(), move |app| {
-        app.state::<Session>().restore(id, &version)
+        app.state::<Session>()
+            .restore(id, &version, field.as_deref())
     })
     .await
     .inspect(|_| tell_changed(&app))
@@ -412,7 +453,7 @@ pub async fn sync_now(
     remote_password: Option<String>,
 ) -> Result<Transfer, Failure> {
     let remote_password = remote_password.map(Zeroizing::new);
-    worker(app.clone(), move |app| {
+    transfer(app, move |app| {
         let plugin = transport_called(&transport)?;
         app.state::<Session>().sync_through(
             &plugin,
@@ -421,25 +462,45 @@ pub async fn sync_now(
         )
     })
     .await
-    .inspect(|_| tell_changed(&app))
 }
 
 /// Sends this vault up through the transport called `transport`, replacing what
 /// is there.
 #[tauri::command]
 pub async fn push_now(app: AppHandle, transport: String) -> Result<Transfer, Failure> {
-    worker(app.clone(), move |app| {
+    transfer(app, move |app| {
         let plugin = transport_called(&transport)?;
         app.state::<Session>().push_through(&plugin, now() as i64)
     })
     .await
-    .inspect(|_| tell_changed(&app))
+}
+
+/// Runs a transfer, and tells the page when it is over, whatever came of it.
+///
+/// The answer goes to whoever asked, and that may be a screen long gone: the
+/// one showing now hears the end from the event, and asks what came of it.
+async fn transfer(
+    app: AppHandle,
+    work: impl FnOnce(AppHandle) -> Result<Transfer, Failure> + Send + 'static,
+) -> Result<Transfer, Failure> {
+    let done = worker(app.clone(), work).await;
+    if done.is_ok() {
+        tell_changed(&app);
+    }
+    let _ = app.emit_to(crate::quick::MAIN, session::TRANSFER_ENDED, ());
+    done
 }
 
 /// What the last transfer did, since the vault was unlocked.
 #[tauri::command]
 pub async fn last_transfer(session: State<'_, Session>) -> Result<Option<Transfer>, Failure> {
     Ok(session.last_transfer())
+}
+
+/// The transfer going on now, if one is, wherever it was started from.
+#[tauri::command]
+pub fn under_way(session: State<'_, Session>) -> Option<Underway> {
+    session.under_way()
 }
 
 /// Runs something that takes its time on a thread that may wait.
