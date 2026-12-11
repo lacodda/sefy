@@ -10,8 +10,11 @@ use crate::history::{self, Version};
 use crate::model::{
     Field, Item, ItemKind, ItemSummary, LEGACY_LOGIN_NAME, NewItem, Payload, Query,
 };
+use rusqlite::backup::Backup;
 use rusqlite::{Connection, MAIN_DB, OptionalExtension, params};
+use std::ffi::c_int;
 use std::io::Cursor;
+use std::time::Duration;
 
 /// Schema version of the database inside the blob.
 ///
@@ -70,8 +73,23 @@ pub fn load(database: &[u8]) -> Result<Connection> {
 }
 
 /// Serializes the in-memory database back to bytes.
-pub fn dump(connection: &Connection) -> Result<Vec<u8>> {
+///
+/// It takes the connection to itself: SQLite may hand back its own pages
+/// rather than a copy, and nothing may write to them while they are read.
+pub fn dump(connection: &mut Connection) -> Result<Vec<u8>> {
     Ok(connection.serialize(MAIN_DB)?.to_vec())
+}
+
+/// A second in-memory database holding what `connection` holds.
+///
+/// Through SQLite's online backup rather than [`dump`] and [`load`]: it reads
+/// the source without taking it to itself, and the pages go from one database
+/// to the other with no buffer of them in between.
+pub(crate) fn copy(connection: &Connection) -> Result<Connection> {
+    let mut copy = Connection::open_in_memory()?;
+    Backup::new(connection, &mut copy)?.run_to_completion(c_int::MAX, Duration::ZERO, None)?;
+    configure(&copy)?;
+    Ok(copy)
 }
 
 fn configure(connection: &Connection) -> Result<()> {
@@ -1265,7 +1283,7 @@ mod tests {
         )
         .unwrap();
 
-        let bytes = dump(&connection).unwrap();
+        let bytes = dump(&mut connection).unwrap();
         let reloaded = load(&bytes).unwrap();
 
         assert_eq!(get_item(&reloaded, id).unwrap().summary.title, "note");

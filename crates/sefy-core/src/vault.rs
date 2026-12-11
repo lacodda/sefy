@@ -86,7 +86,7 @@ impl Vault {
             return Err(Error::AlreadyExists(path));
         }
 
-        let vault = Self {
+        let mut vault = Self {
             path,
             sealer: Sealer::Password(Zeroizing::new(password.to_vec())),
             connection: db::create()?,
@@ -179,11 +179,10 @@ impl Vault {
     /// will write. The copy keeps the machine's name, so the versions a
     /// preview makes are stamped as the real merge's would be.
     pub(crate) fn scratch_copy(&self) -> Result<Self> {
-        let database = Zeroizing::new(db::dump(&self.connection)?);
         Ok(Self {
             path: self.path.clone(),
             sealer: Sealer::Nothing,
-            connection: db::load(&database)?,
+            connection: db::copy(&self.connection)?,
             device: self.device.clone(),
             backing: Backing::Memory,
             writes: Cell::new(0),
@@ -217,7 +216,7 @@ impl Vault {
     /// [`Error::ChangedOnDisk`]: what is in memory knows nothing of what was
     /// written there since, and sealing it over the top would erase that without
     /// a word. See [`Vault::reload`].
-    pub fn save(&self) -> Result<()> {
+    pub fn save(&mut self) -> Result<()> {
         // Only copies made inside this crate are memory-backed, and none of
         // them is ever saved; reaching this is a bug here, not a condition a
         // caller can meet.
@@ -229,7 +228,7 @@ impl Vault {
         if !self.is_current() {
             return Err(Error::ChangedOnDisk(self.path.clone()));
         }
-        let database = Zeroizing::new(db::dump(&self.connection)?);
+        let database = Zeroizing::new(db::dump(&mut self.connection)?);
         let sealed = match &self.sealer {
             Sealer::Password(password) => format::encode(password, &database)?,
             Sealer::Source {

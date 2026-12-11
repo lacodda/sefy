@@ -147,7 +147,7 @@ fn a_migrated_vault_still_takes_new_items() {
 fn migrating_twice_does_not_change_what_was_migrated_once() {
     let (_directory, path) = fixture_copy();
 
-    let vault = Vault::open(&path, PASSWORD).unwrap();
+    let mut vault = Vault::open(&path, PASSWORD).unwrap();
     let first = fields_of(&vault, "mail");
     let uuid = vault.resolve("mail").unwrap().uuid;
     vault.save().unwrap();

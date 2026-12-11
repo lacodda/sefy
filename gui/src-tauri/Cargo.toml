@@ -3,10 +3,10 @@ name = "sefy-gui"
 description = "The desktop app of sefy: the same vault, in a window"
 version.workspace = true
 edition.workspace = true
-# Tauri's own floor, above the workspace's: the command line keeps its 1.88
+# Tauri's own floor, above the workspace's: the command line keeps its 1.89
 # promise for `cargo install`, and the window, which nobody builds that way,
 # needs what Tauri needs.
-rust-version = "1.90"
+rust-version = "1.92"
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
@@ -53,7 +53,7 @@ ts-rs = "12"
 # told not to add the file to the system's recent documents (src/pick.rs); the
 # version and features are the ones Tauri already builds.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_System_Com",
     "Win32_UI_Shell",

@@ -1772,7 +1772,7 @@ fn the_fixture_transport_is_where_sefy_looks_for_one() {
 fn add_item_of_a_future_kind(fixture: &Fixture, title: &str) {
     let file = std::fs::read(&fixture.path).unwrap();
     let database = sefy_core::format::decode(MASTER.as_bytes(), &file).unwrap();
-    let connection = sefy_core::db::load(&database).unwrap();
+    let mut connection = sefy_core::db::load(&database).unwrap();
 
     connection
         .execute(
@@ -1792,7 +1792,7 @@ fn add_item_of_a_future_kind(fixture: &Fixture, title: &str) {
         )
         .unwrap();
 
-    let dumped = sefy_core::db::dump(&connection).unwrap();
+    let dumped = sefy_core::db::dump(&mut connection).unwrap();
     std::fs::write(
         &fixture.path,
         sefy_core::format::encode(MASTER.as_bytes(), &dumped).unwrap(),

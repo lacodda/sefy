@@ -45,7 +45,7 @@ fn note(text: &str) -> Payload {
 fn add_item_of_a_future_kind(path: &Path, title: &str) {
     let file = std::fs::read(path).unwrap();
     let database = sefy_core::format::decode(PASSWORD, &file).unwrap();
-    let connection = sefy_core::db::load(&database).unwrap();
+    let mut connection = sefy_core::db::load(&database).unwrap();
 
     connection
         .execute(
@@ -65,7 +65,7 @@ fn add_item_of_a_future_kind(path: &Path, title: &str) {
         )
         .unwrap();
 
-    let dumped = sefy_core::db::dump(&connection).unwrap();
+    let dumped = sefy_core::db::dump(&mut connection).unwrap();
     std::fs::write(path, sefy_core::format::encode(PASSWORD, &dumped).unwrap()).unwrap();
 }
 

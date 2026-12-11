@@ -96,7 +96,7 @@ fn every_write_through_a_source_gets_a_salt_of_its_own() {
     // of them - which a git remote is.
     let directory = tempfile::tempdir().unwrap();
     let path = vault_in(directory.path());
-    let vault = Vault::open_through(&path, Source::holding(PASSWORD)).unwrap();
+    let mut vault = Vault::open_through(&path, Source::holding(PASSWORD)).unwrap();
 
     let mut seen = vec![std::fs::read(&path).unwrap()[..SALT_LEN].to_vec()];
     for _ in 0..3 {

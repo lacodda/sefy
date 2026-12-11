@@ -703,7 +703,7 @@ fn editing_an_item_leaves_its_identity_alone() {
 /// Generated rather than committed as a binary fixture, so the test states the
 /// old shape in the open instead of hiding it in bytes nobody can read.
 fn write_legacy_vault(path: &std::path::Path, password: &[u8]) {
-    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
     connection
         .execute_batch(
             "PRAGMA journal_mode = MEMORY;
@@ -779,7 +779,7 @@ fn an_identity_assigned_on_migration_is_then_permanent() {
     let fixture = fixture();
     write_legacy_vault(&fixture.path, PASSWORD);
 
-    let vault = Vault::open(&fixture.path, PASSWORD).unwrap();
+    let mut vault = Vault::open(&fixture.path, PASSWORD).unwrap();
     let assigned = vault.summary(1).unwrap().uuid;
     vault.save().unwrap();
 
@@ -1022,7 +1022,7 @@ fn an_item_inserted_by_an_older_build_is_given_an_identity() {
     write_legacy_vault(&fixture.path, PASSWORD);
 
     // Migrate it, as opening with this build does.
-    let vault = Vault::open(&fixture.path, PASSWORD).unwrap();
+    let mut vault = Vault::open(&fixture.path, PASSWORD).unwrap();
     vault.save().unwrap();
 
     // Now do what the older build does: insert without a uuid, leaving
@@ -1101,7 +1101,7 @@ fn a_status_describes_the_file_and_names_nothing_inside_it() {
 #[test]
 fn a_status_of_a_file_that_went_missing_still_answers() {
     let fixture = fixture();
-    let vault = Vault::create(&fixture.path, PASSWORD).unwrap();
+    let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
     vault.save().unwrap();
     fs::remove_file(&fixture.path).unwrap();
 
@@ -1160,7 +1160,7 @@ fn saving_again_is_not_a_change_from_elsewhere() {
 #[test]
 fn a_file_removed_under_an_open_vault_does_not_come_back() {
     let fixture = fixture();
-    let vault = Vault::create(&fixture.path, PASSWORD).unwrap();
+    let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
     fs::remove_file(&fixture.path).unwrap();
 
     assert!(!vault.is_current());
