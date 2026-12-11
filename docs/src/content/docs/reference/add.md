@@ -86,8 +86,8 @@ Fields: **`number`**, `holder`, `expires`, **`cvv`**, **`pin`**, `notes`.
 ```console
 $ sefy add card "visa" --holder "A LOVELACE" --expires 01/29 --tag money
 Card number:
-CVV:
-PIN:
+CVV (empty if there is none):
+PIN (empty if unknown):
 added "visa" as 4
 ```
 
@@ -126,7 +126,7 @@ Fields: **`private-key`**, **`passphrase`**, `public-key`, `host`, `notes`.
 
 ```console
 $ sefy add ssh-key "deploy key" --private-key ~/.ssh/id_ed25519 --host example.com --tag keys
-Passphrase for the key:
+Passphrase for the key (empty if it has none):
 added "deploy key" as 5
 ```
 

@@ -10,13 +10,13 @@ passphrase that unlocks it can live beside it.
 This guide covers putting keys in, getting them back onto a machine, and the
 part worth being clear about — what happens between `sefy extract` and `ssh`.
 
-sefy 0.7.0 adds a dedicated **`ssh-key`** kind, which stores the private key
-as a field rather than a file — so it can be piped straight into `ssh-add`
-without ever touching disk:
+sefy has a dedicated **`ssh-key`** kind, which stores the private key as a
+field rather than a file — so it can be piped straight into `ssh-add` without
+ever touching disk:
 
 ```console
-$ sefy add ssh-key "deploy key" --set-secret private-key --tag keys
-Value for private-key:
+$ sefy add ssh-key "deploy key" --private-key ~/.ssh/id_ed25519 --tag keys
+Passphrase for the key (empty if it has none):
 added "deploy key" as 6
 
 $ sefy get "deploy key" --field private-key --stdout | ssh-add -
