@@ -19,6 +19,47 @@ Any change that would break an existing file gets its own "Breaking Changes"
 section here, with the migration path or a plain statement that there is none.
 This paragraph survives regenerating the file.
 
+## [0.22.0] - 2026-12-11
+
+The window and the command line on par for a single item and the vault's settings:
+what was left to one of them, the other now does too (ADR-0015).
+
+**Save as…** on a file's card is `sefy extract` from the window. The system's save
+dialog offers the name the file was kept under and every kind of file, is told not to
+add it to the recently used list, and forgets the folder once it closes. The window's
+process writes the file; its bytes never reach the page.
+
+`sefy extract` and Save as write through one function, `Vault::extract`: beside the
+destination under a random name, flushed, then renamed over it. A file that is there is
+replaced in one step and never left half written, and a failed write leaves nothing
+behind. On Linux and macOS the file is readable by its owner alone.
+
+**Bring back** beside each field of an earlier version is `sefy restore --field`: that
+field takes the value it had then and the others keep theirs, without the value coming
+to the page.
+
+**`sefy settings`** shows and sets the two settings the window has under Settings: how
+long the vault stays unlocked with nobody using it (`--lock-after`) and how long a copy
+stays on the clipboard (`--clear-after`), to the same choices the window offers.
+
+**Sync now** and **Push…** belong to the window's process: leave the Sync screen while
+one runs and come back, and it still says so until it ends.
+
+**Edit** says when the item changed elsewhere while the form was open - the command
+line, a sync - and offers to start again from the item as it is now; if it was
+deleted, it says that, and there is nothing to save to.
+
+The npm package unpacks the Windows archive with the system's own `tar.exe`, by its
+full path, rather than through PowerShell, which a PowerShell 7 session broke.
+
+### Breaking Changes
+
+**Vault files: none.** The file format is still version 1 and the database schema is
+unchanged at 5.
+
+`sefy extract` on Linux and macOS writes the file with mode `0600` instead of the
+umask's; `chmod` it if something else is to read it.
+
 ## [0.21.0] - 2026-12-09
 
 The window edits: **New item**, **Edit** and **Delete**, as the approved design has
