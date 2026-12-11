@@ -173,7 +173,7 @@ On Windows use the PowerShell line above: `install.sh` carries the macOS and Lin
 **cargo** - `cargo install sefy`, plus `cargo install sefy-plugin-github` or
 `sefy-plugin-sftp` for a transport
 
-**npm** - `npm install -g sefy-cli`
+**npm** - `npm install -g sefy-cli`, transports included
 
 **Binary releases** - grab the archive for your platform from [Releases](https://github.com/lacodda/sefy/releases/latest)
 (Windows x86_64, Linux x86_64, macOS arm64), unpack and put `sefy` on your

@@ -36,8 +36,10 @@ Or take a prebuilt archive from [Releases](https://github.com/lacodda/sefy/relea
 Both one-line installers also place any transport the archive carries into
 sefy's plugins directory, so [`sefy sync`](/sefy/reference/sync/) has something
 to call, and install the [desktop app](/sefy/guides/desktop-app/) - the same
-vault in a window, with a quick search line one shortcut away. Installing through cargo or npm gets the CLI alone; add the git
-transport with `cargo install sefy-plugin-github` (a git repository) or
+vault in a window, with a quick search line one shortcut away. npm brings the
+transports too, kept inside the package and found there. Installing through
+cargo gets the CLI alone; add a transport with
+`cargo install sefy-plugin-github` (a git repository) or
 `cargo install sefy-plugin-sftp` (your own server), and see
 [Syncing through a transport](/sefy/guides/syncing/) or
 [Syncing to your own server](/sefy/guides/syncing-over-ssh/).

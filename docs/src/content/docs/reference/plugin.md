@@ -62,8 +62,11 @@ sefy looks in two places, in this order:
 | 1 | `%APPDATA%\sefy\plugins` (Windows) · `~/Library/Application Support/sefy/plugins` (macOS) · `$XDG_DATA_HOME/sefy/plugins`, else `~/.local/share/sefy/plugins` (Linux) |
 | 2 | Every directory on `PATH` |
 
-The first copy of a given name wins, as with any other command. `--paths` shows
-the list as sefy resolved it:
+The first copy of a given name wins, as with any other command. The npm
+package keeps the transports of its release beside its own copy of sefy and
+starts sefy with that directory at the end of `PATH`: they are found after any
+you installed yourself, and leave with the package. `--paths` shows the list as
+sefy resolved it:
 
 ```console
 $ sefy plugin list --paths

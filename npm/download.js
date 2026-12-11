@@ -33,10 +33,17 @@ function systemTar() {
   return path.join(root, "System32", "tar.exe");
 }
 
+// The transports a release archive carries beside the binary: sefy-plugin-github,
+// sefy-plugin-sftp.
+function isTransport(file) {
+  return file.startsWith("sefy-plugin-") && (process.platform !== "win32" || file.endsWith(".exe"));
+}
+
 // Unpacks a release archive lying in `dir` and leaves the binary at
-// `dir/<exe>`: the archive holds one directory, `name`, with the binary and
-// its neighbours, and only the binary is kept. Throws on any failure, so the
-// caller decides how to report it.
+// `dir/<exe>`, with the transports beside it: the archive holds one
+// directory, `name`, with the binary and its neighbours, and the licence and
+// the README are not kept. Throws on any failure, so the caller decides how
+// to report it.
 function unpack(dir, archiveFile, name) {
   const flags = archiveFile.endsWith(".zip") ? "-xf" : "-xzf";
   // The archive goes by its name relative to `dir`: a GNU tar reads `C:` in an
@@ -50,12 +57,30 @@ function unpack(dir, archiveFile, name) {
   }
   const target = path.join(dir, exe);
   fs.renameSync(path.join(dir, name, exe), target);
+  const kept = [target];
+  for (const file of fs.readdirSync(path.join(dir, name)).filter(isTransport)) {
+    const transport = path.join(dir, file);
+    fs.renameSync(path.join(dir, name, file), transport);
+    kept.push(transport);
+  }
   fs.rmSync(path.join(dir, name), { recursive: true, force: true });
   fs.rmSync(path.join(dir, archiveFile), { force: true });
   if (process.platform !== "win32") {
-    fs.chmodSync(target, 0o755);
+    for (const file of kept) fs.chmodSync(file, 0o755);
   }
   return target;
+}
+
+// The environment sefy runs in: this one, with the package's directory added
+// to the end of PATH. sefy looks for transports in its plugins directory and
+// then on PATH, so the ones unpacked beside the binary are found - after any
+// the person installed themselves - and leave with the package on uninstall,
+// never older or newer than the sefy beside them. Windows names the variable
+// `Path`, and an environment carrying both spellings is two variables.
+function transportEnv(env, dir = __dirname) {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH") || "PATH";
+  const paths = env[key] ? `${env[key]}${path.delimiter}${dir}` : dir;
+  return { ...env, [key]: paths };
 }
 
 function download(url, file, redirects, done) {
@@ -107,4 +132,4 @@ function install(done) {
   });
 }
 
-module.exports = { install, unpack, systemTar, exePath };
+module.exports = { install, unpack, systemTar, transportEnv, exePath };

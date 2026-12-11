@@ -9,10 +9,13 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { test } = require("node:test");
 
-const { unpack, systemTar } = require("../download");
+const { unpack, systemTar, transportEnv } = require("../download");
 
 const windows = process.platform === "win32";
 const exe = windows ? "sefy.exe" : "sefy";
+const transports = windows
+  ? ["sefy-plugin-github.exe", "sefy-plugin-sftp.exe"]
+  : ["sefy-plugin-github", "sefy-plugin-sftp"];
 const NAME = "sefy-vX.Y.Z-test-target";
 const ARCHIVE = windows ? "archive.zip" : "archive.tar.gz";
 
@@ -23,7 +26,9 @@ function releaseArchive() {
   const inside = path.join(dir, NAME);
   fs.mkdirSync(inside);
   fs.writeFileSync(path.join(inside, exe), "the binary");
+  for (const transport of transports) fs.writeFileSync(path.join(inside, transport), transport);
   fs.writeFileSync(path.join(inside, "LICENSE"), "the licence");
+  fs.writeFileSync(path.join(inside, "README.md"), "the readme");
   // bsdtar writes zip when told to by the suffix (-a); release.yml makes the
   // zip with Compress-Archive, which this test must not depend on.
   const flags = windows ? ["-a", "-cf", ARCHIVE, NAME] : ["-czf", ARCHIVE, NAME];
@@ -50,17 +55,39 @@ function withEnv(changes, body) {
   }
 }
 
-test("the binary comes out of the archive and nothing else stays behind", () => {
+test("the binary and its transports come out of the archive and nothing else stays behind", () => {
   const dir = releaseArchive();
 
   const binary = unpack(dir, ARCHIVE, NAME);
 
   assert.equal(binary, path.join(dir, exe));
   assert.equal(fs.readFileSync(binary, "utf8"), "the binary");
-  assert.deepEqual(fs.readdirSync(dir), [exe]);
-  if (!windows) {
-    assert.ok(fs.statSync(binary).mode & 0o100, "the binary must be executable");
+  assert.deepEqual(fs.readdirSync(dir).sort(), [exe, ...transports].sort());
+  for (const transport of transports) {
+    assert.equal(fs.readFileSync(path.join(dir, transport), "utf8"), transport);
   }
+  if (!windows) {
+    for (const file of [exe, ...transports]) {
+      assert.ok(fs.statSync(path.join(dir, file)).mode & 0o100, `${file} must be executable`);
+    }
+  }
+});
+
+// sefy finds transports in its plugins directory and then on PATH: the
+// package's own directory goes last, after whatever the person installed.
+test("sefy runs with the package's directory at the end of PATH", () => {
+  const dir = path.join(os.tmpdir(), "package");
+
+  assert.deepEqual(transportEnv({ PATH: "first" }, dir), { PATH: `first${path.delimiter}${dir}` });
+  assert.deepEqual(transportEnv({ HOME: "home" }, dir), { HOME: "home", PATH: dir });
+});
+
+// Windows spells it `Path`; adding `PATH` beside it would hand sefy two
+// variables, and which one it reads would be up to the C runtime.
+test("the PATH sefy gets keeps the spelling the environment has", () => {
+  const dir = path.join(os.tmpdir(), "package");
+
+  assert.deepEqual(transportEnv({ Path: "first" }, dir), { Path: `first${path.delimiter}${dir}` });
 });
 
 test("a broken archive is an error, not a missing binary later", () => {

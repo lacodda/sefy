@@ -4,7 +4,7 @@
 const fs = require("fs");
 const os = require("os");
 const { spawnSync } = require("child_process");
-const { install, exePath } = require("./download");
+const { install, transportEnv, exePath } = require("./download");
 
 // The keystrokes a terminal sends to every process on it, this launcher
 // included. Left to the default, the launcher would die at once and hand the
@@ -18,7 +18,7 @@ function exec() {
   const stayPut = () => {};
   for (const signal of KEYSTROKES) process.on(signal, stayPut);
 
-  const result = spawnSync(exePath, process.argv.slice(2), { stdio: "inherit" });
+  const result = spawnSync(exePath, process.argv.slice(2), { stdio: "inherit", env: transportEnv(process.env) });
   if (result.error) {
     console.error(`sefy-cli: cannot start ${exePath}: ${result.error.message}`);
     process.exit(1);
