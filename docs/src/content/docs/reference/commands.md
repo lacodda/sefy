@@ -89,6 +89,7 @@ get the same command.
 
 - [`agent`](/sefy/reference/agent/) — keep the vault unlocked for a while, so that commands stop asking
 - [`lock`](/sefy/reference/lock/) — lock it now
+- [`settings`](/sefy/reference/settings/) — how long it stays unlocked, and how long a copy stays on the clipboard
 - [`change-password`](/sefy/reference/change-password/) — replace the master password
 - [`wipe`](/sefy/reference/wipe/) — overwrite and delete the vault and the copies beside it
 - [`plugin`](/sefy/reference/plugin/) — inspect the installed transports

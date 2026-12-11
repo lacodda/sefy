@@ -2455,6 +2455,60 @@ fn status_reports_shape_and_never_contents() {
 }
 
 #[test]
+fn settings_are_shown_and_set_to_what_the_desktop_app_offers() {
+    let fixture = Fixture::with_vault();
+
+    // As a new vault holds them, with what each can be set to.
+    fixture
+        .sefy()
+        .arg("settings")
+        .assert()
+        .success()
+        .stdout(contains("lock-after   15m").and(contains("1m 5m 15m 30m 1h 4h")))
+        .stdout(contains("clear-after  45s").and(contains("15s 30s 45s 90s 3m")));
+
+    // Set, they are in the file: status reads them back, and a copy waits for
+    // the new time.
+    fixture
+        .sefy()
+        .args(["settings", "--lock-after", "1h", "--clear-after", "90"])
+        .assert()
+        .success()
+        .stdout(contains("lock-after   1h").and(contains("clear-after  90s")));
+    fixture
+        .sefy()
+        .arg("status")
+        .assert()
+        .success()
+        .stdout(contains(
+            "locks after 1h idle, the clipboard clears after 90s",
+        ));
+
+    // A time the app does not list is refused, with the ones it does, and
+    // nothing given alongside it is set either.
+    fixture
+        .sefy()
+        .args(["settings", "--lock-after", "4h", "--clear-after", "60s"])
+        .assert()
+        .failure()
+        .stderr(
+            contains("--clear-after 1m is not on offer").and(contains("15s, 30s, 45s, 90s, 3m")),
+        );
+    fixture
+        .sefy()
+        .args(["settings", "--lock-after", "2h"])
+        .assert()
+        .failure()
+        .stderr(contains("--lock-after 2h is not on offer"));
+    fixture
+        .sefy()
+        .arg("settings")
+        .assert()
+        .success()
+        .stdout(contains("lock-after   1h").and(contains("clear-after  90s")));
+}
+
+#[test]
 fn status_counts_a_kind_this_build_does_not_know() {
     // A vault written by a later sefy must still describe itself honestly,
     // rather than quietly leaving part of itself out of its own summary.

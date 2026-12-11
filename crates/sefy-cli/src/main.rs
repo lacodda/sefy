@@ -165,6 +165,7 @@ fn run(arguments: Cli) -> Result<()> {
         Command::Otp(args) => commands::otp(&mut vault, args, &mut auto),
         Command::Fill(args) => commands::fill(&vault, args),
         Command::Audit => audit::run(&vault),
+        Command::Settings(args) => commands::settings(&mut vault, args),
         Command::Export {
             output,
             format,

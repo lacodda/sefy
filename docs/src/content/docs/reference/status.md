@@ -37,7 +37,7 @@ plugins  github, sftp
 | `sealed` | How the file is sealed: the key derivation and what it costs, the cipher, the file format — see [Vault format](/sefy/concepts/vault-format/). Read from the numbers the derivation runs on, so it cannot describe one thing while the code does another. |
 | `synced` | When this vault last reached a remote, through which transport, and by which command. |
 | `copies` | The [copies kept beside the vault](/sefy/guides/syncing/#a-copy-before-every-merge) before a merge or an import changed it, and when the newest was taken. |
-| `policy` | What this vault says about how long it stays unlocked and how long a copy stays on the clipboard. Kept inside it, set in the [desktop app](/sefy/guides/desktop-app/#settings), and what [`agent`](/sefy/reference/agent/) and [`get`](/sefy/reference/get/) go by unless told otherwise. |
+| `policy` | What this vault says about how long it stays unlocked and how long a copy stays on the clipboard. Kept inside it, set with [`settings`](/sefy/reference/settings/) or in the [desktop app](/sefy/guides/desktop-app/#settings), and what [`agent`](/sefy/reference/agent/) and [`get`](/sefy/reference/get/) go by unless told otherwise. |
 | `plugins` | Transports installed on this machine, with any unusable one marked. |
 
 ## On a locked vault
@@ -100,3 +100,4 @@ at all — see [Versions](/sefy/concepts/versions/).
 - [`sync`](/sefy/reference/sync/) — what updates the `synced` line
 - [`doctor`](/sefy/reference/doctor/) — check that all of it actually works
 - [`agent`](/sefy/reference/agent/) — what the `lock` line is about
+- [`settings`](/sefy/reference/settings/) — change what the `policy` line says

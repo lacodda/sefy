@@ -202,6 +202,15 @@ pub enum Command {
     /// the other side lately.
     Status,
 
+    /// Show or change how long this vault stays unlocked with nobody using
+    /// it, and how long a copied secret stays on the clipboard.
+    ///
+    /// The desktop app's two settings, kept in the vault itself: the command
+    /// line, the agent and the desktop app all go by them, on every machine
+    /// the vault is opened on. Without options it prints them and what each
+    /// can be set to; an option sets one to a value on offer.
+    Settings(SettingsArgs),
+
     /// Write the vault's contents out, unencrypted, for another sefy or
     /// another password manager.
     ///
@@ -371,9 +380,9 @@ pub enum Command {
 pub struct AgentArgs {
     /// How long the vault stays unlocked with nobody using it: 90s, 15m, 2h.
     ///
-    /// Left out, it is what the vault says: 15 minutes unless set otherwise in
-    /// the desktop app's settings. However busy it is, it locks 12 hours after
-    /// the password was given.
+    /// Left out, it is what the vault says: 15 minutes unless `sefy settings`
+    /// set otherwise. However busy it is, it locks 12 hours after the password
+    /// was given.
     #[arg(long, value_name = "TIME", value_parser = parse_time)]
     pub ttl: Option<Duration>,
 
@@ -383,8 +392,43 @@ pub struct AgentArgs {
     pub serve: bool,
 }
 
-/// Reads `90s`, `15m` or `2h`; bare digits are seconds.
+/// What `sefy settings` sets: each to one of the values it lists.
+#[derive(Debug, Args)]
+pub struct SettingsArgs {
+    /// How long the vault stays unlocked with nobody using it: 5m, 15m, 1h.
+    ///
+    /// The agent and the desktop app lock after it. An agent already running
+    /// keeps the time it was started with; the desktop app takes the new one
+    /// as soon as it sees the file change.
+    #[arg(long, value_name = "TIME", value_parser = parse_span)]
+    pub lock_after: Option<Duration>,
+
+    /// How long a copied secret stays on the clipboard: 30s, 45s, 90s.
+    ///
+    /// What `get`, `otp`, `open` and `fill` wait for when they are not given
+    /// --clear-after, and what the desktop app's Copy holds for.
+    #[arg(long, value_name = "TIME", value_parser = parse_span)]
+    pub clear_after: Option<Duration>,
+}
+
+/// Reads how long an agent holds the password: a time as [`parse_span`]
+/// reads it, more than none, and no more than an agent ever holds one.
 fn parse_time(text: &str) -> Result<Duration, String> {
+    let time = parse_span(text)?;
+    if time.is_zero() {
+        return Err("a vault unlocked for no time at all is a locked vault".to_owned());
+    }
+    if time > sefy_core::agent::CAP {
+        return Err(format!(
+            "at most {} hours: an agent locks then however it is used",
+            sefy_core::agent::CAP.as_secs() / 3600
+        ));
+    }
+    Ok(time)
+}
+
+/// Reads `90s`, `15m` or `2h`; bare digits are seconds.
+fn parse_span(text: &str) -> Result<Duration, String> {
     let text = text.trim();
     let (digits, unit) = match text.char_indices().find(|(_, c)| !c.is_ascii_digit()) {
         Some((at, _)) => text.split_at(at),
@@ -403,20 +447,10 @@ fn parse_time(text: &str) -> Result<Duration, String> {
     let number: u64 = digits
         .parse()
         .map_err(|_| format!("{text:?} is not a time; write it as 90s, 15m or 2h"))?;
-    let time = number
+    number
         .checked_mul(unit)
         .map(Duration::from_secs)
-        .ok_or_else(|| format!("{text:?} is more than can be held"))?;
-    if time.is_zero() {
-        return Err("a vault unlocked for no time at all is a locked vault".to_owned());
-    }
-    if time > sefy_core::agent::CAP {
-        return Err(format!(
-            "at most {} hours: an agent locks then however it is used",
-            sefy_core::agent::CAP.as_secs() / 3600
-        ));
-    }
-    Ok(time)
+        .ok_or_else(|| format!("{text:?} is more than can be held"))
 }
 
 /// Which transport to use, and what the remote copy is called.
@@ -726,7 +760,7 @@ pub struct GetArgs {
     pub stdout: bool,
 
     /// Seconds before the clipboard is cleared again; 0 leaves it there. Left
-    /// out, it is what the vault says: 45 unless set otherwise in the desktop app.
+    /// out, it is what the vault says: 45 unless `sefy settings` set otherwise.
     ///
     /// sefy waits that long before exiting, and clears the clipboard only if
     /// the secret is still the value sitting on it.
@@ -803,7 +837,7 @@ pub struct GenArgs {
     pub stdout: bool,
 
     /// Seconds before the clipboard is cleared again; 0 leaves it there. Left
-    /// out, it is what the vault says: 45 unless set otherwise in the desktop app.
+    /// out, it is what the vault says: 45 unless `sefy settings` set otherwise.
     #[arg(long, value_name = "SECONDS")]
     pub clear_after: Option<u64>,
 }
@@ -848,7 +882,7 @@ pub struct OpenArgs {
     pub no_password: bool,
 
     /// Seconds before the clipboard is cleared again; 0 leaves it there. Left
-    /// out, it is what the vault says: 45 unless set otherwise in the desktop app.
+    /// out, it is what the vault says: 45 unless `sefy settings` set otherwise.
     #[arg(long, value_name = "SECONDS")]
     pub clear_after: Option<u64>,
 }
@@ -884,7 +918,7 @@ pub struct OtpArgs {
     pub stdout: bool,
 
     /// Seconds before the clipboard is cleared again; 0 leaves it there. Left
-    /// out, it is what the vault says: 45 unless set otherwise in the desktop app.
+    /// out, it is what the vault says: 45 unless `sefy settings` set otherwise.
     #[arg(long, value_name = "SECONDS")]
     pub clear_after: Option<u64>,
 }
@@ -896,8 +930,8 @@ pub struct FillArgs {
     pub reference: String,
 
     /// Seconds before the last field is cleared from the clipboard; 0 leaves
-    /// it there. Left out, it is what the vault says: 45 unless set otherwise in
-    /// the desktop app.
+    /// it there. Left out, it is what the vault says: 45 unless `sefy settings`
+    /// set otherwise.
     #[arg(long, value_name = "SECONDS")]
     pub clear_after: Option<u64>,
 }

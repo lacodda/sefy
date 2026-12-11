@@ -37,6 +37,18 @@ pub fn span(time: std::time::Duration) -> String {
     }
 }
 
+/// A setting's time exactly, in the largest unit that holds it whole: `90s`,
+/// `3m`, `1h`. Unlike [`span`], nothing is rounded away, and what it prints is
+/// what `sefy settings` reads back.
+pub fn exact(seconds: u64) -> String {
+    match seconds {
+        0 => "0s".to_owned(),
+        _ if seconds % 3600 == 0 => format!("{}h", seconds / 3600),
+        _ if seconds % 60 == 0 => format!("{}m", seconds / 60),
+        _ => format!("{seconds}s"),
+    }
+}
+
 /// `YYYY-MM-DD HH:MM UTC` for a Unix timestamp.
 pub fn date_time(at: i64) -> String {
     // Floor division, so times before 1970 land on the right day rather than
@@ -115,6 +127,17 @@ fn plural(n: i64, noun: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_setting_reads_in_the_largest_unit_that_holds_it_whole() {
+        assert_eq!(exact(0), "0s");
+        assert_eq!(exact(45), "45s");
+        assert_eq!(exact(90), "90s");
+        assert_eq!(exact(180), "3m");
+        assert_eq!(exact(5400), "90m");
+        assert_eq!(exact(14_400), "4h");
+        assert_eq!(exact(3601), "3601s", "nothing rounded away");
+    }
 
     #[test]
     fn the_epoch_and_some_dates_after_it() {

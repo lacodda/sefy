@@ -115,6 +115,76 @@ fn attachments_come_back_byte_for_byte() {
 }
 
 #[test]
+fn a_kept_file_goes_out_whole_in_place_of_what_was_there() {
+    let fixture = fixture();
+    let bytes: Vec<u8> = (0..=255u8).cycle().take(64 * 1024 + 3).collect();
+    let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
+    let file = vault
+        .add(NewItem::new(
+            "keyfile",
+            Payload::File {
+                filename: "id_ed25519".to_owned(),
+                bytes: bytes.clone(),
+            },
+        ))
+        .unwrap();
+    let text = vault.add(NewItem::new("shed", note("4815"))).unwrap();
+
+    let out = tempfile::tempdir().unwrap();
+    let target = out.path().join("id_ed25519");
+    fs::write(&target, b"what was there before").unwrap();
+
+    assert_eq!(vault.extract(file, &target).unwrap(), bytes.len());
+    assert_eq!(fs::read(&target).unwrap(), bytes);
+    // Nothing else is left beside it, and nothing named after sefy ever was.
+    let names: Vec<String> = fs::read_dir(out.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["id_ed25519"]);
+
+    // A note is not a file: nothing is written.
+    let elsewhere = out.path().join("note");
+    assert!(matches!(
+        vault.extract(text, &elsewhere),
+        Err(Error::ItemKindMismatch { .. })
+    ));
+    assert!(!elsewhere.exists());
+
+    // A folder that is not there is an error, and leaves nothing behind.
+    let nowhere = out.path().join("missing").join("id_ed25519");
+    assert!(matches!(
+        vault.extract(file, &nowhere),
+        Err(Error::Io { .. })
+    ));
+    assert_eq!(fs::read_dir(out.path()).unwrap().count(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_kept_file_goes_out_readable_by_its_owner_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let fixture = fixture();
+    let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
+    let file = vault
+        .add(NewItem::new(
+            "keyfile",
+            Payload::File {
+                filename: "id_ed25519".to_owned(),
+                bytes: b"key".to_vec(),
+            },
+        ))
+        .unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let target = out.path().join("id_ed25519");
+
+    vault.extract(file, &target).unwrap();
+
+    let mode = fs::metadata(&target).unwrap().permissions().mode();
+    assert_eq!(mode & 0o077, 0, "readable by others: {mode:o}");
+}
+
+#[test]
 fn wrong_password_does_not_open_the_vault() {
     let fixture = fixture();
     Vault::create(&fixture.path, PASSWORD).unwrap();

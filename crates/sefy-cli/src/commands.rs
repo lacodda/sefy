@@ -3,7 +3,7 @@
 use crate::autosync::AutoSync;
 use crate::cli::{
     AddKind, EditArgs, ExportFormat, FillArgs, FindArgs, GenArgs, GetArgs, HistoryArgs, ListArgs,
-    OpenArgs, OtpArgs, PullArgs, RecordArgs, RemoteArgs, RestoreArgs, RunArgs,
+    OpenArgs, OtpArgs, PullArgs, RecordArgs, RemoteArgs, RestoreArgs, RunArgs, SettingsArgs,
 };
 use crate::output;
 use crate::session::{self, Master};
@@ -1163,7 +1163,8 @@ pub fn rm(vault: &mut Vault, reference: &str, yes: bool) -> Result<()> {
     Ok(())
 }
 
-/// Writes a stored file back to disk.
+/// Writes a stored file back to disk, whole or not at all, as the window's
+/// Save as does.
 pub fn extract(
     vault: &Vault,
     reference: &str,
@@ -1173,7 +1174,7 @@ pub fn extract(
     let summary = vault.resolve(reference).map_err(output::explain)?;
     let item = vault.get(summary.id)?;
 
-    let Payload::File { filename, bytes } = &item.payload else {
+    let Payload::File { filename, .. } = &item.payload else {
         bail!(
             "{:?} is a {}, not a file",
             item.summary.title,
@@ -1189,9 +1190,8 @@ pub fn extract(
         );
     }
 
-    std::fs::write(&destination, bytes)
-        .with_context(|| format!("cannot write {}", destination.display()))?;
-    println!("wrote {} ({} bytes)", destination.display(), bytes.len());
+    let written = vault.extract(summary.id, &destination)?;
+    println!("wrote {} ({written} bytes)", destination.display());
     Ok(())
 }
 
@@ -1952,6 +1952,67 @@ pub fn status(path: &Path, password_env: Option<&str>) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Shows the vault's two settings and what each can be set to, or sets the
+/// ones given first: the desktop app's Settings, here.
+///
+/// Only to values on offer, the same ones the app offers: a time no front end
+/// lists would be one that only this vault, and only from here, could be put
+/// back to.
+pub fn settings(vault: &mut Vault, args: SettingsArgs) -> Result<()> {
+    let mut policy = vault.policy()?;
+    let asked = args.lock_after.is_some() || args.clear_after.is_some();
+    if let Some(time) = args.lock_after {
+        policy.lock_after_seconds =
+            offered(time, &sefy_core::policy::LOCK_AFTER_CHOICES, "--lock-after")?;
+    }
+    if let Some(time) = args.clear_after {
+        policy.clipboard_seconds =
+            offered(time, &sefy_core::policy::CLIPBOARD_CHOICES, "--clear-after")?;
+    }
+    if asked {
+        vault.set_policy(policy)?;
+        vault.save()?;
+    }
+
+    let choices = |all: &[u64]| {
+        all.iter()
+            .map(|seconds| crate::when::exact(*seconds))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    // The names are the options' own, so a line read is a line that can be
+    // typed back.
+    println!(
+        "lock-after   {:<5} on offer: {}",
+        crate::when::exact(policy.lock_after_seconds),
+        choices(&sefy_core::policy::LOCK_AFTER_CHOICES)
+    );
+    println!(
+        "clear-after  {:<5} on offer: {}",
+        crate::when::exact(policy.clipboard_seconds),
+        choices(&sefy_core::policy::CLIPBOARD_CHOICES)
+    );
+    Ok(())
+}
+
+/// `time` in seconds, if it is one of `choices`; otherwise why not, with the
+/// choices.
+fn offered(time: std::time::Duration, choices: &[u64], option: &str) -> Result<u64> {
+    let seconds = time.as_secs();
+    if time.subsec_nanos() == 0 && choices.contains(&seconds) {
+        return Ok(seconds);
+    }
+    let listed: Vec<String> = choices
+        .iter()
+        .map(|seconds| crate::when::exact(*seconds))
+        .collect();
+    bail!(
+        "{option} {} is not on offer; it takes one of {}",
+        crate::when::exact(seconds),
+        listed.join(", ")
+    )
 }
 
 /// How the vault is sealed, in one line: the key derivation and its cost, the

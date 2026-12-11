@@ -83,18 +83,15 @@ An existing file is never overwritten silently:
 
 ```console
 $ sefy extract id_ed25519 -o ~/.ssh/id_ed25519
-error: ./id_ed25519 already exists; pass --force to overwrite
+error: /home/you/.ssh/id_ed25519 already exists; pass --force to overwrite
 ```
 
-Then the two steps sefy does not do for you.
+ssh refuses a private key that is readable by anyone else. On Linux and macOS
+`extract` writes the file readable and writable by you alone (`0600`), so it is
+ready as it lands; on Windows it takes the permissions of the folder it lands
+in, and `~/.ssh` is yours alone already.
 
-**Fix the permissions.** ssh refuses a private key that is readable by anyone
-else, and sefy does not store or restore file modes — it keeps contents, not
-metadata:
-
-```sh
-chmod 600 ~/.ssh/id_ed25519
-```
+Then the one step sefy does not do for you.
 
 **Get the passphrase.** It goes to the clipboard, so it does not land in your
 scrollback:
@@ -109,8 +106,8 @@ Paste it when `ssh-add` asks. If the agent prompt is slower than the timer,
 
 ## The gap this leaves
 
-Between `sefy extract` and `chmod` the key is a plaintext file on disk, and it
-stays one afterwards — that is what ssh needs it to be. A vault protects a key
+Once `sefy extract` has run, the key is a plaintext file on disk, and it stays
+one — that is what ssh needs it to be. A vault protects a key
 *at rest, elsewhere*; it does not protect the working copy on a machine you are
 using.
 
@@ -137,7 +134,7 @@ and remove the file immediately — the agent keeps the decrypted key in memory
 and no longer needs the file:
 
 ```sh
-sefy extract id_ed25519 -o /tmp/k && chmod 600 /tmp/k
+sefy extract id_ed25519 -o /tmp/k
 ssh-add -t 3600 /tmp/k     # forget it again after an hour
 rm /tmp/k
 ```
@@ -158,7 +155,7 @@ mkdir -p ~/.ssh && chmod 700 ~/.ssh
 
 sefy extract id_ed25519     -o ~/.ssh/id_ed25519
 sefy extract id_ed25519.pub -o ~/.ssh/id_ed25519.pub
-chmod 600 ~/.ssh/id_ed25519
+chmod 644 ~/.ssh/id_ed25519.pub    # the public half may be read by anyone
 ```
 
 `~/.ssh/config` is not a secret, but it is tedious to rebuild from memory, and

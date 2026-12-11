@@ -518,6 +518,30 @@ impl Vault {
         Ok(true)
     }
 
+    /// Writes the file kept in item `id` back to disk at `path`, whole or not
+    /// at all, and says how many bytes went out: what `sefy extract` and the
+    /// window's Save as both do.
+    ///
+    /// The bytes go to a temporary file beside `path`, renamed over it once they
+    /// are all on disk: whatever looks at `path` finds what was there before or
+    /// the whole file, never part of one. The temporary file has a random name
+    /// rather than one that says which program wrote it, and is removed if
+    /// anything fails. On Unix it is readable by its owner alone, as anything
+    /// that leaves the vault should start out; an existing file at `path` is
+    /// replaced.
+    pub fn extract(&self, id: i64, path: &Path) -> Result<usize> {
+        let item = self.get(id)?;
+        let Payload::File { bytes, .. } = &item.payload else {
+            return Err(Error::ItemKindMismatch {
+                id,
+                actual: item.summary.kind.to_string(),
+                expected: "file".to_owned(),
+            });
+        };
+        write_out(path, bytes)?;
+        Ok(bytes.len())
+    }
+
     /// Removes an item.
     pub fn remove(&mut self, id: i64) -> Result<()> {
         db::delete_item(&self.connection, id)
@@ -920,6 +944,26 @@ pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
             source,
         ));
     }
+    Ok(())
+}
+
+/// Writes `bytes` that leave the vault to `path`, whole or not at all, through
+/// a temporary file of a random name beside it (see [`Vault::extract`]).
+///
+/// Not [`write_atomically`]: its temporary name is the vault's own plus a
+/// suffix, which is right for the vault and would leave a file named after
+/// sefy beside anything extracted by a write that crashed.
+fn write_out(path: &Path, bytes: &[u8]) -> Result<()> {
+    let directory = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let failed = |source| Error::io(format!("cannot write {}", path.display()), source);
+    let mut file = tempfile::NamedTempFile::new_in(directory).map_err(failed)?;
+    file.write_all(bytes).map_err(failed)?;
+    file.as_file().sync_all().map_err(failed)?;
+    // Dropping what failed to persist removes the temporary file.
+    file.persist(path).map_err(|error| failed(error.error))?;
     Ok(())
 }
 
