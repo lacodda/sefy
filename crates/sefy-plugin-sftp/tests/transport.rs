@@ -31,20 +31,11 @@ impl Fake {
         // Copied rather than built twice: the stand-in decides which program it
         // is playing from its own file name.
         for program in ["ssh", "scp"] {
-            std::fs::copy(
-                stand_in(),
-                directory
-                    .path()
-                    .join(format!("{program}{}", std::env::consts::EXE_SUFFIX)),
-            )
-            .unwrap();
+            std::fs::copy(stand_in(), directory.path().join(format!("{program}{}", std::env::consts::EXE_SUFFIX)))
+                .unwrap();
         }
 
-        Self {
-            directory,
-            server,
-            log,
-        }
+        Self { directory, server, log }
     }
 
     /// Runs the plugin with these stand-ins ahead of the real programs.
@@ -63,12 +54,7 @@ impl Fake {
             .spawn()
             .expect("the plugin binary must be runnable");
 
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(request.as_bytes())
-            .unwrap();
+        child.stdin.take().unwrap().write_all(request.as_bytes()).unwrap();
 
         let output = child.wait_with_output().unwrap();
         (
@@ -112,15 +98,13 @@ fn stand_in() -> &'static Path {
     static BUILT: OnceLock<PathBuf> = OnceLock::new();
 
     BUILT.get_or_init(|| {
-        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests")
-            .join("fixture_stand_in.rs.txt");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixture_stand_in.rs.txt");
 
         // In the directory cargo keeps for integration tests' own files, so it
         // is rebuilt whenever the target directory is cleaned and never lands
         // in the packaged crate.
-        let output = Path::new(env!("CARGO_TARGET_TMPDIR"))
-            .join(format!("sefy-stand-in{}", std::env::consts::EXE_SUFFIX));
+        let output =
+            Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("sefy-stand-in{}", std::env::consts::EXE_SUFFIX));
 
         let status = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
             .arg("--edition=2024")
@@ -157,10 +141,7 @@ const DESTINATION: &str = "you@server.example:/srv/vaults";
 
 #[test]
 fn the_manifest_is_what_sefy_expects() {
-    let output = Command::new(plugin_binary())
-        .arg("--manifest")
-        .output()
-        .unwrap();
+    let output = Command::new(plugin_binary()).arg("--manifest").output().unwrap();
 
     assert!(output.status.success());
     let manifest: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -183,10 +164,7 @@ fn a_vault_pushed_here_comes_back_byte_for_byte() {
     assert!(ok, "pull failed: {stderr}");
     assert!(stdout.contains("fetched"), "got: {stdout}");
 
-    assert_eq!(
-        std::fs::read(&fetched).unwrap(),
-        b"sealed bytes, not a real vault"
-    );
+    assert_eq!(std::fs::read(&fetched).unwrap(), b"sealed bytes, not a real vault");
 }
 
 #[test]
@@ -203,26 +181,14 @@ fn a_push_lands_under_a_staging_name_before_it_replaces_anything() {
     assert!(ok, "{stderr}");
 
     let commands = fake.commands();
-    let upload = commands
-        .iter()
-        .find(|line| line.starts_with("scp "))
-        .expect("an upload must have happened");
-    assert!(
-        upload.contains("vault.incoming"),
-        "the upload must not write over the live copy: {upload}"
-    );
+    let upload = commands.iter().find(|line| line.starts_with("scp ")).expect("an upload must have happened");
+    assert!(upload.contains("vault.incoming"), "the upload must not write over the live copy: {upload}");
     assert!(
         commands.iter().any(|line| line.contains("mv --")),
         "the staged file must be moved into place: {commands:?}"
     );
-    assert!(
-        fake.server_file("vault").is_file(),
-        "the vault must end up under its own name"
-    );
-    assert!(
-        !fake.server_file("vault.incoming").exists(),
-        "the staging file must not be left behind"
-    );
+    assert!(fake.server_file("vault").is_file(), "the vault must end up under its own name");
+    assert!(!fake.server_file("vault.incoming").exists(), "the staging file must not be left behind");
 }
 
 #[test]
@@ -249,14 +215,8 @@ fn two_names_are_two_files_on_the_server() {
     std::fs::write(&vault, b"laptop copy").unwrap();
     assert!(fake.run(&request("push", &vault, "laptop"), DESTINATION).0);
 
-    assert_eq!(
-        std::fs::read(fake.server_file("desktop")).unwrap(),
-        b"desktop copy"
-    );
-    assert_eq!(
-        std::fs::read(fake.server_file("laptop")).unwrap(),
-        b"laptop copy"
-    );
+    assert_eq!(std::fs::read(fake.server_file("desktop")).unwrap(), b"desktop copy");
+    assert_eq!(std::fs::read(fake.server_file("laptop")).unwrap(), b"laptop copy");
 }
 
 #[test]
@@ -268,10 +228,7 @@ fn pulling_something_the_server_does_not_hold_says_which_name() {
 
     assert!(!ok);
     assert!(stderr.contains("never-pushed"), "got: {stderr}");
-    assert!(
-        !fetched.exists(),
-        "nothing must be written when there is nothing to fetch"
-    );
+    assert!(!fetched.exists(), "nothing must be written when there is nothing to fetch");
 }
 
 #[test]
@@ -296,11 +253,7 @@ fn a_destination_without_a_directory_is_refused_before_anything_runs() {
 
     assert!(!ok);
     assert!(stderr.contains("host:/path"), "got: {stderr}");
-    assert!(
-        fake.commands().is_empty(),
-        "nothing should have been run: {:?}",
-        fake.commands()
-    );
+    assert!(fake.commands().is_empty(), "nothing should have been run: {:?}", fake.commands());
 }
 
 #[test]
@@ -311,18 +264,11 @@ fn a_remote_name_that_would_need_quoting_never_reaches_the_server() {
     let vault = fake.directory.path().join("notes.bak");
     std::fs::write(&vault, b"sealed").unwrap();
 
-    let (ok, _, stderr) = fake.run(
-        &request("push", &vault, "vault; rm -rf /tmp/whatever"),
-        DESTINATION,
-    );
+    let (ok, _, stderr) = fake.run(&request("push", &vault, "vault; rm -rf /tmp/whatever"), DESTINATION);
 
     assert!(!ok);
     assert!(stderr.contains("--name"), "got: {stderr}");
-    assert!(
-        fake.commands().is_empty(),
-        "nothing should have been run: {:?}",
-        fake.commands()
-    );
+    assert!(fake.commands().is_empty(), "nothing should have been run: {:?}", fake.commands());
 }
 
 #[test]
@@ -338,10 +284,7 @@ fn every_call_tells_ssh_not_to_ask_for_anything() {
     let commands = fake.commands();
     assert!(!commands.is_empty());
     for line in &commands {
-        assert!(
-            line.contains("BatchMode=yes"),
-            "every call must refuse to prompt: {line}"
-        );
+        assert!(line.contains("BatchMode=yes"), "every call must refuse to prompt: {line}");
     }
 }
 

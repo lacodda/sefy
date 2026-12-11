@@ -183,8 +183,8 @@ fn key_from(bytes: &[u8]) -> Option<DerivedKey> {
 
 /// Writes one message.
 pub(super) fn send(mut stream: impl Write, message: &[u8]) -> io::Result<()> {
-    let length = u8::try_from(message.len())
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "message too long"))?;
+    let length =
+        u8::try_from(message.len()).map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "message too long"))?;
     let mut framed = Zeroizing::new(Vec::with_capacity(message.len() + 1));
     framed.push(length);
     framed.extend_from_slice(message);
@@ -232,11 +232,7 @@ mod tests {
 
     #[test]
     fn a_fresh_key_comes_out_as_it_went_in_with_each_part_in_its_place() {
-        let fresh = Answer::Fresh(FreshKey {
-            salt: [1; SALT_LEN],
-            key: key(2),
-            proof: key(3),
-        });
+        let fresh = Answer::Fresh(FreshKey { salt: [1; SALT_LEN], key: key(2), proof: key(3) });
         let Some(Answer::Fresh(back)) = Answer::decode(&fresh.encode()) else {
             panic!("not a fresh key");
         };
@@ -247,30 +243,18 @@ mod tests {
 
     #[test]
     fn the_state_comes_out_as_it_went_in() {
-        let answer = Answer::of_state(LockState::Unlocked {
-            left: Duration::from_secs(70),
-            idle: Duration::from_secs(900),
-        });
+        let answer =
+            Answer::of_state(LockState::Unlocked { left: Duration::from_secs(70), idle: Duration::from_secs(900) });
         let Some(Answer::Unlocked { left, idle }) = Answer::decode(&answer.encode()) else {
             panic!("not a state");
         };
-        assert_eq!(
-            (left, idle),
-            (Duration::from_secs(70), Duration::from_secs(900))
-        );
-        assert!(matches!(
-            Answer::decode(&Answer::of_state(LockState::Locked).encode()),
-            Some(Answer::Locked)
-        ));
+        assert_eq!((left, idle), (Duration::from_secs(70), Duration::from_secs(900)));
+        assert!(matches!(Answer::decode(&Answer::of_state(LockState::Locked).encode()), Some(Answer::Locked)));
     }
 
     #[test]
     fn the_longest_message_fits_its_length_byte() {
-        let fresh = Answer::Fresh(FreshKey {
-            salt: [1; SALT_LEN],
-            key: key(2),
-            proof: key(3),
-        });
+        let fresh = Answer::Fresh(FreshKey { salt: [1; SALT_LEN], key: key(2), proof: key(3) });
         let mut wire = Vec::new();
         send(&mut wire, &fresh.encode()).unwrap();
         assert_eq!(usize::from(wire[0]) + 1, wire.len());

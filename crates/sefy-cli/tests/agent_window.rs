@@ -26,11 +26,7 @@ fn socket_base(directory: &Path) -> String {
     } else {
         // A level down, for the agent to make. A temporary directory is one
         // others may enter, and an agent refuses to listen in those.
-        directory
-            .join("sockets")
-            .join("socket")
-            .display()
-            .to_string()
+        directory.join("sockets").join("socket").display().to_string()
     }
 }
 
@@ -59,10 +55,7 @@ fn a_window_answers_the_command_line_and_is_locked_by_it() {
             .timeout(Duration::from_secs(60));
         command
     };
-    sefy()
-        .args(["--password-env", "SEFY_TEST_PASSWORD", "init"])
-        .assert()
-        .success();
+    sefy().args(["--password-env", "SEFY_TEST_PASSWORD", "init"]).assert().success();
     sefy()
         .args(["--password-env", "SEFY_TEST_PASSWORD"])
         .args(["add", "note", "hello", "--text", "world"])
@@ -78,48 +71,20 @@ fn a_window_answers_the_command_line_and_is_locked_by_it() {
         counter.fetch_add(1, Ordering::SeqCst);
     });
     agent::serve(Seat::Window, keeper.clone()).unwrap();
-    sefy()
-        .args(["get", "hello", "--stdout"])
-        .assert()
-        .failure()
-        .stderr(contains("cannot ask for a password"));
-    sefy()
-        .arg("status")
-        .assert()
-        .success()
-        .stdout(contains("lock     locked\n").or(contains("lock     locked\r\n")));
+    sefy().args(["get", "hello", "--stdout"]).assert().failure().stderr(contains("cannot ask for a password"));
+    sefy().arg("status").assert().success().stdout(contains("lock     locked\n").or(contains("lock     locked\r\n")));
 
     // Unlocked in the window, the command line does not ask.
     keeper.give(Zeroizing::new(MASTER.as_bytes().to_vec()), IDLE);
-    sefy()
-        .args(["get", "hello", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("world"));
-    sefy()
-        .arg("status")
-        .assert()
-        .success()
-        .stdout(contains("unlocked by the window, locks in 14m"));
-    sefy()
-        .arg("agent")
-        .assert()
-        .success()
-        .stdout(contains("already unlocked by the window"));
+    sefy().args(["get", "hello", "--stdout"]).assert().success().stdout(contains("world"));
+    sefy().arg("status").assert().success().stdout(contains("unlocked by the window, locks in 14m"));
+    sefy().arg("agent").assert().success().stdout(contains("already unlocked by the window"));
 
     // A lock reaches it, and whoever runs it is told.
-    sefy()
-        .arg("lock")
-        .assert()
-        .success()
-        .stdout(contains("locked the window"));
+    sefy().arg("lock").assert().success().stdout(contains("locked the window"));
     assert_eq!(keeper.state(), LockState::Locked);
     wait_for("telling the window", || told.load(Ordering::SeqCst) >= 1);
-    sefy()
-        .args(["get", "hello", "--stdout"])
-        .assert()
-        .failure()
-        .stderr(contains("cannot ask for a password"));
+    sefy().args(["get", "hello", "--stdout"]).assert().failure().stderr(contains("cannot ask for a password"));
 
     // With an agent beside it, a lock reaches both: an unlocked window must not
     // be left behind a lock that says it worked.
@@ -138,22 +103,9 @@ fn a_window_answers_the_command_line_and_is_locked_by_it() {
         .assert()
         .success();
     // Each vault finds the one that opens it, whichever seat that is.
-    sefy()
-        .args(["get", "hello", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("world"));
-    sefy()
-        .env("SEFY_VAULT", &other)
-        .arg("status")
-        .assert()
-        .success()
-        .stdout(contains("unlocked by the agent"));
+    sefy().args(["get", "hello", "--stdout"]).assert().success().stdout(contains("world"));
+    sefy().env("SEFY_VAULT", &other).arg("status").assert().success().stdout(contains("unlocked by the agent"));
 
-    sefy()
-        .arg("lock")
-        .assert()
-        .success()
-        .stdout(contains("locked the agent and the window"));
+    sefy().arg("lock").assert().success().stdout(contains("locked the agent and the window"));
     assert_eq!(keeper.state(), LockState::Locked);
 }

@@ -29,12 +29,7 @@ fn host_name() -> Option<String> {
 /// calls safe: this one forbids `unsafe` of its own.
 #[cfg(unix)]
 fn host_name() -> Option<String> {
-    Some(
-        rustix::system::uname()
-            .nodename()
-            .to_string_lossy()
-            .into_owned(),
-    )
+    Some(rustix::system::uname().nodename().to_string_lossy().into_owned())
 }
 
 #[cfg(not(any(windows, unix)))]

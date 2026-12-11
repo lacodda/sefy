@@ -42,14 +42,13 @@ mod win32 {
     use std::path::{Path, PathBuf};
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::Com::{
-        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
-        CoInitializeEx, CoTaskMemFree, CoUninitialize,
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance, CoInitializeEx,
+        CoTaskMemFree, CoUninitialize,
     };
     use windows::Win32::UI::Shell::{
-        FILEOPENDIALOGOPTIONS, FOS_DONTADDTORECENT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM,
-        FOS_NOCHANGEDIR, FOS_NOREADONLYRETURN, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST,
-        FileOpenDialog, FileSaveDialog, IFileDialog, IFileOpenDialog, IFileSaveDialog, IShellItem,
-        SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
+        FILEOPENDIALOGOPTIONS, FOS_DONTADDTORECENT, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR,
+        FOS_NOREADONLYRETURN, FOS_OVERWRITEPROMPT, FOS_PATHMUSTEXIST, FileOpenDialog, FileSaveDialog, IFileDialog,
+        IFileOpenDialog, IFileSaveDialog, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
     };
     use windows::core::{GUID, PCWSTR};
 
@@ -72,8 +71,7 @@ mod win32 {
         // SAFETY: COM is initialised on this thread for the length of the
         // call and uninitialised on the way out, once every interface taken
         // from it has been dropped inside `show`.
-        let initialised =
-            unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+        let initialised = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
         let chosen = if initialised.is_ok() { show() } else { None };
         if initialised.is_ok() {
             unsafe { CoUninitialize() };
@@ -86,13 +84,10 @@ mod win32 {
         // that initialised COM; the strings passed in outlive the calls that
         // read them.
         unsafe {
-            let dialog: IFileOpenDialog =
-                CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
             if let Some(folder) = folder {
                 let wide = wide(folder.as_os_str());
-                if let Ok(item) =
-                    SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(wide.as_ptr()), None)
-                {
+                if let Ok(item) = SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(wide.as_ptr()), None) {
                     let _ = dialog.SetFolder(&item);
                 }
             }
@@ -103,15 +98,10 @@ mod win32 {
     fn save_as(owner: Option<isize>, name: &str) -> Option<PathBuf> {
         // SAFETY: as in `open`.
         unsafe {
-            let dialog: IFileSaveDialog =
-                CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
+            let dialog: IFileSaveDialog = CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER).ok()?;
             let name = wide(std::ffi::OsStr::new(name));
             let _ = dialog.SetFileName(PCWSTR(name.as_ptr()));
-            show(
-                &dialog,
-                owner,
-                FOS_OVERWRITEPROMPT | FOS_NOREADONLYRETURN | FOS_PATHMUSTEXIST,
-            )
+            show(&dialog, owner, FOS_OVERWRITEPROMPT | FOS_NOREADONLYRETURN | FOS_PATHMUSTEXIST)
         }
     }
 
@@ -121,21 +111,13 @@ mod win32 {
     /// # Safety
     ///
     /// On the thread that initialised COM, with `dialog` created there.
-    unsafe fn show(
-        dialog: &IFileDialog,
-        owner: Option<isize>,
-        options: FILEOPENDIALOGOPTIONS,
-    ) -> Option<PathBuf> {
+    unsafe fn show(dialog: &IFileDialog, owner: Option<isize>, options: FILEOPENDIALOGOPTIONS) -> Option<PathBuf> {
         // SAFETY: the caller's; the one string handed back is freed after
         // copying.
         unsafe {
             dialog.SetClientGuid(&CLIENT).ok()?;
             let current = dialog.GetOptions().ok()?;
-            dialog
-                .SetOptions(
-                    current | FOS_DONTADDTORECENT | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | options,
-                )
-                .ok()?;
+            dialog.SetOptions(current | FOS_DONTADDTORECENT | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | options).ok()?;
 
             let shown = dialog.Show(owner.map(|handle| HWND(handle as *mut _)));
             let chosen = shown
@@ -162,10 +144,7 @@ mod win32 {
 
 /// Elsewhere: the system's dialog, through Tauri.
 #[cfg(not(windows))]
-pub fn file_through<R: tauri::Runtime>(
-    app: &tauri::AppHandle<R>,
-    folder: Option<&Path>,
-) -> Option<PathBuf> {
+pub fn file_through<R: tauri::Runtime>(app: &tauri::AppHandle<R>, folder: Option<&Path>) -> Option<PathBuf> {
     use tauri::Manager;
     use tauri_plugin_dialog::DialogExt;
 
@@ -176,9 +155,7 @@ pub fn file_through<R: tauri::Runtime>(
     if let Some(folder) = folder {
         dialog = dialog.set_directory(folder);
     }
-    dialog
-        .blocking_pick_file()
-        .and_then(|picked| picked.into_path().ok())
+    dialog.blocking_pick_file().and_then(|picked| picked.into_path().ok())
 }
 
 /// Elsewhere: where a file leaving the vault goes, through Tauri's dialog.
@@ -191,7 +168,5 @@ pub fn save_through<R: tauri::Runtime>(app: &tauri::AppHandle<R>, name: &str) ->
     if let Some(window) = app.get_webview_window("main") {
         dialog = dialog.set_parent(&window);
     }
-    dialog
-        .blocking_save_file()
-        .and_then(|picked| picked.into_path().ok())
+    dialog.blocking_save_file().and_then(|picked| picked.into_path().ok())
 }

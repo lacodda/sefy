@@ -75,9 +75,7 @@ impl Opener<'_> {
 
     /// Whether this opens the file at `path`.
     pub fn opens(&self, path: &Path) -> bool {
-        std::fs::read(path)
-            .map(|sealed| self.open(&sealed).is_ok())
-            .unwrap_or(false)
+        std::fs::read(path).map(|sealed| self.open(&sealed).is_ok()).unwrap_or(false)
     }
 }
 

@@ -109,9 +109,7 @@ impl Destination {
         };
 
         if host.is_empty() {
-            return Err(Error::BadDestination(format!(
-                "is {raw:?}, which names no server"
-            )));
+            return Err(Error::BadDestination(format!("is {raw:?}, which names no server")));
         }
         if host.len() == 1 && host.chars().all(|c| c.is_ascii_alphabetic()) {
             return Err(Error::BadDestination(format!(
@@ -127,10 +125,7 @@ impl Destination {
             )));
         }
 
-        Ok(Self {
-            host: host.to_owned(),
-            directory: directory.to_owned(),
-        })
+        Ok(Self { host: host.to_owned(), directory: directory.to_owned() })
     }
 
     /// The scp argument for one file in this directory.
@@ -141,12 +136,10 @@ impl Destination {
 
 /// Carries out one request and returns the line to show the user.
 pub fn handle(raw: &str) -> Result<String, Error> {
-    let request: Request =
-        serde_json::from_str(raw.trim()).map_err(|error| Error::BadRequest(error.to_string()))?;
+    let request: Request = serde_json::from_str(raw.trim()).map_err(|error| Error::BadRequest(error.to_string()))?;
 
-    let destination = Destination::parse(
-        &std::env::var(DESTINATION).map_err(|_| Error::BadDestination("is not set".into()))?,
-    )?;
+    let destination =
+        Destination::parse(&std::env::var(DESTINATION).map_err(|_| Error::BadDestination("is not set".into()))?)?;
 
     check_name(&request.name)?;
 
@@ -168,9 +161,7 @@ fn check_name(name: &str) -> Result<(), Error> {
         || name.starts_with('.')
         || name.contains('/')
         || name.contains('\\')
-        || name
-            .chars()
-            .any(|c| c.is_control() || c.is_whitespace() || "'\"`$;&|<>*?~()[]{}!#".contains(c));
+        || name.chars().any(|c| c.is_control() || c.is_whitespace() || "'\"`$;&|<>*?~()[]{}!#".contains(c));
 
     if unusable {
         return Err(Error::UnusableName(name.to_owned()));
@@ -187,18 +178,11 @@ fn check_name(name: &str) -> Result<(), Error> {
 /// atomic within one filesystem.
 fn push(destination: &Destination, request: &Request) -> Result<String, Error> {
     let size = std::fs::metadata(&request.file)
-        .map_err(|source| Error::Io {
-            what: "cannot read the vault".to_owned(),
-            source,
-        })?
+        .map_err(|source| Error::Io { what: "cannot read the vault".to_owned(), source })?
         .len();
 
     let staging = format!("{}.incoming", request.name);
-    ssh::scp(
-        &local_path(&request.file)?,
-        &destination.path_of(&staging),
-        "uploading the vault",
-    )?;
+    ssh::scp(&local_path(&request.file)?, &destination.path_of(&staging), "uploading the vault")?;
 
     ssh::ssh(
         &destination.host,
@@ -230,10 +214,7 @@ fn pull(destination: &Destination, request: &Request) -> Result<String, Error> {
     // words rather than through whatever scp says about a missing file.
     let listing = ssh::ssh(
         &destination.host,
-        &format!(
-            "test -f {}/{} && echo present || echo absent",
-            destination.directory, request.name
-        ),
+        &format!("test -f {}/{} && echo present || echo absent", destination.directory, request.name),
         "looking for the vault on the server",
     )?;
 
@@ -241,11 +222,7 @@ fn pull(destination: &Destination, request: &Request) -> Result<String, Error> {
         return Err(Error::NothingThere(request.name.clone()));
     }
 
-    ssh::scp(
-        &destination.path_of(&request.name),
-        &local_path(&request.file)?,
-        "downloading the vault",
-    )?;
+    ssh::scp(&destination.path_of(&request.name), &local_path(&request.file)?, "downloading the vault")?;
 
     let size = std::fs::metadata(&request.file).map(|data| data.len()).ok();
     Ok(match size {
@@ -263,10 +240,7 @@ fn pull(destination: &Destination, request: &Request) -> Result<String, Error> {
 fn local_path(path: &Path) -> Result<String, Error> {
     path.to_str().map(str::to_owned).ok_or_else(|| Error::Io {
         what: format!("cannot use the path {}", path.display()),
-        source: std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "the path is not valid UTF-8",
-        ),
+        source: std::io::Error::new(std::io::ErrorKind::InvalidInput, "the path is not valid UTF-8"),
     })
 }
 
@@ -343,10 +317,7 @@ mod tests {
     fn a_destination_with_no_directory_says_what_it_needs() {
         for raw in ["server", "you@server", "server:", "server:/"] {
             let error = Destination::parse(raw).unwrap_err().to_string();
-            assert!(
-                error.contains("host:/path"),
-                "{raw:?} should explain the form; got: {error}"
-            );
+            assert!(error.contains("host:/path"), "{raw:?} should explain the form; got: {error}");
         }
     }
 
@@ -371,31 +342,17 @@ mod tests {
         // checked rather than escaped: it comes from `sefy push --name`, so the
         // person choosing it can pick another one — and a name needing quotes
         // is one the next tool to touch that directory will mishandle anyway.
-        for name in [
-            "vault; rm -rf /",
-            "vault name",
-            "va'ult",
-            "va\"ult",
-            "$(whoami)",
-            "`id`",
-            "vault|tee",
-            "vault*",
-            "",
-        ] {
-            assert!(
-                check_name(name).is_err(),
-                "{name:?} must be refused as a remote name"
-            );
+        for name in
+            ["vault; rm -rf /", "vault name", "va'ult", "va\"ult", "$(whoami)", "`id`", "vault|tee", "vault*", ""]
+        {
+            assert!(check_name(name).is_err(), "{name:?} must be refused as a remote name");
         }
     }
 
     #[test]
     fn a_name_that_would_escape_the_directory_is_refused() {
         for name in ["../vault", "sub/vault", "sub\\vault", ".hidden"] {
-            assert!(
-                check_name(name).is_err(),
-                "{name:?} must not be usable as a remote name"
-            );
+            assert!(check_name(name).is_err(), "{name:?} must not be usable as a remote name");
         }
     }
 

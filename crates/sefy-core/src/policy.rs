@@ -24,8 +24,7 @@ pub const CLIPBOARD_SECONDS: u64 = 45;
 
 /// What a vault may be set to lock after, in seconds. Twelve hours is as long as
 /// anything holds a password, whatever it is told ([`crate::agent`]).
-pub const LOCK_AFTER_CHOICES: [u64; 6] =
-    [60, 5 * 60, LOCK_AFTER_SECONDS, 30 * 60, 60 * 60, 4 * 3600];
+pub const LOCK_AFTER_CHOICES: [u64; 6] = [60, 5 * 60, LOCK_AFTER_SECONDS, 30 * 60, 60 * 60, 4 * 3600];
 
 /// What a vault may be set to hold a copied secret for, in seconds. Never for
 /// good, which only `--clear-after 0` can ask for, one copy at a time.
@@ -48,18 +47,14 @@ pub struct Policy {
 
 impl Default for Policy {
     fn default() -> Self {
-        Self {
-            lock_after_seconds: LOCK_AFTER_SECONDS,
-            clipboard_seconds: CLIPBOARD_SECONDS,
-        }
+        Self { lock_after_seconds: LOCK_AFTER_SECONDS, clipboard_seconds: CLIPBOARD_SECONDS }
     }
 }
 
 impl Policy {
     /// Whether both values are among those a vault can be set to.
     pub fn is_offered(&self) -> bool {
-        LOCK_AFTER_CHOICES.contains(&self.lock_after_seconds)
-            && CLIPBOARD_CHOICES.contains(&self.clipboard_seconds)
+        LOCK_AFTER_CHOICES.contains(&self.lock_after_seconds) && CLIPBOARD_CHOICES.contains(&self.clipboard_seconds)
     }
 
     /// A stored value read back: a number above zero, or the default.
@@ -69,10 +64,7 @@ impl Policy {
     /// since a vault that locks at once or a secret gone before the paste is no
     /// one's setting.
     pub(crate) fn read(stored: Option<String>, default: u64) -> u64 {
-        stored
-            .and_then(|value| value.parse().ok())
-            .filter(|seconds| *seconds > 0)
-            .unwrap_or(default)
+        stored.and_then(|value| value.parse().ok()).filter(|seconds| *seconds > 0).unwrap_or(default)
     }
 }
 
@@ -87,16 +79,10 @@ mod tests {
 
     #[test]
     fn what_is_not_offered_is_not_offered() {
-        let policy = Policy {
-            lock_after_seconds: 1,
-            ..Policy::default()
-        };
+        let policy = Policy { lock_after_seconds: 1, ..Policy::default() };
         assert!(!policy.is_offered());
 
-        let policy = Policy {
-            clipboard_seconds: 0,
-            ..Policy::default()
-        };
+        let policy = Policy { clipboard_seconds: 0, ..Policy::default() };
         assert!(!policy.is_offered());
     }
 

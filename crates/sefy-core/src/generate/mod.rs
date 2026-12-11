@@ -102,11 +102,7 @@ pub struct Classes {
 
 impl Classes {
     /// Every class: letters of both cases, digits and symbols.
-    pub const ALL: Self = Self {
-        uppercase: true,
-        digits: true,
-        symbols: true,
-    };
+    pub const ALL: Self = Self { uppercase: true, digits: true, symbols: true };
 
     fn sets(self) -> Vec<&'static str> {
         let mut sets = vec![LOWERCASE];
@@ -155,9 +151,7 @@ impl Recipe {
     /// before anything is drawn.
     pub fn check(&self) -> Result<()> {
         match self {
-            Self::Characters { length, classes } => {
-                check_length(*length, classes.sets().len(), "characters")
-            }
+            Self::Characters { length, classes } => check_length(*length, classes.sets().len(), "characters"),
             Self::Pronounceable { length } => check_length(*length, 1, "characters"),
             Self::Words { count, .. } => check_length(*count, 1, "words"),
         }
@@ -172,11 +166,7 @@ impl Recipe {
     pub fn bits(&self) -> f64 {
         match self {
             Self::Characters { length, classes } => {
-                let sizes: Vec<usize> = classes
-                    .sets()
-                    .iter()
-                    .map(|set| set.chars().count())
-                    .collect();
+                let sizes: Vec<usize> = classes.sets().iter().map(|set| set.chars().count()).collect();
                 bits_with_every_class(&sizes, *length)
             }
             Self::Pronounceable { length } => {
@@ -184,9 +174,7 @@ impl Recipe {
                 let vowels = (VOWELS.len() as f64).log2();
                 length.div_ceil(2) as f64 * consonants + (length / 2) as f64 * vowels
             }
-            Self::Words {
-                count, language, ..
-            } => *count as f64 * (language.words().len() as f64).log2(),
+            Self::Words { count, language, .. } => *count as f64 * (language.words().len() as f64).log2(),
         }
     }
 }
@@ -194,10 +182,7 @@ impl Recipe {
 impl Default for Recipe {
     /// What `sefy gen` makes with no options: twenty characters, every class.
     fn default() -> Self {
-        Self::Characters {
-            length: DEFAULT_LENGTH,
-            classes: Classes::ALL,
-        }
+        Self::Characters { length: DEFAULT_LENGTH, classes: Classes::ALL }
     }
 }
 
@@ -212,10 +197,7 @@ pub struct Generated {
 
 impl std::fmt::Debug for Generated {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Generated")
-            .field("value", &"<redacted>")
-            .field("bits", &self.bits)
-            .finish()
+        f.debug_struct("Generated").field("value", &"<redacted>").field("bits", &self.bits).finish()
     }
 }
 
@@ -255,40 +237,23 @@ fn generate_with(recipe: &Recipe, random: &mut impl Random) -> Result<Generated>
                 for _ in 0..*length {
                     candidate.push(alphabet[index(alphabet.len(), random)?]);
                 }
-                if sets
-                    .iter()
-                    .all(|set| candidate.chars().any(|c| set.contains(c)))
-                {
+                if sets.iter().all(|set| candidate.chars().any(|c| set.contains(c))) {
                     break candidate;
                 }
             };
-            Ok(Generated {
-                value,
-                bits: recipe.bits(),
-            })
+            Ok(Generated { value, bits: recipe.bits() })
         }
         Recipe::Pronounceable { length } => {
             let consonants: Vec<char> = CONSONANTS.chars().collect();
             let vowels: Vec<char> = VOWELS.chars().collect();
             let mut value = Zeroizing::new(String::with_capacity(*length));
             for position in 0..*length {
-                let set = if position % 2 == 0 {
-                    &consonants
-                } else {
-                    &vowels
-                };
+                let set = if position % 2 == 0 { &consonants } else { &vowels };
                 value.push(set[index(set.len(), random)?]);
             }
-            Ok(Generated {
-                value,
-                bits: recipe.bits(),
-            })
+            Ok(Generated { value, bits: recipe.bits() })
         }
-        Recipe::Words {
-            count,
-            language,
-            separator,
-        } => {
+        Recipe::Words { count, language, separator } => {
             let list = language.words();
             let mut value = Zeroizing::new(String::new());
             for position in 0..*count {
@@ -297,22 +262,14 @@ fn generate_with(recipe: &Recipe, random: &mut impl Random) -> Result<Generated>
                 }
                 value.push_str(list[index(list.len(), random)?]);
             }
-            Ok(Generated {
-                value,
-                bits: recipe.bits(),
-            })
+            Ok(Generated { value, bits: recipe.bits() })
         }
     }
 }
 
 fn check_length(length: usize, minimum: usize, unit: &'static str) -> Result<()> {
     if length < minimum || length > MAX_LENGTH {
-        return Err(Error::GeneratorLength {
-            length,
-            minimum,
-            maximum: MAX_LENGTH,
-            unit,
-        });
+        return Err(Error::GeneratorLength { length, minimum, maximum: MAX_LENGTH, unit });
     }
     Ok(())
 }
@@ -363,10 +320,8 @@ fn bits_with_every_class(sizes: &[usize], length: usize) -> f64 {
 mod words {
     use std::sync::LazyLock;
 
-    pub static ENGLISH: LazyLock<Vec<&'static str>> =
-        LazyLock::new(|| include_str!("words/en.txt").lines().collect());
-    pub static RUSSIAN: LazyLock<Vec<&'static str>> =
-        LazyLock::new(|| include_str!("words/ru.txt").lines().collect());
+    pub static ENGLISH: LazyLock<Vec<&'static str>> = LazyLock::new(|| include_str!("words/en.txt").lines().collect());
+    pub static RUSSIAN: LazyLock<Vec<&'static str>> = LazyLock::new(|| include_str!("words/ru.txt").lines().collect());
 }
 
 #[cfg(test)]
@@ -413,39 +368,22 @@ mod tests {
         // Four characters from four classes is the tightest case: most draws
         // miss a class, so a generator that did not insist would fail here
         // almost at once.
-        let recipe = Recipe::Characters {
-            length: 4,
-            classes: Classes::ALL,
-        };
+        let recipe = Recipe::Characters { length: 4, classes: Classes::ALL };
         for _ in 0..500 {
             let generated = generate(&recipe).unwrap();
             for set in [LOWERCASE, UPPERCASE, DIGITS, SYMBOLS] {
-                assert!(
-                    generated.value.chars().any(|c| set.contains(c)),
-                    "a password lacks a class it was asked for"
-                );
+                assert!(generated.value.chars().any(|c| set.contains(c)), "a password lacks a class it was asked for");
             }
         }
     }
 
     #[test]
     fn a_class_left_out_never_appears() {
-        let recipe = Recipe::Characters {
-            length: 64,
-            classes: Classes {
-                uppercase: false,
-                digits: true,
-                symbols: false,
-            },
-        };
+        let recipe =
+            Recipe::Characters { length: 64, classes: Classes { uppercase: false, digits: true, symbols: false } };
         for _ in 0..50 {
             let generated = generate(&recipe).unwrap();
-            assert!(
-                generated
-                    .value
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-            );
+            assert!(generated.value.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()));
         }
     }
 
@@ -469,74 +407,40 @@ mod tests {
     #[test]
     fn a_password_is_as_long_as_asked() {
         for length in [4, 20, 100] {
-            let generated = generate(&Recipe::Characters {
-                length,
-                classes: Classes::ALL,
-            })
-            .unwrap();
+            let generated = generate(&Recipe::Characters { length, classes: Classes::ALL }).unwrap();
             assert_eq!(generated.value.chars().count(), length);
         }
     }
 
     #[test]
     fn too_short_to_hold_every_class_is_refused() {
-        let error = generate(&Recipe::Characters {
-            length: 3,
-            classes: Classes::ALL,
-        })
-        .unwrap_err();
+        let error = generate(&Recipe::Characters { length: 3, classes: Classes::ALL }).unwrap_err();
         assert!(matches!(error, Error::GeneratorLength { minimum: 4, .. }));
     }
 
     #[test]
     fn a_recipe_that_cannot_be_made_says_so_before_drawing() {
-        let short = Recipe::Characters {
-            length: 3,
-            classes: Classes::ALL,
-        };
-        assert!(matches!(
-            short.check(),
-            Err(Error::GeneratorLength { minimum: 4, .. })
-        ));
+        let short = Recipe::Characters { length: 3, classes: Classes::ALL };
+        assert!(matches!(short.check(), Err(Error::GeneratorLength { minimum: 4, .. })));
         assert!(Recipe::default().check().is_ok());
         assert!(
-            Recipe::Words {
-                count: MAX_LENGTH + 1,
-                language: Language::English,
-                separator: "-".into(),
-            }
-            .check()
-            .is_err()
+            Recipe::Words { count: MAX_LENGTH + 1, language: Language::English, separator: "-".into() }
+                .check()
+                .is_err()
         );
     }
 
     #[test]
     fn nothing_past_the_cap_is_generated() {
-        assert!(
-            generate(&Recipe::Pronounceable {
-                length: MAX_LENGTH + 1
-            })
-            .is_err()
-        );
-        assert!(
-            generate(&Recipe::Words {
-                count: 0,
-                language: Language::English,
-                separator: "-".into(),
-            })
-            .is_err()
-        );
+        assert!(generate(&Recipe::Pronounceable { length: MAX_LENGTH + 1 }).is_err());
+        assert!(generate(&Recipe::Words { count: 0, language: Language::English, separator: "-".into() }).is_err());
     }
 
     #[test]
     fn a_pronounceable_password_alternates_consonants_and_vowels() {
         let generated = generate(&Recipe::Pronounceable { length: 21 }).unwrap();
         for (position, c) in generated.value.chars().enumerate() {
-            let set = if position % 2 == 0 {
-                CONSONANTS
-            } else {
-                VOWELS
-            };
+            let set = if position % 2 == 0 { CONSONANTS } else { VOWELS };
             assert!(set.contains(c), "{c:?} at {position} breaks the pattern");
         }
         let expected = 11.0 * 19f64.log2() + 10.0 * 5f64.log2();
@@ -546,12 +450,7 @@ mod tests {
     #[test]
     fn a_passphrase_is_words_from_its_list_joined_by_the_separator() {
         for language in [Language::English, Language::Russian] {
-            let generated = generate(&Recipe::Words {
-                count: 6,
-                language,
-                separator: " ".into(),
-            })
-            .unwrap();
+            let generated = generate(&Recipe::Words { count: 6, language, separator: " ".into() }).unwrap();
             let words: Vec<&str> = generated.value.split(' ').collect();
             assert_eq!(words.len(), 6);
             for word in words {
@@ -572,16 +471,10 @@ mod tests {
             assert_eq!(list.len(), size, "{language:?}");
             let unique: HashSet<_> = list.iter().collect();
             assert_eq!(unique.len(), size, "{language:?} repeats a word");
-            assert!(
-                list.iter()
-                    .all(|word| !word.is_empty() && word.trim() == *word)
-            );
+            assert!(list.iter().all(|word| !word.is_empty() && word.trim() == *word));
         }
         assert!(
-            Language::Russian
-                .words()
-                .iter()
-                .all(|word| word.chars().all(|c| ('а'..='я').contains(&c))),
+            Language::Russian.words().iter().all(|word| word.chars().all(|c| ('а'..='я').contains(&c))),
             "the Russian list holds a letter outside а-я, ё included"
         );
     }
@@ -590,21 +483,10 @@ mod tests {
     fn a_recipe_is_worth_before_drawing_what_it_reports_after() {
         let recipes = [
             Recipe::default(),
-            Recipe::Characters {
-                length: 7,
-                classes: Classes {
-                    uppercase: false,
-                    digits: true,
-                    symbols: false,
-                },
-            },
+            Recipe::Characters { length: 7, classes: Classes { uppercase: false, digits: true, symbols: false } },
             Recipe::Pronounceable { length: 21 },
             Recipe::Pronounceable { length: 8 },
-            Recipe::Words {
-                count: DEFAULT_WORDS,
-                language: Language::Russian,
-                separator: " ".into(),
-            },
+            Recipe::Words { count: DEFAULT_WORDS, language: Language::Russian, separator: " ".into() },
         ];
         for recipe in recipes {
             let generated = generate(&recipe).unwrap();
@@ -622,18 +504,8 @@ mod tests {
 
     #[test]
     fn nothing_said_is_twenty_characters_of_every_class() {
-        assert_eq!(
-            Recipe::default(),
-            Recipe::Characters {
-                length: 20,
-                classes: Classes::ALL
-            }
-        );
-        let words = Recipe::Words {
-            count: DEFAULT_WORDS,
-            language: Language::English,
-            separator: "-".into(),
-        };
+        assert_eq!(Recipe::default(), Recipe::Characters { length: 20, classes: Classes::ALL });
+        let words = Recipe::Words { count: DEFAULT_WORDS, language: Language::English, separator: "-".into() };
         assert!(words.bits() > OFFLINE_BITS);
     }
 

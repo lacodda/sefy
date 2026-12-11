@@ -119,14 +119,7 @@ impl VaultStatus {
             path: status.path.display().to_string(),
             size: status.size,
             items: stats.items,
-            kinds: stats
-                .by_kind
-                .iter()
-                .map(|(kind, count)| KindCount {
-                    kind: kind.clone(),
-                    count: *count,
-                })
-                .collect(),
+            kinds: stats.by_kind.iter().map(|(kind, count)| KindCount { kind: kind.clone(), count: *count }).collect(),
             tags: stats.tags,
             schema: stats.schema,
             written_by_newer: stats.written_by_newer(),
@@ -165,9 +158,7 @@ impl Sealing {
 
 /// The last component of a path, or the whole of it when there is none.
 fn file_name(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string())
+    path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string())
 }
 
 /// Which items the list shows: what is typed in the search box, narrowed to
@@ -340,16 +331,10 @@ impl CardBody {
         use sefy_core::Payload;
         match payload {
             Payload::Note { text } => Self::Note { text: text.clone() },
-            Payload::Fields { fields, .. } => Self::Record {
-                fields: fields
-                    .iter()
-                    .map(|field| CardField::of(field, now))
-                    .collect(),
-            },
-            Payload::File { filename, bytes } => Self::File {
-                filename: filename.clone(),
-                size: bytes.len(),
-            },
+            Payload::Fields { fields, .. } => {
+                Self::Record { fields: fields.iter().map(|field| CardField::of(field, now)).collect() }
+            }
+            Payload::File { filename, bytes } => Self::File { filename: filename.clone(), size: bytes.len() },
             Payload::Unknown { .. } => Self::Unknown,
         }
     }
@@ -361,10 +346,7 @@ impl CardField {
         if field.name == sefy_core::otp::FIELD
             && let Ok(totp) = sefy_core::Totp::parse(&field.value)
         {
-            return Self::Code {
-                name,
-                period: totp.period,
-            };
+            return Self::Code { name, period: totp.period };
         }
         // A key that cannot make a code is still a secret, and stays one.
         if field.secret {
@@ -374,11 +356,7 @@ impl CardField {
             .then(|| sefy_core::Expiry::parse(&field.value))
             .flatten()
             .map(|date| date.days_left(now));
-        Self::Plain {
-            name,
-            value: field.value.clone(),
-            days_left,
-        }
+        Self::Plain { name, value: field.value.clone(), days_left }
     }
 }
 
@@ -405,10 +383,7 @@ impl Forms {
     /// What the core offers.
     pub fn new() -> Self {
         Self {
-            kinds: sefy_core::ItemKind::known()
-                .iter()
-                .map(KindForm::of)
-                .collect(),
+            kinds: sefy_core::ItemKind::known().iter().map(KindForm::of).collect(),
             recipe: Recipe::of(&sefy_core::Recipe::default()),
             words: sefy_core::generate::DEFAULT_WORDS,
             max_length: sefy_core::generate::MAX_LENGTH,
@@ -548,11 +523,7 @@ impl Recipe {
                 symbols: classes.symbols,
             },
             Core::Pronounceable { length } => Self::Pronounceable { length: *length },
-            Core::Words {
-                count,
-                language,
-                separator,
-            } => Self::Words {
+            Core::Words { count, language, separator } => Self::Words {
                 count: *count,
                 list: match language {
                     sefy_core::Language::English => WordList::En,
@@ -567,25 +538,12 @@ impl Recipe {
     pub fn core(&self) -> sefy_core::Recipe {
         use sefy_core::Recipe as Core;
         match self {
-            Self::Characters {
-                length,
-                uppercase,
-                digits,
-                symbols,
-            } => Core::Characters {
+            Self::Characters { length, uppercase, digits, symbols } => Core::Characters {
                 length: *length,
-                classes: sefy_core::Classes {
-                    uppercase: *uppercase,
-                    digits: *digits,
-                    symbols: *symbols,
-                },
+                classes: sefy_core::Classes { uppercase: *uppercase, digits: *digits, symbols: *symbols },
             },
             Self::Pronounceable { length } => Core::Pronounceable { length: *length },
-            Self::Words {
-                count,
-                list,
-                separator,
-            } => Core::Words {
+            Self::Words { count, list, separator } => Core::Words {
                 count: *count,
                 language: match list {
                     WordList::En => sefy_core::Language::English,
@@ -614,10 +572,7 @@ impl Worth {
         let recipe = recipe.core();
         recipe.check()?;
         let bits = recipe.bits();
-        Ok(Self {
-            bits,
-            offline: bits >= sefy_core::generate::OFFLINE_BITS,
-        })
+        Ok(Self { bits, offline: bits >= sefy_core::generate::OFFLINE_BITS })
     }
 }
 
@@ -852,20 +807,9 @@ impl Transport {
             version: manifest.map(|manifest| manifest.version.clone()),
             protocol: manifest.map(|manifest| manifest.protocol_version),
             operations: manifest
-                .map(|manifest| {
-                    manifest
-                        .operations
-                        .iter()
-                        .map(|operation| operation.as_str().to_owned())
-                        .collect()
-                })
+                .map(|manifest| manifest.operations.iter().map(|operation| operation.as_str().to_owned()).collect())
                 .unwrap_or_default(),
-            problem: (!plugin.usable).then(|| {
-                plugin
-                    .reason
-                    .clone()
-                    .unwrap_or_else(|| "it is not usable".to_owned())
-            }),
+            problem: (!plugin.usable).then(|| plugin.reason.clone().unwrap_or_else(|| "it is not usable".to_owned())),
         }
     }
 }
@@ -964,13 +908,7 @@ impl Transfer {
     /// Takes in what a merge did.
     pub fn with_merge(mut self, report: &sefy_core::MergeReport) -> Self {
         let rows = |items: &[sefy_core::MergedItem]| {
-            items
-                .iter()
-                .map(|item| MergedRow {
-                    id: item.id,
-                    title: item.title.clone(),
-                })
-                .collect::<Vec<_>>()
+            items.iter().map(|item| MergedRow { id: item.id, title: item.title.clone() }).collect::<Vec<_>>()
         };
         self.added = rows(&report.added);
         self.updated = rows(&report.updated);
@@ -986,10 +924,7 @@ impl Transfer {
         self.unchanged = report.unchanged;
         self.versions = report.versions;
         self.unsupported = report.unsupported;
-        self.kept_copy = report
-            .kept_copy
-            .as_ref()
-            .map(|path| path.display().to_string());
+        self.kept_copy = report.kept_copy.as_ref().map(|path| path.display().to_string());
         self
     }
 }
@@ -1141,26 +1076,18 @@ impl From<sefy_core::Error> for Failure {
         let kind = match &error {
             Error::WrongPasswordOrNotAVault | Error::TooSmall => FailureKind::Refused,
             Error::UnsupportedFormat(_) => FailureKind::NewerFormat,
-            Error::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => {
-                FailureKind::Missing
-            }
+            Error::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => FailureKind::Missing,
             Error::Io { .. } => FailureKind::Unreadable,
             _ => FailureKind::Other,
         };
-        Self {
-            kind,
-            message: error.to_string(),
-        }
+        Self { kind, message: error.to_string() }
     }
 }
 
 impl Failure {
     /// The answer to a question about a vault while none is open.
     pub fn locked() -> Self {
-        Self {
-            kind: FailureKind::Locked,
-            message: "no vault is open".to_owned(),
-        }
+        Self { kind: FailureKind::Locked, message: "no vault is open".to_owned() }
     }
 }
 
@@ -1172,32 +1099,13 @@ mod tests {
     fn the_forms_are_the_templates_of_the_core() {
         let forms = Forms::new();
         let kinds: Vec<&str> = forms.kinds.iter().map(|kind| kind.kind.as_str()).collect();
-        assert_eq!(
-            kinds,
-            [
-                "note",
-                "login",
-                "card",
-                "ssh-key",
-                "wifi",
-                "api-token",
-                "bank",
-                "file"
-            ]
-        );
+        assert_eq!(kinds, ["note", "login", "card", "ssh-key", "wifi", "api-token", "bank", "file"]);
         let login = &forms.kinds[1];
         assert_eq!(login.shape, KindShape::Record);
         let fields: Vec<(&str, bool, bool, bool)> = login
             .fields
             .iter()
-            .map(|field| {
-                (
-                    field.name.as_str(),
-                    field.secret,
-                    field.generated,
-                    field.multiline,
-                )
-            })
+            .map(|field| (field.name.as_str(), field.secret, field.generated, field.multiline))
             .collect();
         assert_eq!(
             fields,
@@ -1230,13 +1138,8 @@ mod tests {
         let short = Worth::of(&Recipe::Pronounceable { length: 8 }).unwrap();
         assert!(!short.offline, "{} bits", short.bits);
 
-        let refused = Worth::of(&Recipe::Characters {
-            length: 2,
-            uppercase: true,
-            digits: true,
-            symbols: false,
-        })
-        .unwrap_err();
+        let refused =
+            Worth::of(&Recipe::Characters { length: 2, uppercase: true, digits: true, symbols: false }).unwrap_err();
         assert!(refused.message.contains("cannot generate"), "{refused:?}");
     }
 
@@ -1245,11 +1148,7 @@ mod tests {
         for recipe in [
             sefy_core::Recipe::default(),
             sefy_core::Recipe::Pronounceable { length: 12 },
-            sefy_core::Recipe::Words {
-                count: 7,
-                language: sefy_core::Language::Russian,
-                separator: " ".into(),
-            },
+            sefy_core::Recipe::Words { count: 7, language: sefy_core::Language::Russian, separator: " ".into() },
         ] {
             assert_eq!(Recipe::of(&recipe).core(), recipe);
         }
@@ -1267,12 +1166,7 @@ mod tests {
         let DraftContents::Record { fields, .. } = draft.contents else {
             panic!("a login is a record");
         };
-        assert!(matches!(
-            &fields[1].value,
-            Value::Generated {
-                recipe: Recipe::Words { count: 6, .. }
-            }
-        ));
+        assert!(matches!(&fields[1].value, Value::Generated { recipe: Recipe::Words { count: 6, .. } }));
 
         let edit: Edit = serde_json::from_str(
             r#"{"title":null,"tags":null,"text":null,"fields":[

@@ -87,10 +87,7 @@ fn output(mut command: Command, program: &'static str, what: &str) -> Result<Str
             return Err(Error::NotInstalled(program));
         }
         Err(error) => {
-            return Err(Error::Failed {
-                what: what.to_owned(),
-                reason: error.to_string(),
-            });
+            return Err(Error::Failed { what: what.to_owned(), reason: error.to_string() });
         }
     };
 
@@ -98,11 +95,7 @@ fn output(mut command: Command, program: &'static str, what: &str) -> Result<Str
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         return Err(Error::Failed {
             what: what.to_owned(),
-            reason: if stderr.is_empty() {
-                format!("{program} exited with {}", output.status)
-            } else {
-                stderr
-            },
+            reason: if stderr.is_empty() { format!("{program} exited with {}", output.status) } else { stderr },
         });
     }
 
@@ -117,19 +110,11 @@ mod tests {
     fn a_failure_carries_what_ssh_said() {
         // A destination that cannot resolve, so ssh fails on its own terms
         // rather than on anything this test arranged.
-        let error = ssh(
-            "sefy-test-nonexistent.invalid",
-            "true",
-            "reaching the server",
-        )
-        .unwrap_err();
+        let error = ssh("sefy-test-nonexistent.invalid", "true", "reaching the server").unwrap_err();
 
         let message = error.to_string();
         assert!(message.contains("reaching the server"), "got: {message}");
-        assert!(
-            !message.is_empty(),
-            "ssh's own reason must survive: {message}"
-        );
+        assert!(!message.is_empty(), "ssh's own reason must survive: {message}");
     }
 
     #[test]

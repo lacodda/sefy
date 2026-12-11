@@ -39,9 +39,7 @@ impl Clip {
             .name("clipboard".to_owned())
             .spawn(move || serve(inbox))
             .expect("the clipboard thread starts");
-        Self {
-            orders: Mutex::new(orders),
-        }
+        Self { orders: Mutex::new(orders) }
     }
 
     /// Puts `value` on the clipboard in place of whatever this window put
@@ -64,11 +62,7 @@ impl Clip {
     }
 
     fn send(&self, order: Order) -> Result<(), Failure> {
-        self.orders
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .send(order)
-            .map_err(|_| gone())
+        self.orders.lock().unwrap_or_else(std::sync::PoisonError::into_inner).send(order).map_err(|_| gone())
     }
 }
 
@@ -82,13 +76,11 @@ fn serve(inbox: Receiver<Order>) {
 
     loop {
         let order = match &held {
-            Some((_, until)) => {
-                match inbox.recv_timeout(until.saturating_duration_since(Instant::now())) {
-                    Ok(order) => Some(order),
-                    Err(RecvTimeoutError::Timeout) => None,
-                    Err(RecvTimeoutError::Disconnected) => break,
-                }
-            }
+            Some((_, until)) => match inbox.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                Ok(order) => Some(order),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => break,
+            },
             None => match inbox.recv() {
                 Ok(order) => Some(order),
                 Err(_) => break,
@@ -103,8 +95,7 @@ fn serve(inbox: Receiver<Order>) {
                 let _ = done.send(());
             }
             Some(Order::Put(value, hold, reply)) => {
-                let result = opened(&mut clipboard)
-                    .and_then(|clipboard| clipboard.put(&value).map_err(Failure::from));
+                let result = opened(&mut clipboard).and_then(|clipboard| clipboard.put(&value).map_err(Failure::from));
                 // The value replaced, if any, is ours no longer to take back:
                 // the new one is what is on the clipboard now. A copy that
                 // failed replaced nothing, and the old hold stands.
@@ -134,8 +125,5 @@ fn give_back(clipboard: &mut Option<Clipboard>, held: &mut Option<(Zeroizing<Str
 }
 
 fn gone() -> Failure {
-    Failure {
-        kind: FailureKind::Other,
-        message: "the clipboard stopped answering".to_owned(),
-    }
+    Failure { kind: FailureKind::Other, message: "the clipboard stopped answering".to_owned() }
 }

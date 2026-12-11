@@ -51,10 +51,7 @@ pub fn register(app: &AppHandle) -> Shortcut {
             }
         })
         .is_ok();
-    Shortcut {
-        keys: KEYS.1.to_owned(),
-        active,
-    }
+    Shortcut { keys: KEYS.1.to_owned(), active }
 }
 
 /// What the shortcut does: quick search over an open vault, the main window
@@ -97,14 +94,7 @@ pub fn make(app: &AppHandle) {
     if app.get_webview_window(LABEL).is_some() {
         return;
     }
-    let Some(config) = app
-        .config()
-        .app
-        .windows
-        .iter()
-        .find(|window| window.label == LABEL)
-        .cloned()
-    else {
+    let Some(config) = app.config().app.windows.iter().find(|window| window.label == LABEL).cloned() else {
         return;
     };
     let Ok(builder) = WebviewWindowBuilder::from_config(app, &config) else {

@@ -85,10 +85,7 @@ impl Plugin {
     pub fn name(&self) -> &str {
         match &self.manifest {
             Some(manifest) => &manifest.name,
-            None => self
-                .executable
-                .strip_prefix(PREFIX)
-                .unwrap_or(&self.executable),
+            None => self.executable.strip_prefix(PREFIX).unwrap_or(&self.executable),
         }
     }
 
@@ -103,9 +100,7 @@ impl Plugin {
 
     /// Whether the plugin declares this operation.
     pub fn supports(&self, operation: Operation) -> bool {
-        self.manifest
-            .as_ref()
-            .is_some_and(|manifest| manifest.operations.contains(&operation))
+        self.manifest.as_ref().is_some_and(|manifest| manifest.operations.contains(&operation))
     }
 }
 

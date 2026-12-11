@@ -95,14 +95,8 @@ mod tests {
 
     #[test]
     fn a_label_carries_what_tells_two_items_apart() {
-        assert_eq!(
-            label(&summary("mail", ItemKind::Login, &["work"])),
-            "mail  login  [work]"
-        );
-        assert_eq!(
-            label(&summary("mail", ItemKind::Login, &["home"])),
-            "mail  login  [home]"
-        );
+        assert_eq!(label(&summary("mail", ItemKind::Login, &["work"])), "mail  login  [work]");
+        assert_eq!(label(&summary("mail", ItemKind::Login, &["home"])), "mail  login  [home]");
         assert_eq!(label(&summary("bank", ItemKind::Note, &[])), "bank  note");
     }
 

@@ -166,19 +166,13 @@ pub fn audit(vault: &Vault, now: i64) -> Result<Report> {
             match AuditAs::of(&summary.kind, field) {
                 AuditAs::Password => {
                     report.passwords += 1;
-                    passwords
-                        .entry(digest("password", &field.value))
-                        .or_default()
-                        .push(place(&field.name));
+                    passwords.entry(digest("password", &field.value)).or_default().push(place(&field.name));
 
                     let context = context_of(&summary.title, fields);
                     let context: Vec<&str> = context.iter().map(String::as_str).collect();
                     let score = strength::estimate(&field.value, &context).score;
                     if score < WEAK_BELOW {
-                        report.weak.push(Weak {
-                            place: place(&field.name),
-                            score,
-                        });
+                        report.weak.push(Weak { place: place(&field.name), score });
                     }
 
                     if history.is_none() {
@@ -187,16 +181,12 @@ pub fn audit(vault: &Vault, now: i64) -> Result<Report> {
                     let versions = history.as_deref().expect("read just above");
                     let since = unchanged_since(versions, field);
                     if now - since > OLD_AFTER_DAYS * 86_400 {
-                        report.old.push(Old {
-                            place: place(&field.name),
-                            since,
-                        });
+                        report.old.push(Old { place: place(&field.name), since });
                     }
                 }
-                AuditAs::Unique => issued
-                    .entry(digest(&field.name, &field.value))
-                    .or_default()
-                    .push(place(&field.name)),
+                AuditAs::Unique => {
+                    issued.entry(digest(&field.name, &field.value)).or_default().push(place(&field.name))
+                }
                 AuditAs::Nothing => {}
             }
         }
@@ -204,20 +194,16 @@ pub fn audit(vault: &Vault, now: i64) -> Result<Report> {
         match expiry::of(&item.payload) {
             Some(Stated::Date(date)) => {
                 report.dated += 1;
-                let due = Due {
-                    place: place(expiry::FIELD),
-                    expiry: date,
-                };
+                let due = Due { place: place(expiry::FIELD), expiry: date };
                 match date.days_left(now) {
                     days if days < 0 => report.expired.push(due),
                     days if days <= expiry::SOON_DAYS => report.expiring.push(due),
                     _ => {}
                 }
             }
-            Some(Stated::Unreadable(value)) => report.unreadable.push(Unreadable {
-                place: place(expiry::FIELD),
-                value: value.to_owned(),
-            }),
+            Some(Stated::Unreadable(value)) => {
+                report.unreadable.push(Unreadable { place: place(expiry::FIELD), value: value.to_owned() })
+            }
             None => {}
         }
         // A card whose date from before 0.15.0 could not be read as one keeps
@@ -226,10 +212,7 @@ pub fn audit(vault: &Vault, now: i64) -> Result<Report> {
             && let Some(field) = item.payload.field(expiry::LEGACY_CARD_NAME)
             && item.payload.field(expiry::FIELD).is_none()
         {
-            report.unreadable.push(Unreadable {
-                place: place(&field.name),
-                value: field.value.clone(),
-            });
+            report.unreadable.push(Unreadable { place: place(&field.name), value: field.value.clone() });
         }
 
         item.payload.zeroize();
@@ -242,12 +225,8 @@ pub fn audit(vault: &Vault, now: i64) -> Result<Report> {
     report.duplicated = shared(issued);
     report.weak.sort_by_key(|weak| (weak.score, weak.place.id));
     report.old.sort_by_key(|old| (old.since, old.place.id));
-    report
-        .expired
-        .sort_by_key(|due| (due.expiry.last_day(), due.place.id));
-    report
-        .expiring
-        .sort_by_key(|due| (due.expiry.last_day(), due.place.id));
+    report.expired.sort_by_key(|due| (due.expiry.last_day(), due.place.id));
+    report.expiring.sort_by_key(|due| (due.expiry.last_day(), due.place.id));
     Ok(report)
 }
 
@@ -256,12 +235,7 @@ pub fn audit(vault: &Vault, now: i64) -> Result<Report> {
 /// `class` keeps classes apart: a token and a card number that happen to be
 /// the same digits are not one secret kept twice.
 fn digest(class: &str, value: &str) -> [u8; 32] {
-    Sha256::new()
-        .chain_update(class.as_bytes())
-        .chain_update([0])
-        .chain_update(value.as_bytes())
-        .finalize()
-        .into()
+    Sha256::new().chain_update(class.as_bytes()).chain_update([0]).chain_update(value.as_bytes()).finalize().into()
 }
 
 /// The groups of places that share a value across more than one item, in the
@@ -284,12 +258,8 @@ fn shared(groups: BTreeMap<[u8; 32], Vec<Place>>) -> Vec<Vec<Place>> {
 /// `mail.example.com` offers `example` on its own.
 fn context_of(title: &str, fields: &[Field]) -> Vec<String> {
     let mut words = Vec::new();
-    let values = std::iter::once(title).chain(
-        fields
-            .iter()
-            .filter(|field| !field.secret && field.name != "notes")
-            .map(|field| field.value.as_str()),
-    );
+    let values = std::iter::once(title)
+        .chain(fields.iter().filter(|field| !field.secret && field.name != "notes").map(|field| field.value.as_str()));
     for value in values {
         let value = value.trim();
         if value.is_empty() {
@@ -297,10 +267,7 @@ fn context_of(title: &str, fields: &[Field]) -> Vec<String> {
         }
         words.push(value.to_owned());
         words.extend(
-            value
-                .split(|c: char| !c.is_alphanumeric())
-                .filter(|word| word.chars().count() >= 3)
-                .map(str::to_owned),
+            value.split(|c: char| !c.is_alphanumeric()).filter(|word| word.chars().count() >= 3).map(str::to_owned),
         );
     }
     words
@@ -313,14 +280,10 @@ fn context_of(title: &str, fields: &[Field]) -> Vec<String> {
 /// of those was written. Contents that lost a merge are not part of the line:
 /// they were never what the item said.
 fn unchanged_since(versions: &[Version], field: &Field) -> i64 {
-    let current = versions
-        .last()
-        .expect("history ends with the current version");
+    let current = versions.last().expect("history ends with the current version");
     let mut since = current.made_at;
-    let mut line: Vec<&Version> = versions
-        .iter()
-        .filter(|version| !version.current && !version.conflict && version.seq < current.seq)
-        .collect();
+    let mut line: Vec<&Version> =
+        versions.iter().filter(|version| !version.current && !version.conflict && version.seq < current.seq).collect();
     line.sort_by_key(|version| (version.seq, version.made_at));
     for version in line.into_iter().rev() {
         match version.payload.field(&field.name) {
@@ -345,10 +308,7 @@ mod tests {
             current: false,
             payload: Payload::fields(
                 ItemKind::Login,
-                [
-                    Field::public("login", "ada"),
-                    Field::secret("password", password),
-                ],
+                [Field::public("login", "ada"), Field::secret("password", password)],
             ),
         }
     }
@@ -384,11 +344,8 @@ mod tests {
     #[test]
     fn contents_that_lost_a_merge_do_not_interrupt_the_line() {
         let password = Field::secret("password", "same");
-        let versions = [
-            version(1, 100, "same", false),
-            version(2, 150, "theirs", true),
-            current(version(3, 200, "same", false)),
-        ];
+        let versions =
+            [version(1, 100, "same", false), version(2, 150, "theirs", true), current(version(3, 200, "same", false))];
         assert_eq!(unchanged_since(&versions, &password), 100);
     }
 
@@ -401,22 +358,15 @@ mod tests {
 
     #[test]
     fn a_value_is_shared_only_across_items() {
-        let place = |id: i64| Place {
-            id,
-            title: format!("item {id}"),
-            kind: ItemKind::Login,
-            field: "password".to_owned(),
-        };
+        let place =
+            |id: i64| Place { id, title: format!("item {id}"), kind: ItemKind::Login, field: "password".to_owned() };
         let mut groups = BTreeMap::new();
         groups.insert([1; 32], vec![place(3), place(3)]);
         groups.insert([2; 32], vec![place(5), place(7)]);
         groups.insert([3; 32], vec![place(1), place(9)]);
         groups.insert([4; 32], vec![place(2)]);
         let shared = shared(groups);
-        let ids: Vec<Vec<i64>> = shared
-            .iter()
-            .map(|places| places.iter().map(|place| place.id).collect())
-            .collect();
+        let ids: Vec<Vec<i64>> = shared.iter().map(|places| places.iter().map(|place| place.id).collect()).collect();
         assert_eq!(ids, [vec![1, 9], vec![5, 7]]);
     }
 

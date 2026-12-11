@@ -13,8 +13,7 @@ pub use sefy_core::sync::{DEFAULT_REMOTE_NAME, REMOTE_NAME_ENV};
 
 /// The options that fall back to a variable clap refuses to find empty, with
 /// the variable.
-const OPTIONS_FROM_THE_ENVIRONMENT: [(&str, &str); 2] =
-    [("vault", "SEFY_VAULT"), ("auto_sync", "SEFY_AUTO_SYNC")];
+const OPTIONS_FROM_THE_ENVIRONMENT: [(&str, &str); 2] = [("vault", "SEFY_VAULT"), ("auto_sync", "SEFY_AUTO_SYNC")];
 
 /// Reads the command line.
 ///
@@ -41,13 +40,7 @@ pub struct Cli {
     ///
     /// There is deliberately no default path: a vault at a predictable
     /// location would be exactly the giveaway the format avoids.
-    #[arg(
-        long,
-        short = 'f',
-        global = true,
-        env = "SEFY_VAULT",
-        value_name = "FILE"
-    )]
+    #[arg(long, short = 'f', global = true, env = "SEFY_VAULT", value_name = "FILE")]
     pub vault: Option<PathBuf>,
 
     /// Read the master password from this environment variable.
@@ -64,14 +57,7 @@ pub struct Cli {
     /// the ones `sefy sync` would use here. The change is on disk before the
     /// sync starts, so a sync that fails says why and leaves it there for the
     /// next one.
-    #[arg(
-        long,
-        global = true,
-        env = "SEFY_AUTO_SYNC",
-        value_name = "WHEN",
-        value_enum,
-        ignore_case = true
-    )]
+    #[arg(long, global = true, env = "SEFY_AUTO_SYNC", value_name = "WHEN", value_enum, ignore_case = true)]
     pub auto_sync: Option<Switch>,
 
     /// What to do. Omitted, sefy opens an interactive picker over the vault.
@@ -439,18 +425,11 @@ fn parse_span(text: &str) -> Result<Duration, String> {
         "m" => 60,
         "h" => 60 * 60,
         _ => {
-            return Err(format!(
-                "{text:?} is not a time; write it as 90s, 15m or 2h"
-            ));
+            return Err(format!("{text:?} is not a time; write it as 90s, 15m or 2h"));
         }
     };
-    let number: u64 = digits
-        .parse()
-        .map_err(|_| format!("{text:?} is not a time; write it as 90s, 15m or 2h"))?;
-    number
-        .checked_mul(unit)
-        .map(Duration::from_secs)
-        .ok_or_else(|| format!("{text:?} is more than can be held"))
+    let number: u64 = digits.parse().map_err(|_| format!("{text:?} is not a time; write it as 90s, 15m or 2h"))?;
+    number.checked_mul(unit).map(Duration::from_secs).ok_or_else(|| format!("{text:?} is more than can be held"))
 }
 
 /// Which transport to use, and what the remote copy is called.
@@ -944,12 +923,7 @@ pub struct RunArgs {
     /// The value is the item's own secret, the one `sefy get` takes; add
     /// `#FIELD` for another field: `--env DB_USER=db#login`. Repeat for
     /// several.
-    #[arg(
-        long,
-        short = 'e',
-        value_name = "VAR=REFERENCE[#FIELD]",
-        required = true
-    )]
+    #[arg(long, short = 'e', value_name = "VAR=REFERENCE[#FIELD]", required = true)]
     pub env: Vec<String>,
 
     /// The command to run and its arguments, after `--`.

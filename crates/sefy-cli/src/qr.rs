@@ -31,15 +31,12 @@ pub fn show(link: &str) -> Result<()> {
         );
     }
 
-    let code = QrCode::encode_text(link, QrCodeEcc::Medium)
-        .map_err(|_| anyhow!("the key is too long to fit in a QR code"))?;
+    let code =
+        QrCode::encode_text(link, QrCodeEcc::Medium).map_err(|_| anyhow!("the key is too long to fit in a QR code"))?;
 
     let mut out = std::io::stdout().lock();
     out.write_all(render(&code).as_bytes())?;
-    write!(
-        out,
-        "\nscan it with the authenticator app, then press Enter to clear the screen "
-    )?;
+    write!(out, "\nscan it with the authenticator app, then press Enter to clear the screen ")?;
     out.flush()?;
     drop(out);
 
@@ -91,8 +88,7 @@ mod tests {
 
     #[test]
     fn the_drawing_is_the_symbol_with_its_quiet_zone() {
-        let code =
-            QrCode::encode_text("otpauth://totp/x?secret=JBSWY3DP", QrCodeEcc::Medium).unwrap();
+        let code = QrCode::encode_text("otpauth://totp/x?secret=JBSWY3DP", QrCodeEcc::Medium).unwrap();
         let drawing = render(&code);
         let width = (code.size() + 2 * QUIET_ZONE) as usize;
         let rows: Vec<&str> = drawing.lines().collect();

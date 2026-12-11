@@ -18,10 +18,7 @@ const PASSWORD: &[u8] = b"correct horse battery staple";
 /// Copies the fixture somewhere writable: opening a vault is read-only, but the
 /// test also writes to it, and the checked-in file must stay untouched.
 fn fixture_copy() -> (tempfile::TempDir, PathBuf) {
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join("fixtures")
-        .join("vault-v0.5.0.blob");
+    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("vault-v0.5.0.blob");
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("notes.bak");
     fs::copy(&source, &path).unwrap();
@@ -36,10 +33,7 @@ fn a_vault_written_by_0_5_0_still_opens_and_reads() {
     let items = vault.list().unwrap();
     assert_eq!(items.len(), 2, "the fixture holds two notes");
 
-    let shed = items
-        .iter()
-        .find(|item| item.title == "shed")
-        .expect("the fixture's first note");
+    let shed = items.iter().find(|item| item.title == "shed").expect("the fixture's first note");
     assert_eq!(shed.kind, ItemKind::Note);
     assert_eq!(shed.tags, vec!["codes", "home"]);
 
@@ -55,12 +49,7 @@ fn a_vault_written_by_0_5_0_still_takes_new_items() {
 
     let mut vault = Vault::open(&path, PASSWORD).unwrap();
     let added = vault
-        .add(NewItem::new(
-            "added today",
-            Payload::Note {
-                text: "written by the current build".to_owned(),
-            },
-        ))
+        .add(NewItem::new("added today", Payload::Note { text: "written by the current build".to_owned() }))
         .unwrap();
     vault.save().unwrap();
 

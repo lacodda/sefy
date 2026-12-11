@@ -50,16 +50,10 @@ pub fn run(path: &Path, password_env: Option<&str>) -> Result<()> {
     }
 
     let (vault, _) = session::typed(path, password_env)?;
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
 
     let parts = sefy_core::wipe::parts(vault.path());
-    println!(
-        "This overwrites with random bytes and deletes, in {}:",
-        directory(path).display()
-    );
+    println!("This overwrites with random bytes and deletes, in {}:", directory(path).display());
     print_parts(&parts);
     if let Some(stamp) = vault.last_sync()? {
         println!(
@@ -97,16 +91,10 @@ pub fn run(path: &Path, password_env: Option<&str>) -> Result<()> {
         println!("wiped  {}", file_name(part));
     }
     for part in &wiped.vanished {
-        println!(
-            "gone   {} (deleted before the wipe reached it)",
-            file_name(part)
-        );
+        println!("gone   {} (deleted before the wipe reached it)", file_name(part));
     }
     if let Some(stamp) = &wiped.last_sync {
-        println!(
-            "the remote copy is not touched: delete it through {}",
-            stamp.transport
-        );
+        println!("the remote copy is not touched: delete it through {}", stamp.transport);
     }
 
     if wiped.complete() {
@@ -134,34 +122,17 @@ fn directory(vault: &Path) -> PathBuf {
 
 /// A part by its name alone, for a listing that has said where.
 fn file_name(part: &Part) -> String {
-    part.path.file_name().map_or_else(
-        || part.path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
+    part.path.file_name().map_or_else(|| part.path.display().to_string(), |name| name.to_string_lossy().into_owned())
 }
 
 /// One line per file: its name, what it is, how large.
 fn print_parts(parts: &[Part]) {
     let rows: Vec<(String, String, String)> = parts
         .iter()
-        .map(|part| {
-            (
-                file_name(part),
-                describe(part.role),
-                part.size.map_or_else(|| "size unknown".to_owned(), size),
-            )
-        })
+        .map(|part| (file_name(part), describe(part.role), part.size.map_or_else(|| "size unknown".to_owned(), size)))
         .collect();
-    let path_width = rows
-        .iter()
-        .map(|row| row.0.chars().count())
-        .max()
-        .unwrap_or(0);
-    let role_width = rows
-        .iter()
-        .map(|row| row.1.chars().count())
-        .max()
-        .unwrap_or(0);
+    let path_width = rows.iter().map(|row| row.0.chars().count()).max().unwrap_or(0);
+    let role_width = rows.iter().map(|row| row.1.chars().count()).max().unwrap_or(0);
     for (path, role, size) in rows {
         println!("  {path:path_width$}  {role:role_width$}  {size}");
     }

@@ -114,12 +114,7 @@ pub fn push(vault: &mut Vault, plugin: &Plugin, name: &str) -> Result<Report> {
 /// `sync` uses it to stamp the copy it uploads as a sync rather than as the
 /// push it ends with — the user asked for one operation and the file should
 /// say which one it was.
-fn push_labelled(
-    vault: &mut Vault,
-    plugin: &Plugin,
-    name: &str,
-    operation: &str,
-) -> Result<Report> {
+fn push_labelled(vault: &mut Vault, plugin: &Plugin, name: &str, operation: &str) -> Result<Report> {
     stamp(vault, plugin, operation)?;
     send(vault.path(), plugin, name)
 }
@@ -131,14 +126,7 @@ fn push_labelled(
 /// needs nothing but the file. [`stamp`] comes first, for the reason [`push`]
 /// gives.
 pub fn send(file: &Path, plugin: &Plugin, name: &str) -> Result<Report> {
-    invoke(
-        plugin,
-        &Request {
-            operation: Operation::Push,
-            file,
-            name,
-        },
-    )
+    invoke(plugin, &Request { operation: Operation::Push, file, name })
 }
 
 /// Records the transfer in the vault and writes it to disk.
@@ -174,10 +162,7 @@ pub fn pull<'a>(
     // reached the remote, and that is what the stamp says.
     stamp(vault, plugin, "pull")?;
 
-    Ok(PullReport {
-        transport: fetched.transport,
-        merged,
-    })
+    Ok(PullReport { transport: fetched.transport, merged })
 }
 
 /// Fetches the remote copy without folding it in anywhere.
@@ -189,14 +174,7 @@ pub fn pull<'a>(
 pub fn fetch(plugin: &Plugin, name: &str) -> Result<Fetched> {
     let scratch = Scratch::new()?;
 
-    let transport = invoke(
-        plugin,
-        &Request {
-            operation: Operation::Pull,
-            file: scratch.path(),
-            name,
-        },
-    )?;
+    let transport = invoke(plugin, &Request { operation: Operation::Pull, file: scratch.path(), name })?;
 
     // A transport that reports success without leaving a file is a bug in the
     // transport, but it would surface later as "wrong password or not a
@@ -208,8 +186,8 @@ pub fn fetch(plugin: &Plugin, name: &str) -> Result<Fetched> {
         });
     }
 
-    let sealed = std::fs::read(scratch.path())
-        .map_err(|source| Error::io("cannot read what the transport fetched", source))?;
+    let sealed =
+        std::fs::read(scratch.path()).map_err(|source| Error::io("cannot read what the transport fetched", source))?;
     Ok(Fetched { transport, sealed })
 }
 
@@ -226,10 +204,7 @@ pub fn preview_pull<'a>(
 ) -> Result<PullReport> {
     let fetched = fetch(plugin, name)?;
     let remote = fetched.open(remote_password)?;
-    Ok(PullReport {
-        merged: merge::preview(vault, &remote)?,
-        transport: fetched.transport,
-    })
+    Ok(PullReport { merged: merge::preview(vault, &remote)?, transport: fetched.transport })
 }
 
 /// What [`sync`] would do in each direction, with nothing written or sent.
@@ -242,11 +217,7 @@ pub fn preview_sync<'a>(
     let fetched = fetch(plugin, name)?;
     let remote = fetched.open(remote_password)?;
     let (coming, going) = both_ways(vault, remote)?;
-    Ok(SyncPreview {
-        transport: fetched.transport,
-        coming,
-        going,
-    })
+    Ok(SyncPreview { transport: fetched.transport, coming, going })
 }
 
 /// What a sync between this vault and a remote copy would move each way.
@@ -318,10 +289,7 @@ impl Scratch {
         // A neutral name: a temporary directory listing should not announce
         // what the file inside it is either.
         let file = directory.path().join("blob");
-        Ok(Self {
-            _directory: directory,
-            file,
-        })
+        Ok(Self { _directory: directory, file })
     }
 
     fn path(&self) -> &Path {
@@ -417,9 +385,8 @@ esac
 
     /// A transport that answers `--manifest` and does nothing else.
     fn silent_transport(directory: &Path, operations: &str) {
-        let manifest = format!(
-            r#"{{"protocol_version":1,"name":"silent","version":"0.1.0","operations":{operations}}}"#
-        );
+        let manifest =
+            format!(r#"{{"protocol_version":1,"name":"silent","version":"0.1.0","operations":{operations}}}"#);
 
         #[cfg(windows)]
         {
@@ -427,10 +394,7 @@ esac
             std::fs::write(&manifest_path, &manifest).unwrap();
             std::fs::write(
                 directory.join("sefy-plugin-silent.cmd"),
-                format!(
-                    "@echo off\r\nif \"%1\"==\"--manifest\" (type \"{}\")\r\n",
-                    manifest_path.display()
-                ),
+                format!("@echo off\r\nif \"%1\"==\"--manifest\" (type \"{}\")\r\n", manifest_path.display()),
             )
             .unwrap();
         }
@@ -462,27 +426,19 @@ fi
     }
 
     fn note(vault: &mut Vault, title: &str, text: &str) {
-        vault
-            .add(NewItem::new(title, Payload::Note { text: text.into() }))
-            .unwrap();
+        vault.add(NewItem::new(title, Payload::Note { text: text.into() })).unwrap();
         vault.save().unwrap();
     }
 
     fn titles(vault: &Vault) -> Vec<String> {
-        let mut names: Vec<String> = vault
-            .list()
-            .unwrap()
-            .into_iter()
-            .map(|summary| summary.title)
-            .collect();
+        let mut names: Vec<String> = vault.list().unwrap().into_iter().map(|summary| summary.title).collect();
         names.sort();
         names
     }
 
     /// Where the transport was told to put the remote copy.
     fn fetched_path(log: &Path) -> PathBuf {
-        let recorded = std::fs::read_to_string(log)
-            .expect("the transport must have been asked to move something");
+        let recorded = std::fs::read_to_string(log).expect("the transport must have been asked to move something");
         PathBuf::from(recorded.trim())
     }
 
@@ -531,9 +487,7 @@ fi
 
         let carried = std::fs::read(&remote).unwrap();
         assert!(
-            !carried
-                .windows(b"SECRETVALUE".len())
-                .any(|window| window == b"SECRETVALUE"),
+            !carried.windows(b"SECRETVALUE".len()).any(|window| window == b"SECRETVALUE"),
             "the remote holds ciphertext, not the note"
         );
     }
@@ -576,15 +530,8 @@ fi
         // see each other's scratch. This is the exact path the transport was
         // handed, which is the only one this pull is answerable for.
         let fetched = fetched_path(&log);
-        assert!(
-            !fetched.exists(),
-            "the fetched copy is still at {}",
-            fetched.display()
-        );
-        assert!(
-            !fetched.parent().unwrap().exists(),
-            "the scratch directory outlived the pull"
-        );
+        assert!(!fetched.exists(), "the fetched copy is still at {}", fetched.display());
+        assert!(!fetched.parent().unwrap().exists(), "the scratch directory outlived the pull");
     }
 
     #[test]
@@ -606,11 +553,7 @@ fi
         // copy of somebody's vault left in the temp directory is exactly what
         // this product exists not to leave lying around.
         let fetched = fetched_path(&log);
-        assert!(
-            !fetched.exists(),
-            "a failed pull left the fetched copy at {}",
-            fetched.display()
-        );
+        assert!(!fetched.exists(), "a failed pull left the fetched copy at {}", fetched.display());
     }
 
     #[test]
@@ -675,10 +618,7 @@ fi
         file_transport(directory.path(), &remote, &directory.path().join("log"));
         let plugin = installed(directory.path(), "file");
 
-        assert!(
-            vault.last_sync().unwrap().is_none(),
-            "a fresh vault has never synced"
-        );
+        assert!(vault.last_sync().unwrap().is_none(), "a fresh vault has never synced");
 
         push(&mut vault, &plugin, "vault").unwrap();
 
@@ -718,10 +658,7 @@ fi
 
         // Reopened from disk, which is what makes this test worth having.
         let reopened = Vault::open(&local, PASSWORD).unwrap();
-        let stamp = reopened
-            .last_sync()
-            .unwrap()
-            .expect("the pull left a stamp");
+        let stamp = reopened.last_sync().unwrap().expect("the pull left a stamp");
         assert_eq!(stamp.operation, "pull");
         assert_eq!(stamp.transport, "file");
         // And what the vault holds is the merged result: the stamp must not
@@ -743,10 +680,7 @@ fi
 
         // Not "push", although a push is how it ends: the user asked for a
         // sync and the record should say what they asked for.
-        assert_eq!(
-            vault.last_sync().unwrap().map(|s| s.operation),
-            Some("sync".to_owned())
-        );
+        assert_eq!(vault.last_sync().unwrap().map(|s| s.operation), Some("sync".to_owned()));
     }
 
     #[test]
@@ -762,10 +696,7 @@ fi
 
         pull(&mut vault, &plugin, "vault", PASSWORD).unwrap_err();
 
-        assert!(
-            vault.last_sync().unwrap().is_none(),
-            "a refused pull must not look like a sync that happened"
-        );
+        assert!(vault.last_sync().unwrap().is_none(), "a refused pull must not look like a sync that happened");
     }
 
     #[test]
@@ -785,21 +716,10 @@ fi
 
         assert_eq!(report.merged.added.len(), 1);
         assert_eq!(report.merged.added[0].title, "their note");
-        assert_eq!(
-            std::fs::read(&local).unwrap(),
-            before,
-            "nothing written here"
-        );
-        assert_eq!(
-            std::fs::read(&remote).unwrap(),
-            remote_before,
-            "nothing sent there"
-        );
+        assert_eq!(std::fs::read(&local).unwrap(), before, "nothing written here");
+        assert_eq!(std::fs::read(&remote).unwrap(), remote_before, "nothing sent there");
         assert_eq!(titles(&vault), vec!["my note"]);
-        assert!(
-            vault.last_sync().unwrap().is_none(),
-            "a preview is not a transfer and must not be recorded as one"
-        );
+        assert!(vault.last_sync().unwrap().is_none(), "a preview is not a transfer and must not be recorded as one");
         assert!(!fetched_path(&log).exists(), "the fetched copy is gone");
     }
 
@@ -821,18 +741,8 @@ fi
 
         let preview = preview_sync(&vault, &plugin, "vault", PASSWORD).unwrap();
 
-        let coming: Vec<&str> = preview
-            .coming
-            .added
-            .iter()
-            .map(|item| item.title.as_str())
-            .collect();
-        let going: Vec<&str> = preview
-            .going
-            .added
-            .iter()
-            .map(|item| item.title.as_str())
-            .collect();
+        let coming: Vec<&str> = preview.coming.added.iter().map(|item| item.title.as_str()).collect();
+        let going: Vec<&str> = preview.going.added.iter().map(|item| item.title.as_str()).collect();
         assert_eq!(coming, vec!["only there"]);
         assert_eq!(going, vec!["only here"]);
         assert!(preview.going.conflicts.is_empty(), "{:?}", preview.going);
@@ -843,10 +753,7 @@ fi
         let published = directory.path().join("published.bak");
         std::fs::copy(&remote, &published).unwrap();
         let published = Vault::open(&published, PASSWORD).unwrap();
-        assert_eq!(
-            titles(&published),
-            vec!["only here", "only there", "their note"]
-        );
+        assert_eq!(titles(&published), vec!["only here", "only there", "their note"]);
     }
 
     #[test]
@@ -879,10 +786,6 @@ fi
 
         let kept = report.merged.kept_copy.expect("a copy was kept");
         let before = Vault::open(&kept, PASSWORD).unwrap();
-        assert_eq!(
-            titles(&before),
-            vec!["my note"],
-            "the state before the pull"
-        );
+        assert_eq!(titles(&before), vec!["my note"], "the state before the pull");
     }
 }

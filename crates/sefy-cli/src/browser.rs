@@ -41,9 +41,7 @@ fn check(url: &str) -> Result<()> {
     let rest = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))
-        .with_context(|| {
-            format!("{url:?} is not an http(s) address; sefy only opens web addresses")
-        })?;
+        .with_context(|| format!("{url:?} is not an http(s) address; sefy only opens web addresses"))?;
 
     if rest.is_empty() {
         bail!("{url:?} has no host");
@@ -74,20 +72,14 @@ fn launch(url: &str) -> Result<()> {
 /// Hands a checked URL to the platform's opener.
 #[cfg(target_os = "macos")]
 fn launch(url: &str) -> Result<()> {
-    Command::new("open")
-        .arg(url)
-        .status()
-        .context("cannot run `open` to reach the browser")?;
+    Command::new("open").arg(url).status().context("cannot run `open` to reach the browser")?;
     Ok(())
 }
 
 /// Hands a checked URL to the platform's opener.
 #[cfg(all(unix, not(target_os = "macos")))]
 fn launch(url: &str) -> Result<()> {
-    Command::new("xdg-open")
-        .arg(url)
-        .status()
-        .context("cannot run `xdg-open`; is xdg-utils installed?")?;
+    Command::new("xdg-open").arg(url).status().context("cannot run `xdg-open`; is xdg-utils installed?")?;
     Ok(())
 }
 
@@ -107,11 +99,7 @@ mod tests {
             "https://example.com/search?q=1&page=2",
             "https://example.com/a%20b",
         ] {
-            assert!(
-                check(url).is_ok(),
-                "{url} should be allowed: {:?}",
-                check(url)
-            );
+            assert!(check(url).is_ok(), "{url} should be allowed: {:?}", check(url));
         }
     }
 

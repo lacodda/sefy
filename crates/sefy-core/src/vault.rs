@@ -49,11 +49,7 @@ enum Sealer {
     /// From a source that holds the password elsewhere. It answers for the
     /// password this vault was opened with by giving the key for this salt
     /// again, every time it is asked for a new one.
-    Source {
-        source: Arc<dyn KeySource>,
-        opened_salt: [u8; SALT_LEN],
-        opened_key: DerivedKey,
-    },
+    Source { source: Arc<dyn KeySource>, opened_salt: [u8; SALT_LEN], opened_key: DerivedKey },
     /// From nowhere: a copy with no file of its own is never sealed.
     Nothing,
 }
@@ -102,8 +98,7 @@ impl Vault {
     /// Opens an existing vault file.
     pub fn open(path: impl AsRef<Path>, password: &[u8]) -> Result<Self> {
         let path = path.as_ref().to_path_buf();
-        let file = fs::read(&path)
-            .map_err(|source| Error::io(format!("cannot read {}", path.display()), source))?;
+        let file = fs::read(&path).map_err(|source| Error::io(format!("cannot read {}", path.display()), source))?;
         let database = format::decode(password, &file)?;
 
         Ok(Self {
@@ -127,19 +122,14 @@ impl Vault {
     /// answering for the password that opened this.
     pub fn open_through(path: impl AsRef<Path>, source: Arc<dyn KeySource>) -> Result<Self> {
         let path = path.as_ref().to_path_buf();
-        let file = fs::read(&path)
-            .map_err(|source| Error::io(format!("cannot read {}", path.display()), source))?;
+        let file = fs::read(&path).map_err(|source| Error::io(format!("cannot read {}", path.display()), source))?;
         let salt = format::salt_of(&file)?;
         let key = source.key_for(&salt)?;
         let database = format::open_under(&key, &file)?;
 
         Ok(Self {
             path,
-            sealer: Sealer::Source {
-                source,
-                opened_salt: salt,
-                opened_key: key,
-            },
+            sealer: Sealer::Source { source, opened_salt: salt, opened_key: key },
             connection: db::load(&database)?,
             device: None,
             backing: Backing::File,
@@ -220,22 +210,14 @@ impl Vault {
         // Only copies made inside this crate are memory-backed, and none of
         // them is ever saved; reaching this is a bug here, not a condition a
         // caller can meet.
-        assert_eq!(
-            self.backing,
-            Backing::File,
-            "a vault with no file of its own was asked to save"
-        );
+        assert_eq!(self.backing, Backing::File, "a vault with no file of its own was asked to save");
         if !self.is_current() {
             return Err(Error::ChangedOnDisk(self.path.clone()));
         }
         let database = Zeroizing::new(db::dump(&mut self.connection)?);
         let sealed = match &self.sealer {
             Sealer::Password(password) => format::encode(password, &database)?,
-            Sealer::Source {
-                source,
-                opened_salt,
-                opened_key,
-            } => {
+            Sealer::Source { source, opened_salt, opened_key } => {
                 let fresh = source.fresh(opened_salt)?;
                 // Before anything is sealed: whoever holds the password now
                 // has to be holding the one that opened this.
@@ -274,16 +256,12 @@ impl Vault {
         if self.is_current() {
             return Ok(false);
         }
-        let file = fs::read(&self.path)
-            .map_err(|source| Error::io(format!("cannot read {}", self.path.display()), source))?;
+        let file =
+            fs::read(&self.path).map_err(|source| Error::io(format!("cannot read {}", self.path.display()), source))?;
         let salt = format::salt_of(&file)?;
         let database = match &mut self.sealer {
             Sealer::Password(password) => format::decode(password, &file)?,
-            Sealer::Source {
-                source,
-                opened_salt,
-                opened_key,
-            } => {
+            Sealer::Source { source, opened_salt, opened_key } => {
                 let key = source.key_for(&salt)?;
                 let database = format::open_under(&key, &file)?;
                 *opened_salt = salt;
@@ -317,22 +295,9 @@ impl Vault {
     /// would make the same item look like a new one. The export carries no
     /// history, so the contents start a line of their own, written at
     /// `updated_at`.
-    pub fn add_existing(
-        &mut self,
-        item: NewItem,
-        uuid: &str,
-        created_at: i64,
-        updated_at: i64,
-    ) -> Result<i64> {
+    pub fn add_existing(&mut self, item: NewItem, uuid: &str, created_at: i64, updated_at: i64) -> Result<i64> {
         let stamp = Stamp::new(1, updated_at, self.device.as_deref())?;
-        db::insert_item_with_uuid(
-            &mut self.connection,
-            item,
-            uuid,
-            created_at,
-            updated_at,
-            &stamp,
-        )
+        db::insert_item_with_uuid(&mut self.connection, item, uuid, created_at, updated_at, &stamp)
     }
 
     /// Adds an item from another vault with the version its contents are and
@@ -345,14 +310,7 @@ impl Vault {
         stamp: &Stamp,
         past: &[Version],
     ) -> Result<(i64, usize)> {
-        let id = db::insert_item_with_uuid(
-            &mut self.connection,
-            item,
-            uuid,
-            created_at,
-            updated_at,
-            stamp,
-        )?;
+        let id = db::insert_item_with_uuid(&mut self.connection, item, uuid, created_at, updated_at, stamp)?;
         let mut kept = 0;
         for version in past {
             if db::keep_version(&self.connection, id, version)? {
@@ -393,13 +351,7 @@ impl Vault {
     }
 
     /// Replaces an item's title and tags, leaving its contents alone.
-    pub(crate) fn set_labels(
-        &mut self,
-        id: i64,
-        title: &str,
-        tags: &[String],
-        updated_at: i64,
-    ) -> Result<()> {
+    pub(crate) fn set_labels(&mut self, id: i64, title: &str, tags: &[String], updated_at: i64) -> Result<()> {
         db::set_labels(&mut self.connection, id, title, tags, updated_at)
     }
 
@@ -451,15 +403,7 @@ impl Vault {
         tags: Option<Vec<String>>,
         at: i64,
     ) -> Result<()> {
-        db::update_item(
-            &mut self.connection,
-            id,
-            title,
-            payload,
-            tags,
-            at,
-            self.device.as_deref(),
-        )
+        db::update_item(&mut self.connection, id, title, payload, tags, at, self.device.as_deref())
     }
 
     /// The database underneath, for a test that has to write what an older
@@ -496,14 +440,8 @@ impl Vault {
         let wanted = versions
             .iter()
             .find(|candidate| candidate.uuid == version)
-            .ok_or_else(|| Error::VersionNotFound {
-                id,
-                version: version.to_owned(),
-            })?;
-        let current = &versions
-            .last()
-            .expect("history ends with the current version")
-            .payload;
+            .ok_or_else(|| Error::VersionNotFound { id, version: version.to_owned() })?;
+        let current = &versions.last().expect("history ends with the current version").payload;
 
         let restored = match field {
             None => wanted.payload.clone(),
@@ -585,20 +523,14 @@ impl Vault {
         }
 
         let matches = self.search(&Query::all().text(reference))?;
-        let exact: Vec<ItemSummary> = matches
-            .iter()
-            .filter(|summary| summary.title.eq_ignore_ascii_case(reference))
-            .cloned()
-            .collect();
+        let exact: Vec<ItemSummary> =
+            matches.iter().filter(|summary| summary.title.eq_ignore_ascii_case(reference)).cloned().collect();
         let candidates = if exact.is_empty() { matches } else { exact };
 
         match candidates.len() {
             0 => Err(Error::NotFound(reference.to_owned())),
             1 => Ok(candidates.into_iter().next().expect("length checked")),
-            _ => Err(Error::Ambiguous {
-                reference: reference.to_owned(),
-                candidates,
-            }),
+            _ => Err(Error::Ambiguous { reference: reference.to_owned(), candidates }),
         }
     }
 
@@ -621,10 +553,7 @@ impl Vault {
             return Err(Error::PasswordNeeded);
         };
         let old = old.clone();
-        let before = std::mem::replace(
-            &mut self.sealer,
-            Sealer::Password(Zeroizing::new(password.to_vec())),
-        );
+        let before = std::mem::replace(&mut self.sealer, Sealer::Password(Zeroizing::new(password.to_vec())));
         // The file still opens under the old one when this fails, and the value
         // has to go on saying so.
         if let Err(error) = self.save() {
@@ -691,11 +620,7 @@ impl Vault {
     /// written into, and a push that stamped a vault it then failed to write
     /// would claim a sync that left no trace.
     pub fn record_sync(&mut self, transport: &str, operation: &str) -> Result<()> {
-        let stamp = SyncStamp {
-            at: now(),
-            transport: transport.to_owned(),
-            operation: operation.to_owned(),
-        };
+        let stamp = SyncStamp { at: now(), transport: transport.to_owned(), operation: operation.to_owned() };
         db::meta_set(&self.connection, LAST_SYNC, &stamp.encode())
     }
 
@@ -720,16 +645,8 @@ impl Vault {
         if !policy.is_offered() {
             return Err(Error::PolicyNotOffered);
         }
-        db::meta_set(
-            &self.connection,
-            policy::LOCK_AFTER_KEY,
-            &policy.lock_after_seconds.to_string(),
-        )?;
-        db::meta_set(
-            &self.connection,
-            policy::CLIPBOARD_KEY,
-            &policy.clipboard_seconds.to_string(),
-        )
+        db::meta_set(&self.connection, policy::LOCK_AFTER_KEY, &policy.lock_after_seconds.to_string())?;
+        db::meta_set(&self.connection, policy::CLIPBOARD_KEY, &policy.clipboard_seconds.to_string())
     }
 
     /// Destroys this vault on disk: the file, the copies kept beside it and
@@ -748,11 +665,7 @@ impl Vault {
     pub fn wipe(self) -> Wiped {
         // As with `save`: a copy without a file of its own carries the real
         // vault's path, and must never destroy what it was copied from.
-        assert_eq!(
-            self.backing,
-            Backing::File,
-            "a vault with no file of its own was asked to wipe"
-        );
+        assert_eq!(self.backing, Backing::File, "a vault with no file of its own was asked to wipe");
         // A stamp that cannot be read is a stamp that is not there: the wipe
         // goes ahead either way, and this is only what it says about the
         // remote afterwards.
@@ -766,34 +679,23 @@ impl Vault {
 /// The current contents of a record with one field taken from an earlier
 /// version.
 fn with_field_from(current: &Payload, earlier: &Payload, name: &str) -> Result<Payload> {
-    let (Payload::Fields { kind, fields }, Payload::Fields { fields: then, .. }) =
-        (current, earlier)
-    else {
+    let (Payload::Fields { kind, fields }, Payload::Fields { fields: then, .. }) = (current, earlier) else {
         // A note or a file is one value, not a set of fields: its version is
         // restored whole or not at all.
-        return Err(Error::FieldNotInVersion {
-            name: name.to_owned(),
-            available: Vec::new(),
-        });
+        return Err(Error::FieldNotInVersion { name: name.to_owned(), available: Vec::new() });
     };
 
-    let taken: &Field = then
-        .iter()
-        .find(|field| field.name == name)
-        .ok_or_else(|| Error::FieldNotInVersion {
-            name: name.to_owned(),
-            available: then.iter().map(|field| field.name.clone()).collect(),
-        })?;
+    let taken: &Field = then.iter().find(|field| field.name == name).ok_or_else(|| Error::FieldNotInVersion {
+        name: name.to_owned(),
+        available: then.iter().map(|field| field.name.clone()).collect(),
+    })?;
 
     let mut fields = fields.clone();
     match fields.iter_mut().find(|field| field.name == name) {
         Some(field) => *field = taken.clone(),
         None => fields.push(taken.clone()),
     }
-    Ok(Payload::Fields {
-        kind: kind.clone(),
-        fields,
-    })
+    Ok(Payload::Fields { kind: kind.clone(), fields })
 }
 
 /// Which version of a vault is on disk: the salt at the front of the file, new
@@ -883,29 +785,19 @@ impl SyncStamp {
         let at = parts.next()?.parse().ok()?;
         let transport = parts.next()?.to_owned();
         let operation = parts.next().unwrap_or("sync").to_owned();
-        Some(Self {
-            at,
-            transport,
-            operation,
-        })
+        Some(Self { at, transport, operation })
     }
 }
 
 impl std::fmt::Debug for Vault {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Vault")
-            .field("path", &self.path)
-            .field("password", &"<redacted>")
-            .finish_non_exhaustive()
+        f.debug_struct("Vault").field("path", &self.path).field("password", &"<redacted>").finish_non_exhaustive()
     }
 }
 
 /// Seconds since the Unix epoch, or zero on a clock set before it.
 pub(crate) fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs() as i64)
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_secs() as i64).unwrap_or(0)
 }
 
 /// Writes `bytes` to `path` so that the file is either fully replaced or
@@ -913,9 +805,8 @@ pub(crate) fn now() -> i64 {
 pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
     let directory = path.parent().filter(|p| !p.as_os_str().is_empty());
     if let Some(directory) = directory {
-        fs::create_dir_all(directory).map_err(|source| {
-            Error::io(format!("cannot create {}", directory.display()), source)
-        })?;
+        fs::create_dir_all(directory)
+            .map_err(|source| Error::io(format!("cannot create {}", directory.display()), source))?;
     }
 
     let temporary = temporary_path(path);
@@ -927,10 +818,7 @@ pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
     };
     if let Err(source) = write() {
         let _ = fs::remove_file(&temporary);
-        return Err(Error::io(
-            format!("cannot write {}", temporary.display()),
-            source,
-        ));
+        return Err(Error::io(format!("cannot write {}", temporary.display()), source));
     }
 
     // `fs::rename` replaces an existing destination on both Unix and Windows,
@@ -938,10 +826,7 @@ pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
     // one.
     if let Err(source) = fs::rename(&temporary, path) {
         let _ = fs::remove_file(&temporary);
-        return Err(Error::io(
-            format!("cannot replace {}", path.display()),
-            source,
-        ));
+        return Err(Error::io(format!("cannot replace {}", path.display()), source));
     }
     Ok(())
 }
@@ -953,16 +838,8 @@ pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
 /// suffix, which is right for the vault and would leave a file named after
 /// sefy beside anything extracted by a write that crashed.
 fn write_out(path: &Path, bytes: &[u8]) -> Result<()> {
-    let directory = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let failed = |source| {
-        Error::io(
-            format!("cannot write {}", path.display()),
-            without_temporary_name(source),
-        )
-    };
+    let directory = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let failed = |source| Error::io(format!("cannot write {}", path.display()), without_temporary_name(source));
     let mut file = tempfile::NamedTempFile::new_in(directory).map_err(failed)?;
     file.write_all(bytes).map_err(failed)?;
     file.as_file().sync_all().map_err(failed)?;
@@ -990,10 +867,7 @@ fn without_temporary_name(error: std::io::Error) -> std::io::Error {
 /// a write error rather than being quietly worked around. A wipe looks for it
 /// by the same name.
 pub(crate) fn temporary_path(path: &Path) -> PathBuf {
-    let mut name = path
-        .file_name()
-        .unwrap_or_else(|| std::ffi::OsStr::new("vault"))
-        .to_os_string();
+    let mut name = path.file_name().unwrap_or_else(|| std::ffi::OsStr::new("vault")).to_os_string();
     name.push(".sefy-tmp");
     path.with_file_name(name)
 }

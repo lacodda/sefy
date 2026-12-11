@@ -48,11 +48,7 @@ struct Check {
 
 impl Check {
     fn new(name: &'static str, verdict: Verdict, detail: impl Into<String>) -> Self {
-        Self {
-            name,
-            verdict,
-            detail: detail.into(),
-        }
+        Self { name, verdict, detail: detail.into() }
     }
 }
 
@@ -68,11 +64,7 @@ pub fn run(
     let (vault, password) = match vault_path.as_deref() {
         Some(path) => open_vault(path, password_env, &mut checks),
         None => {
-            checks.push(Check::new(
-                "vault",
-                Verdict::Skip,
-                "no vault given; pass --vault <FILE> or set SEFY_VAULT",
-            ));
+            checks.push(Check::new("vault", Verdict::Skip, "no vault given; pass --vault <FILE> or set SEFY_VAULT"));
             (None, None)
         }
     };
@@ -90,51 +82,27 @@ pub fn run(
     checks.push(auto_sync_check(auto_sync, &remote, reachable));
     checks.push(clipboard());
 
-    let name_width = checks
-        .iter()
-        .map(|check| check.name.len())
-        .max()
-        .unwrap_or(0);
+    let name_width = checks.iter().map(|check| check.name.len()).max().unwrap_or(0);
     for check in &checks {
         let mut lines = check.detail.lines();
-        println!(
-            "{:<5} {:<name_width$}  {}",
-            check.verdict.label(),
-            check.name,
-            lines.next().unwrap_or_default()
-        );
+        println!("{:<5} {:<name_width$}  {}", check.verdict.label(), check.name, lines.next().unwrap_or_default());
         // Further lines are what to do about it, under the detail they belong to.
         for line in lines {
             println!("{:<5} {:<name_width$}  {line}", "", "");
         }
     }
 
-    let failed = checks
-        .iter()
-        .filter(|check| check.verdict == Verdict::Fail)
-        .count();
+    let failed = checks.iter().filter(|check| check.verdict == Verdict::Fail).count();
     if failed > 0 {
-        bail!(
-            "{} of {} failed",
-            output::count(failed, "check"),
-            checks.len()
-        );
+        bail!("{} of {} failed", output::count(failed, "check"), checks.len());
     }
     Ok(())
 }
 
 /// Opens the vault, reporting how that went, and hands it back if it opened.
-fn open_vault(
-    path: &Path,
-    password_env: Option<&str>,
-    checks: &mut Vec<Check>,
-) -> (Option<Vault>, Option<Master>) {
+fn open_vault(path: &Path, password_env: Option<&str>, checks: &mut Vec<Check>) -> (Option<Vault>, Option<Master>) {
     if !path.is_file() {
-        checks.push(Check::new(
-            "vault",
-            Verdict::Fail,
-            format!("{} is not there", path.display()),
-        ));
+        checks.push(Check::new("vault", Verdict::Fail, format!("{} is not there", path.display())));
         return (None, None);
     }
 
@@ -158,17 +126,9 @@ fn open_vault(
         ),
         Ok(stats) => (
             Verdict::Ok,
-            format!(
-                "{} opens: {}, schema {}",
-                path.display(),
-                output::count(stats.items, "item"),
-                stats.schema
-            ),
+            format!("{} opens: {}, schema {}", path.display(), output::count(stats.items, "item"), stats.schema),
         ),
-        Err(error) => (
-            Verdict::Fail,
-            format!("{} opens but cannot be read: {error}", path.display()),
-        ),
+        Err(error) => (Verdict::Fail, format!("{} opens but cannot be read: {error}", path.display())),
     };
     checks.push(Check::new("vault", verdict, detail));
 
@@ -227,20 +187,12 @@ fn copies(vault: &Path, password: Option<&Master>) -> Check {
 fn agent() -> Check {
     let holders = session::holders();
     if holders.is_empty() {
-        return Check::new(
-            "agent",
-            Verdict::Skip,
-            "nothing is holding the password; `sefy agent` would",
-        );
+        return Check::new("agent", Verdict::Skip, "nothing is holding the password; `sefy agent` would");
     }
     let lines: Vec<String> = holders
         .iter()
         .map(|(seat, left)| {
-            format!(
-                "the {} is holding the password, locks in {}",
-                seat.name(),
-                crate::when::span(*left)
-            )
+            format!("the {} is holding the password, locks in {}", seat.name(), crate::when::span(*left))
         })
         .collect();
     Check::new("agent", Verdict::Ok, lines.join("\n"))
@@ -248,11 +200,7 @@ fn agent() -> Check {
 
 fn device() -> Check {
     match sefy_core::device::name() {
-        Some(name) => Check::new(
-            "device",
-            Verdict::Ok,
-            format!("versions written here are marked {name:?}"),
-        ),
+        Some(name) => Check::new("device", Verdict::Ok, format!("versions written here are marked {name:?}")),
         None => Check::new(
             "device",
             Verdict::Warn,
@@ -264,11 +212,7 @@ fn device() -> Check {
 
 fn plugins(installed: &[Plugin]) -> Check {
     if installed.is_empty() {
-        return Check::new(
-            "plugins",
-            Verdict::Skip,
-            "none installed; push, pull and sync need a transport",
-        );
+        return Check::new("plugins", Verdict::Skip, "none installed; push, pull and sync need a transport");
     }
 
     let names: Vec<String> = installed
@@ -281,34 +225,19 @@ fn plugins(installed: &[Plugin]) -> Check {
     let broken: Vec<String> = installed
         .iter()
         .filter(|plugin| !plugin.usable)
-        .map(|plugin| {
-            format!(
-                "{}: {}",
-                plugin.name(),
-                plugin.reason.as_deref().unwrap_or("unusable")
-            )
-        })
+        .map(|plugin| format!("{}: {}", plugin.name(), plugin.reason.as_deref().unwrap_or("unusable")))
         .collect();
 
     if broken.is_empty() {
         Check::new("plugins", Verdict::Ok, names.join(", "))
     } else {
-        Check::new(
-            "plugins",
-            Verdict::Warn,
-            format!("{}\n{}", names.join(", "), broken.join("\n")),
-        )
+        Check::new("plugins", Verdict::Warn, format!("{}\n{}", names.join(", "), broken.join("\n")))
     }
 }
 
 /// Whether the transport sync would use reaches the remote copy, and whether
 /// that copy opens and is in step with this one.
-fn transport(
-    installed: &[Plugin],
-    remote: &RemoteArgs,
-    vault: Option<&Vault>,
-    password: Option<&Master>,
-) -> Check {
+fn transport(installed: &[Plugin], remote: &RemoteArgs, vault: Option<&Vault>, password: Option<&Master>) -> Check {
     if installed.is_empty() {
         return Check::new("transport", Verdict::Skip, "no transport to check");
     }
@@ -321,10 +250,7 @@ fn transport(
         return Check::new(
             "transport",
             Verdict::Skip,
-            format!(
-                "{} only pushes; checking it would replace the remote copy",
-                plugin.name()
-            ),
+            format!("{} only pushes; checking it would replace the remote copy", plugin.name()),
         );
     }
 
@@ -332,12 +258,7 @@ fn transport(
         Ok(fetched) => fetched,
         Err(error) => return Check::new("transport", Verdict::Fail, error.to_string()),
     };
-    let reached = format!(
-        "{} fetched {:?} ({})",
-        plugin.name(),
-        remote.name,
-        size(fetched.sealed.len() as u64)
-    );
+    let reached = format!("{} fetched {:?} ({})", plugin.name(), remote.name, size(fetched.sealed.len() as u64));
 
     let (Some(vault), Some(password)) = (vault, password) else {
         return Check::new("transport", Verdict::Ok, reached);
@@ -360,11 +281,9 @@ fn transport(
     };
 
     match sefy_core::sync::both_ways(vault, theirs) {
-        Ok((coming, going)) if !coming.changed() && !going.changed() => Check::new(
-            "transport",
-            Verdict::Ok,
-            format!("{reached}; it opens and is in step with this vault"),
-        ),
+        Ok((coming, going)) if !coming.changed() && !going.changed() => {
+            Check::new("transport", Verdict::Ok, format!("{reached}; it opens and is in step with this vault"))
+        }
         Ok((coming, going)) => Check::new(
             "transport",
             Verdict::Ok,
@@ -375,11 +294,7 @@ fn transport(
                 output::count(changes(&going), "item")
             ),
         ),
-        Err(error) => Check::new(
-            "transport",
-            Verdict::Fail,
-            format!("{reached}, but comparing it failed: {error}"),
-        ),
+        Err(error) => Check::new("transport", Verdict::Fail, format!("{reached}, but comparing it failed: {error}")),
     }
 }
 
@@ -406,11 +321,7 @@ fn auto_sync_check(switch: Option<Switch>, remote: &RemoteArgs, reachable: bool)
             "on, but the transport check above did not pass; every change will warn",
         );
     }
-    Check::new(
-        "auto-sync",
-        Verdict::Ok,
-        format!("on: every change here is synced as {:?}", remote.name),
-    )
+    Check::new("auto-sync", Verdict::Ok, format!("on: every change here is synced as {:?}", remote.name))
 }
 
 /// Whether the clipboard can be reached, without putting anything on it.
@@ -434,10 +345,6 @@ get, otp and gen can print with --stdout instead"
     };
     match clipboard.check() {
         Ok(()) => Check::new("clipboard", Verdict::Ok, "reachable"),
-        Err(error) => Check::new(
-            "clipboard",
-            Verdict::Fail,
-            format!("reachable, but {error}"),
-        ),
+        Err(error) => Check::new("clipboard", Verdict::Fail, format!("reachable, but {error}")),
     }
 }

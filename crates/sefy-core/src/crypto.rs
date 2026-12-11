@@ -40,19 +40,12 @@ pub struct DerivedKey(Zeroizing<[u8; KEY_LEN]>);
 impl DerivedKey {
     /// Stretches `password` into a key using the salt of an existing vault.
     pub fn derive(password: &[u8], salt: &[u8; SALT_LEN]) -> Result<Self> {
-        let params = Params::new(
-            ARGON2_MEMORY_KIB,
-            ARGON2_ITERATIONS,
-            ARGON2_PARALLELISM,
-            Some(KEY_LEN),
-        )
-        .map_err(|_| Error::KeyDerivation)?;
+        let params = Params::new(ARGON2_MEMORY_KIB, ARGON2_ITERATIONS, ARGON2_PARALLELISM, Some(KEY_LEN))
+            .map_err(|_| Error::KeyDerivation)?;
         let argon2 = Argon2::new(ARGON2_ALGORITHM, Version::V0x13, params);
 
         let mut key = Zeroizing::new([0u8; KEY_LEN]);
-        argon2
-            .hash_password_into(password, salt, key.as_mut())
-            .map_err(|_| Error::KeyDerivation)?;
+        argon2.hash_password_into(password, salt, key.as_mut()).map_err(|_| Error::KeyDerivation)?;
         Ok(Self(key))
     }
 
@@ -91,10 +84,7 @@ impl DerivedKey {
     pub fn seal(&self, plaintext: &[u8]) -> Result<([u8; NONCE_LEN], Vec<u8>)> {
         let nonce_bytes = random_bytes::<NONCE_LEN>()?;
         let nonce = XNonce::try_from(&nonce_bytes[..]).map_err(|_| Error::KeyDerivation)?;
-        let ciphertext = self
-            .cipher()?
-            .encrypt(&nonce, plaintext)
-            .map_err(|_| Error::KeyDerivation)?;
+        let ciphertext = self.cipher()?.encrypt(&nonce, plaintext).map_err(|_| Error::KeyDerivation)?;
         Ok((nonce_bytes, ciphertext))
     }
 
@@ -103,16 +93,9 @@ impl DerivedKey {
     /// A wrong password and a corrupted or unrelated file both fail here, and
     /// both surface as [`Error::WrongPasswordOrNotAVault`] — the tag check
     /// cannot tell them apart, and neither should the error.
-    pub fn open(
-        &self,
-        nonce_bytes: &[u8; NONCE_LEN],
-        ciphertext: &[u8],
-    ) -> Result<Zeroizing<Vec<u8>>> {
+    pub fn open(&self, nonce_bytes: &[u8; NONCE_LEN], ciphertext: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
         let nonce = XNonce::try_from(&nonce_bytes[..]).map_err(|_| Error::KeyDerivation)?;
-        let plaintext = self
-            .cipher()?
-            .decrypt(&nonce, ciphertext)
-            .map_err(|_| Error::WrongPasswordOrNotAVault)?;
+        let plaintext = self.cipher()?.decrypt(&nonce, ciphertext).map_err(|_| Error::WrongPasswordOrNotAVault)?;
         Ok(Zeroizing::new(plaintext))
     }
 }
@@ -155,10 +138,7 @@ mod tests {
         let (nonce, ciphertext) = key.seal(b"attack at dawn").unwrap();
 
         let other = DerivedKey::derive(b"wrong horse", &salt()).unwrap();
-        assert!(matches!(
-            other.open(&nonce, &ciphertext),
-            Err(Error::WrongPasswordOrNotAVault)
-        ));
+        assert!(matches!(other.open(&nonce, &ciphertext), Err(Error::WrongPasswordOrNotAVault)));
     }
 
     #[test]
@@ -166,10 +146,7 @@ mod tests {
         let key = DerivedKey::derive(b"pw", &salt()).unwrap();
         let (nonce, mut ciphertext) = key.seal(b"payload").unwrap();
         ciphertext[0] ^= 0x01;
-        assert!(matches!(
-            key.open(&nonce, &ciphertext),
-            Err(Error::WrongPasswordOrNotAVault)
-        ));
+        assert!(matches!(key.open(&nonce, &ciphertext), Err(Error::WrongPasswordOrNotAVault)));
     }
 
     #[test]

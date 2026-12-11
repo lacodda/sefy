@@ -31,11 +31,9 @@ fn a_secret_on_the_clipboard_is_kept_out_of_its_history_and_the_cloud() {
     // what clipboard managers read before they watch it. Without them the
     // secret outlives "clipboard cleared" in the history, and leaves the
     // machine with the cloud clipboard.
-    for format in [
-        "CanIncludeInClipboardHistory",
-        "CanUploadToCloudClipboard",
-        "ExcludeClipboardContentFromMonitorProcessing",
-    ] {
+    for format in
+        ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard", "ExcludeClipboardContentFromMonitorProcessing"]
+    {
         assert!(carries(format), "a copied secret does not carry {format}");
     }
 
@@ -53,10 +51,7 @@ fn taking_back_leaves_what_the_person_copied_since() {
     clipboard_win::set_clipboard_string("a shopping list").unwrap();
 
     assert!(!clipboard.take_back(SECRET));
-    assert_eq!(
-        clipboard_win::get_clipboard_string().unwrap(),
-        "a shopping list"
-    );
+    assert_eq!(clipboard_win::get_clipboard_string().unwrap(), "a shopping list");
 }
 
 #[test]

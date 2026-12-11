@@ -27,24 +27,19 @@ pub fn run() {
         // First, before anything else registers: a second launch hands its
         // file to this window and exits inside this plugin, without building a
         // window of its own.
-        .plugin(tauri_plugin_single_instance::init(
-            |app, args, launched_in| {
-                if let Some(file) = session::handed_over(&args, Path::new(&launched_in)) {
-                    // Another file is someone asking for another vault: the one
-                    // open here does not stay unlocked behind it. The same file is
-                    // only someone looking for the window.
-                    if app
-                        .state::<session::Session>()
-                        .holds_other_than(Path::new(&file))
-                    {
-                        commands::lock_everything(app);
-                    }
-                    app.state::<session::Handover>().offer(file);
-                    let _ = app.emit_to(quick::MAIN, session::HANDED_OVER, ());
+        .plugin(tauri_plugin_single_instance::init(|app, args, launched_in| {
+            if let Some(file) = session::handed_over(&args, Path::new(&launched_in)) {
+                // Another file is someone asking for another vault: the one
+                // open here does not stay unlocked behind it. The same file is
+                // only someone looking for the window.
+                if app.state::<session::Session>().holds_other_than(Path::new(&file)) {
+                    commands::lock_everything(app);
                 }
-                quick::bring_forward(app);
-            },
-        ))
+                app.state::<session::Handover>().offer(file);
+                let _ = app.emit_to(quick::MAIN, session::HANDED_OVER, ());
+            }
+            quick::bring_forward(app);
+        }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());
     // Windows has a dialog of its own (`pick`); elsewhere it is the plugin's.
     #[cfg(not(windows))]

@@ -57,18 +57,12 @@ pub(crate) struct Moment {
 
 impl Moment {
     pub(crate) fn now() -> Self {
-        Self {
-            steady: Instant::now(),
-            wall: SystemTime::now(),
-        }
+        Self { steady: Instant::now(), wall: SystemTime::now() }
     }
 
     fn since(self, earlier: Self) -> Duration {
         let steady = self.steady.saturating_duration_since(earlier.steady);
-        let wall = self
-            .wall
-            .duration_since(earlier.wall)
-            .unwrap_or(Duration::ZERO);
+        let wall = self.wall.duration_since(earlier.wall).unwrap_or(Duration::ZERO);
         steady.max(wall)
     }
 }
@@ -143,13 +137,7 @@ impl Keeper {
     }
 
     fn give_at(&self, password: Zeroizing<Vec<u8>>, idle: Duration, at: Moment) {
-        *self.slot() = Some(Held {
-            password,
-            keys: Vec::new(),
-            given_at: at,
-            last_used: at,
-            idle: idle.min(CAP),
-        });
+        *self.slot() = Some(Held { password, keys: Vec::new(), given_at: at, last_used: at, idle: idle.min(CAP) });
     }
 
     /// Wipes the password and every key, and says whether there were any.
@@ -187,10 +175,7 @@ impl Keeper {
     fn state_at(&self, at: Moment) -> State {
         self.tick_at(at);
         match self.slot().as_ref() {
-            Some(held) => State::Unlocked {
-                left: held.left(at),
-                idle: held.idle,
-            },
+            Some(held) => State::Unlocked { left: held.left(at), idle: held.idle },
             None => State::Locked,
         }
     }
@@ -204,9 +189,7 @@ impl Keeper {
     fn tick_at(&self, at: Moment) -> bool {
         let expired = {
             let mut slot = self.slot();
-            let expired = slot
-                .as_ref()
-                .is_some_and(|held| held.left(at) == Duration::ZERO);
+            let expired = slot.as_ref().is_some_and(|held| held.left(at) == Duration::ZERO);
             if expired {
                 *slot = None;
             }
@@ -221,11 +204,7 @@ impl Keeper {
     /// Runs what [`Keeper::when_locked`] set, with no lock of ours held: it
     /// may well come back to [`Keeper::wipe`].
     pub(crate) fn tell(&self) {
-        let told = self
-            .told
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let told = self.told.lock().unwrap_or_else(PoisonError::into_inner).clone();
         if let Some(told) = told {
             told();
         }
@@ -292,10 +271,7 @@ mod tests {
     }
 
     fn later(moment: Moment, by: Duration) -> Moment {
-        Moment {
-            steady: moment.steady + by,
-            wall: moment.wall + by,
-        }
+        Moment { steady: moment.steady + by, wall: moment.wall + by }
     }
 
     /// A keeper holding a password since `start`.
@@ -326,10 +302,7 @@ mod tests {
         let keeper = holding(start, 15 * MINUTE);
         let after = later(start, 16 * MINUTE);
 
-        assert!(matches!(
-            keeper.key_for_at(&[1; SALT_LEN], after),
-            Err(Error::KeysGone)
-        ));
+        assert!(matches!(keeper.key_for_at(&[1; SALT_LEN], after), Err(Error::KeysGone)));
         assert!(keeper.slot().is_none());
     }
 
@@ -338,9 +311,7 @@ mod tests {
         let start = Moment::now();
         let keeper = holding(start, 15 * MINUTE);
 
-        keeper
-            .key_for_at(&[1; SALT_LEN], later(start, 10 * MINUTE))
-            .unwrap();
+        keeper.key_for_at(&[1; SALT_LEN], later(start, 10 * MINUTE)).unwrap();
         assert!(!keeper.tick_at(later(start, 20 * MINUTE)));
         assert!(keeper.tick_at(later(start, 25 * MINUTE)));
     }
@@ -350,9 +321,7 @@ mod tests {
         let start = Moment::now();
         let keeper = holding(start, 15 * MINUTE);
 
-        keeper
-            .fresh_at(&[1; SALT_LEN], later(start, 10 * MINUTE))
-            .unwrap();
+        keeper.fresh_at(&[1; SALT_LEN], later(start, 10 * MINUTE)).unwrap();
         assert!(!keeper.tick_at(later(start, 20 * MINUTE)));
     }
 
@@ -363,10 +332,7 @@ mod tests {
         let keeper = holding(start, 15 * MINUTE);
 
         for minute in 1..15 {
-            assert!(matches!(
-                keeper.state_at(later(start, minute * MINUTE)),
-                State::Unlocked { .. }
-            ));
+            assert!(matches!(keeper.state_at(later(start, minute * MINUTE)), State::Unlocked { .. }));
         }
         assert_eq!(keeper.state_at(later(start, 15 * MINUTE)), State::Locked);
     }
@@ -378,16 +344,11 @@ mod tests {
         let expected = DerivedKey::derive(b"pw", &[1; SALT_LEN]).unwrap();
 
         for minute in [5, 10, 14] {
-            let key = keeper
-                .peek_at(&[1; SALT_LEN], later(start, minute * MINUTE))
-                .unwrap();
+            let key = keeper.peek_at(&[1; SALT_LEN], later(start, minute * MINUTE)).unwrap();
             assert!(key.same_as(&expected));
         }
         assert!(keeper.tick_at(later(start, 15 * MINUTE)));
-        assert!(matches!(
-            keeper.peek_at(&[1; SALT_LEN], later(start, 16 * MINUTE)),
-            Err(Error::KeysGone)
-        ));
+        assert!(matches!(keeper.peek_at(&[1; SALT_LEN], later(start, 16 * MINUTE)), Err(Error::KeysGone)));
     }
 
     #[test]
@@ -419,10 +380,7 @@ mod tests {
         // What a suspended Linux or macOS machine looks like on waking.
         let start = Moment::now();
         let keeper = holding(start, 15 * MINUTE);
-        let woken = Moment {
-            steady: start.steady + MINUTE,
-            wall: start.wall + 8 * HOUR,
-        };
+        let woken = Moment { steady: start.steady + MINUTE, wall: start.wall + 8 * HOUR };
         assert!(keeper.tick_at(woken));
     }
 
@@ -430,10 +388,7 @@ mod tests {
     fn setting_the_clock_back_buys_nothing() {
         let start = Moment::now();
         let keeper = holding(start, 15 * MINUTE);
-        let set_back = Moment {
-            steady: start.steady + 16 * MINUTE,
-            wall: start.wall - 8 * HOUR,
-        };
+        let set_back = Moment { steady: start.steady + 16 * MINUTE, wall: start.wall - 8 * HOUR };
         assert!(keeper.tick_at(set_back));
     }
 
@@ -523,31 +478,15 @@ mod tests {
 
         assert_ne!(first.salt, second.salt, "a salt was used twice");
         assert_ne!(first.salt, opened);
-        assert!(
-            first
-                .key
-                .same_as(&DerivedKey::derive(b"pw", &first.salt).unwrap())
-        );
-        assert!(
-            first
-                .proof
-                .same_as(&DerivedKey::derive(b"pw", &opened).unwrap())
-        );
+        assert!(first.key.same_as(&DerivedKey::derive(b"pw", &first.salt).unwrap()));
+        assert!(first.proof.same_as(&DerivedKey::derive(b"pw", &opened).unwrap()));
     }
 
     #[test]
     fn the_key_of_a_fresh_salt_is_kept_for_whoever_reads_next() {
         let keeper = holding(Moment::now(), 15 * MINUTE);
         let fresh = keeper.fresh(&[7; SALT_LEN]).unwrap();
-        assert!(
-            keeper
-                .slot()
-                .as_ref()
-                .unwrap()
-                .keys
-                .iter()
-                .any(|(salt, _)| *salt == fresh.salt)
-        );
+        assert!(keeper.slot().as_ref().unwrap().keys.iter().any(|(salt, _)| *salt == fresh.salt));
     }
 
     #[test]
@@ -569,10 +508,7 @@ mod tests {
     fn with_nothing_held_there_is_nothing_to_give() {
         let keeper = Keeper::default();
         assert_eq!(keeper.state(), State::Locked);
-        assert!(matches!(
-            keeper.key_for(&[1; SALT_LEN]),
-            Err(Error::KeysGone)
-        ));
+        assert!(matches!(keeper.key_for(&[1; SALT_LEN]), Err(Error::KeysGone)));
         assert!(matches!(keeper.fresh(&[1; SALT_LEN]), Err(Error::KeysGone)));
     }
 

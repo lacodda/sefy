@@ -69,12 +69,7 @@ const ATTEMPTS: usize = 3;
 
 impl HeldKeys {
     fn new(client: Client) -> Self {
-        Self {
-            client,
-            opened: AtomicBool::new(false),
-            opened_with: Mutex::new(None),
-            typed: Mutex::new(None),
-        }
+        Self { client, opened: AtomicBool::new(false), opened_with: Mutex::new(None), typed: Mutex::new(None) }
     }
 
     /// The password, asked for the first time it is needed.
@@ -84,10 +79,7 @@ impl HeldKeys {
             return Ok(password.clone());
         }
 
-        let opened_with = self
-            .opened_with
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let opened_with = self.opened_with.lock().unwrap_or_else(PoisonError::into_inner);
         let (salt, key) = opened_with.as_ref().ok_or(Error::KeysGone)?;
         let mut question = "The vault locked while this was running. Master password: ";
         for _ in 0..ATTEMPTS {
@@ -117,18 +109,13 @@ impl HeldKeys {
 impl KeySource for HeldKeys {
     fn key_for(&self, salt: &[u8; SALT_LEN]) -> sefy_core::Result<DerivedKey> {
         let key = match self.client.key_for(salt) {
-            Err(Error::KeysGone) if self.may_ask() => {
-                DerivedKey::derive(self.typed()?.as_bytes(), salt)
-            }
+            Err(Error::KeysGone) if self.may_ask() => DerivedKey::derive(self.typed()?.as_bytes(), salt),
             other => other,
         }?;
         if !self.may_ask() {
             // Asked for on the way to opening the vault. If this is not the
             // key that opens it, it is replaced or dropped with the rest.
-            *self
-                .opened_with
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner) = Some((*salt, key.duplicate()));
+            *self.opened_with.lock().unwrap_or_else(PoisonError::into_inner) = Some((*salt, key.duplicate()));
         }
         Ok(key)
     }
@@ -193,11 +180,7 @@ fn open_through_agent(path: &Path, looking: bool) -> Result<Option<(Vault, Maste
         let Some(client) = Client::of(seat) else {
             continue;
         };
-        let client = if looking {
-            client.only_looking()
-        } else {
-            client
-        };
+        let client = if looking { client.only_looking() } else { client };
         let keys = Arc::new(HeldKeys::new(client));
         match Vault::open_through(path, keys.clone()) {
             Ok(mut vault) => {
@@ -247,11 +230,7 @@ pub fn lock_line(path: &Path, master: Option<&Master>) -> Result<String> {
         },
     };
     Ok(match held {
-        Some((seat, left)) => format!(
-            "unlocked by the {}, locks in {}",
-            seat.name(),
-            crate::when::span(left)
-        ),
+        Some((seat, left)) => format!("unlocked by the {}, locks in {}", seat.name(), crate::when::span(left)),
         None if holders().is_empty() => "locked".to_owned(),
         // Worth saying: it is the one case where `sefy agent` having been run
         // does not mean this vault stopped asking.
@@ -301,9 +280,8 @@ fn from_env(variable: &str) -> Result<String> {
 /// What it refuses is asking when no stream is a terminal — a script or a
 /// service, where nobody is there to answer and a prompt would be a hang.
 fn prompt(text: &str) -> Result<String> {
-    let someone_is_there = std::io::stdin().is_terminal()
-        || std::io::stdout().is_terminal()
-        || std::io::stderr().is_terminal();
+    let someone_is_there =
+        std::io::stdin().is_terminal() || std::io::stdout().is_terminal() || std::io::stderr().is_terminal();
     if !someone_is_there {
         bail!(
             "cannot ask for a password: sefy is not attached to a terminal\n\

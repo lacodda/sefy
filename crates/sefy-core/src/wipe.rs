@@ -87,41 +87,27 @@ impl Wiped {
 /// first; then what crashed saves left.
 pub fn parts(vault: &Path) -> Vec<Part> {
     let mut named = vec![(vault.to_path_buf(), Role::Vault)];
-    named
-        .extend((1..=copies::KEPT).map(|number| (copies::path(vault, number), Role::Copy(number))));
-    let unfinished: Vec<(PathBuf, Role)> = named
-        .iter()
-        .map(|(path, _)| (temporary_path(path), Role::Unfinished))
-        .collect();
+    named.extend((1..=copies::KEPT).map(|number| (copies::path(vault, number), Role::Copy(number))));
+    let unfinished: Vec<(PathBuf, Role)> =
+        named.iter().map(|(path, _)| (temporary_path(path), Role::Unfinished)).collect();
     named.extend(unfinished);
 
     named
         .into_iter()
         .filter_map(|(path, role)| match fs::metadata(&path) {
             Ok(metadata) if metadata.is_dir() => None,
-            Ok(metadata) => Some(Part {
-                path,
-                role,
-                size: Some(metadata.len()),
-            }),
+            Ok(metadata) => Some(Part { path, role, size: Some(metadata.len()) }),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
             // There, but the file system will not say how large. Listed all
             // the same: a name a wipe skipped would be a copy it kept.
-            Err(_) => Some(Part {
-                path,
-                role,
-                size: None,
-            }),
+            Err(_) => Some(Part { path, role, size: None }),
         })
         .collect()
 }
 
 /// Destroys every part, carrying on past one that fails.
 pub(crate) fn carry_out(parts: Vec<Part>, last_sync: Option<SyncStamp>) -> Wiped {
-    let mut wiped = Wiped {
-        last_sync,
-        ..Wiped::default()
-    };
+    let mut wiped = Wiped { last_sync, ..Wiped::default() };
     // Past a failure rather than stopping at it: when a wipe is needed, every
     // file it does destroy is one less left behind.
     for part in parts {
@@ -148,12 +134,8 @@ pub fn destroy(path: &Path) -> Result<bool> {
         }
         Err(other) => return Err(other),
     }
-    fs::remove_file(path).map_err(|source| {
-        Error::io(
-            format!("overwrote {} but cannot delete it", path.display()),
-            source,
-        )
-    })?;
+    fs::remove_file(path)
+        .map_err(|source| Error::io(format!("overwrote {} but cannot delete it", path.display()), source))?;
     Ok(true)
 }
 
@@ -167,12 +149,7 @@ fn overwrite(path: &Path) -> Result<()> {
     let mut file = fs::OpenOptions::new()
         .write(true)
         .open(path)
-        .map_err(|source| {
-            Error::io(
-                format!("cannot open {} to overwrite it", path.display()),
-                source,
-            )
-        })?;
+        .map_err(|source| Error::io(format!("cannot open {} to overwrite it", path.display()), source))?;
     let failed = |source| Error::io(format!("cannot overwrite {}", path.display()), source);
 
     let length = file.metadata().map_err(failed)?.len();
@@ -212,10 +189,7 @@ mod tests {
         write(&temporary_path(&vault), b"crashed save");
         write(&temporary_path(&copies::path(&vault, 2)), b"crashed copy");
 
-        let found: Vec<(PathBuf, Role)> = parts(&vault)
-            .into_iter()
-            .map(|part| (part.path, part.role))
-            .collect();
+        let found: Vec<(PathBuf, Role)> = parts(&vault).into_iter().map(|part| (part.path, part.role)).collect();
 
         assert_eq!(
             found,
@@ -333,11 +307,7 @@ mod tests {
             // FILE_SHARE_READ | FILE_SHARE_DELETE, and no FILE_SHARE_WRITE:
             // while this handle is open, nobody opens the file for writing.
             const READ_AND_DELETE: u32 = 0x1 | 0x4;
-            let holder = fs::OpenOptions::new()
-                .read(true)
-                .share_mode(READ_AND_DELETE)
-                .open(path)
-                .unwrap();
+            let holder = fs::OpenOptions::new().read(true).share_mode(READ_AND_DELETE).open(path).unwrap();
             Self { _holder: holder }
         }
 
@@ -347,9 +317,7 @@ mod tests {
             // be unlinked from a directory that is writable.
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(path, fs::Permissions::from_mode(0o444)).unwrap();
-            Self {
-                path: path.to_path_buf(),
-            }
+            Self { path: path.to_path_buf() }
         }
     }
 

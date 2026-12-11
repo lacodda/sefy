@@ -272,9 +272,6 @@ pub enum Error {
 impl Error {
     /// Attaches a human-readable context to an I/O failure.
     pub(crate) fn io(context: impl Into<String>, source: std::io::Error) -> Self {
-        Self::Io {
-            context: context.into(),
-            source,
-        }
+        Self::Io { context: context.into(), source }
     }
 }

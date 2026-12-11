@@ -66,8 +66,8 @@ pub mod wipe;
 pub use audit::{Due, Old, Place, Report, Unreadable, Weak, audit};
 pub use error::{Error, Result};
 pub use exchange::{
-    EXPORT_VERSION, Export, ExportField, ExportItem, ExportReport, ExportStamp, ExportVersion,
-    Exported, Format, ImportReport, Notice, Outcome, Target,
+    EXPORT_VERSION, Export, ExportField, ExportItem, ExportReport, ExportStamp, ExportVersion, Exported, Format,
+    ImportReport, Notice, Outcome, Target,
 };
 pub use expiry::Expiry;
 pub use format::{FORMAT_VERSION, SEALING, Sealing};
@@ -76,8 +76,7 @@ pub use history::{Change, ChangeKind, Line, Version};
 pub use keys::{FreshKey, KeySource, Opener};
 pub use merge::{Conflict, MergeReport, MergedItem, Side, merge};
 pub use model::{
-    AuditAs, Field, FieldSpec, Item, ItemKind, ItemSummary, LEGACY_LOGIN_NAME, NewItem, Payload,
-    Query, Template,
+    AuditAs, Field, FieldSpec, Item, ItemKind, ItemSummary, LEGACY_LOGIN_NAME, NewItem, Payload, Query, Template,
 };
 pub use otp::Totp;
 pub use plugin::{PROTOCOL_VERSION, Plugin};

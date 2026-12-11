@@ -82,43 +82,28 @@ pub fn compare(old: &Payload, new: &Payload) -> Vec<Change> {
         .iter()
         .map(|part| {
             let kind = match before.iter().find(|earlier| earlier.name == part.name) {
-                Some(earlier) if earlier.value == part.value && earlier.secret == part.secret => {
-                    ChangeKind::Same
-                }
+                Some(earlier) if earlier.value == part.value && earlier.secret == part.secret => ChangeKind::Same,
                 Some(_) => ChangeKind::Changed,
                 None => ChangeKind::Added,
             };
-            let was_secret = before
-                .iter()
-                .any(|earlier| earlier.name == part.name && earlier.secret);
-            Change {
-                name: part.name.to_owned(),
-                secret: part.secret || was_secret,
-                kind,
-            }
+            let was_secret = before.iter().any(|earlier| earlier.name == part.name && earlier.secret);
+            Change { name: part.name.to_owned(), secret: part.secret || was_secret, kind }
         })
         .collect();
 
     changes.extend(
-        before
-            .iter()
-            .filter(|earlier| !after.iter().any(|part| part.name == earlier.name))
-            .map(|earlier| Change {
-                name: earlier.name.to_owned(),
-                secret: earlier.secret,
-                kind: ChangeKind::Removed,
-            }),
+        before.iter().filter(|earlier| !after.iter().any(|part| part.name == earlier.name)).map(|earlier| Change {
+            name: earlier.name.to_owned(),
+            secret: earlier.secret,
+            kind: ChangeKind::Removed,
+        }),
     );
     changes
 }
 
 /// Names of the parts that differ between two versions, in [`compare`] order.
 pub fn changed(old: &Payload, new: &Payload) -> Vec<String> {
-    compare(old, new)
-        .into_iter()
-        .filter(|change| change.kind != ChangeKind::Same)
-        .map(|change| change.name)
-        .collect()
+    compare(old, new).into_iter().filter(|change| change.kind != ChangeKind::Same).map(|change| change.name).collect()
 }
 
 /// The text of one part, for the parts that are text.
@@ -150,32 +135,16 @@ struct Part<'a> {
 
 fn parts(payload: &Payload) -> Vec<Part<'_>> {
     match payload {
-        Payload::Note { text } => vec![Part {
-            name: NOTE_TEXT,
-            value: text.as_bytes(),
-            secret: false,
-        }],
+        Payload::Note { text } => vec![Part { name: NOTE_TEXT, value: text.as_bytes(), secret: false }],
         Payload::Fields { fields, .. } => fields
             .iter()
-            .map(|field| Part {
-                name: &field.name,
-                value: field.value.as_bytes(),
-                secret: field.secret,
-            })
+            .map(|field| Part { name: &field.name, value: field.value.as_bytes(), secret: field.secret })
             .collect(),
         // Bytes are marked secret so that nobody is tempted to show them as
         // lines: a file is not text, whatever it happens to contain.
         Payload::File { filename, bytes } => vec![
-            Part {
-                name: FILE_NAME,
-                value: filename.as_bytes(),
-                secret: false,
-            },
-            Part {
-                name: FILE_CONTENTS,
-                value: bytes,
-                secret: true,
-            },
+            Part { name: FILE_NAME, value: filename.as_bytes(), secret: false },
+            Part { name: FILE_CONTENTS, value: bytes, secret: true },
         ],
         // A kind this build cannot read has no parts it could name.
         Payload::Unknown { .. } => Vec::new(),
@@ -212,17 +181,8 @@ pub fn lines<'a>(old: &'a str, new: &'a str) -> Vec<Line<'a>> {
     let before: Vec<&str> = old.lines().collect();
     let after: Vec<&str> = new.lines().collect();
 
-    let head = before
-        .iter()
-        .zip(&after)
-        .take_while(|(a, b)| a == b)
-        .count();
-    let tail = before[head..]
-        .iter()
-        .rev()
-        .zip(after[head..].iter().rev())
-        .take_while(|(a, b)| a == b)
-        .count();
+    let head = before.iter().zip(&after).take_while(|(a, b)| a == b).count();
+    let tail = before[head..].iter().rev().zip(after[head..].iter().rev()).take_while(|(a, b)| a == b).count();
     let a = &before[head..before.len() - tail];
     let b = &after[head..after.len() - tail];
 
@@ -263,11 +223,7 @@ pub fn lines<'a>(old: &'a str, new: &'a str) -> Vec<Line<'a>> {
         out.extend(b[j..].iter().map(|line| Line::Added(line)));
     }
 
-    out.extend(
-        before[before.len() - tail..]
-            .iter()
-            .map(|line| Line::Same(line)),
-    );
+    out.extend(before[before.len() - tail..].iter().map(|line| Line::Same(line)));
     out
 }
 
@@ -303,11 +259,7 @@ pub(crate) fn encode(payload: &Payload) -> Result<Zeroizing<String>> {
         Payload::Fields { fields, .. } => {
             stored.fields = fields
                 .iter()
-                .map(|field| ExportField {
-                    name: field.name.clone(),
-                    value: field.value.clone(),
-                    secret: field.secret,
-                })
+                .map(|field| ExportField { name: field.name.clone(), value: field.value.clone(), secret: field.secret })
                 .collect();
         }
         Payload::File { filename, bytes } => {
@@ -317,10 +269,7 @@ pub(crate) fn encode(payload: &Payload) -> Result<Zeroizing<String>> {
         // Nothing to keep: this build holds the name of the kind and none of
         // the contents, and a version that claimed otherwise would be empty.
         Payload::Unknown { kind } => {
-            return Err(Error::UnknownItemKind {
-                id: 0,
-                kind: kind.clone(),
-            });
+            return Err(Error::UnknownItemKind { id: 0, kind: kind.clone() });
         }
     }
     let json = serde_json::to_string(&stored).map_err(|_| Error::UnreadableVersion)?;
@@ -336,9 +285,7 @@ pub(crate) fn decode(json: &str) -> Result<Payload> {
     let stored: Stored = serde_json::from_str(json).map_err(|_| Error::UnreadableVersion)?;
     let kind = ItemKind::parse(&stored.kind);
     Ok(match kind {
-        ItemKind::Note => Payload::Note {
-            text: stored.text.ok_or(Error::UnreadableVersion)?,
-        },
+        ItemKind::Note => Payload::Note { text: stored.text.ok_or(Error::UnreadableVersion)? },
         ItemKind::File => Payload::File {
             filename: stored.filename.ok_or(Error::UnreadableVersion)?,
             bytes: BASE64
@@ -350,11 +297,7 @@ pub(crate) fn decode(json: &str) -> Result<Payload> {
             let mut fields: Vec<Field> = stored
                 .fields
                 .into_iter()
-                .map(|field| Field {
-                    name: field.name,
-                    value: field.value,
-                    secret: field.secret,
-                })
+                .map(|field| Field { name: field.name, value: field.value, secret: field.secret })
                 .collect();
             crate::expiry::upgrade_legacy(&kind, &mut fields);
             Payload::Fields { kind, fields }
@@ -369,25 +312,16 @@ mod tests {
     fn login(password: &str, url: &str) -> Payload {
         Payload::fields(
             ItemKind::Login,
-            [
-                Field::public("login", "ada"),
-                Field::secret("password", password),
-                Field::public("url", url),
-            ],
+            [Field::public("login", "ada"), Field::secret("password", password), Field::public("url", url)],
         )
     }
 
     #[test]
     fn every_kind_of_contents_survives_being_kept() {
         let payloads = [
-            Payload::Note {
-                text: "line one\nline two".to_owned(),
-            },
+            Payload::Note { text: "line one\nline two".to_owned() },
             login("hunter2", "https://example.com"),
-            Payload::File {
-                filename: "id_ed25519".to_owned(),
-                bytes: vec![0, 1, 2, 255],
-            },
+            Payload::File { filename: "id_ed25519".to_owned(), bytes: vec![0, 1, 2, 255] },
         ];
         for payload in payloads {
             let json = encode(&payload).unwrap();
@@ -414,33 +348,20 @@ mod tests {
     #[test]
     fn a_kind_from_a_newer_sefy_is_kept_as_unknown_rather_than_refused() {
         let payload = decode(r#"{"kind":"passport","number":"X"}"#).unwrap();
-        assert_eq!(
-            payload,
-            Payload::Unknown {
-                kind: "passport".to_owned()
-            }
-        );
+        assert_eq!(payload, Payload::Unknown { kind: "passport".to_owned() });
     }
 
     #[test]
     fn contents_that_cannot_be_read_are_not_mistaken_for_empty_ones() {
-        assert!(matches!(
-            decode(r#"{"kind":"note"}"#),
-            Err(Error::UnreadableVersion)
-        ));
+        assert!(matches!(decode(r#"{"kind":"note"}"#), Err(Error::UnreadableVersion)));
         assert!(matches!(decode("not json"), Err(Error::UnreadableVersion)));
     }
 
     #[test]
     fn a_comparison_names_what_changed_and_what_did_not() {
-        let changes = compare(
-            &login("old", "https://example.com"),
-            &login("new", "https://example.com"),
-        );
-        let summary: Vec<(&str, ChangeKind, bool)> = changes
-            .iter()
-            .map(|change| (change.name.as_str(), change.kind, change.secret))
-            .collect();
+        let changes = compare(&login("old", "https://example.com"), &login("new", "https://example.com"));
+        let summary: Vec<(&str, ChangeKind, bool)> =
+            changes.iter().map(|change| (change.name.as_str(), change.kind, change.secret)).collect();
         assert_eq!(
             summary,
             [
@@ -453,14 +374,8 @@ mod tests {
 
     #[test]
     fn fields_that_came_and_went_are_named_as_such() {
-        let old = Payload::fields(
-            ItemKind::Login,
-            [Field::public("login", "ada"), Field::public("notes", "n")],
-        );
-        let new = Payload::fields(
-            ItemKind::Login,
-            [Field::public("login", "ada"), Field::secret("pin", "1234")],
-        );
+        let old = Payload::fields(ItemKind::Login, [Field::public("login", "ada"), Field::public("notes", "n")]);
+        let new = Payload::fields(ItemKind::Login, [Field::public("login", "ada"), Field::secret("pin", "1234")]);
         let changes = compare(&old, &new);
         assert_eq!(changes[1].name, "pin");
         assert_eq!(changes[1].kind, ChangeKind::Added);
@@ -477,24 +392,14 @@ mod tests {
         let old = Payload::fields(ItemKind::Login, [Field::secret("password", "s3cret")]);
         let new = Payload::fields(ItemKind::Login, [Field::public("password", "s3cret")]);
         let change = &compare(&old, &new)[0];
-        assert_eq!(
-            change.kind,
-            ChangeKind::Changed,
-            "secrecy is part of a field"
-        );
+        assert_eq!(change.kind, ChangeKind::Changed, "secrecy is part of a field");
         assert!(change.secret);
     }
 
     #[test]
     fn a_file_compares_its_name_and_its_bytes_but_offers_no_bytes_as_text() {
-        let old = Payload::File {
-            filename: "a.txt".to_owned(),
-            bytes: b"one".to_vec(),
-        };
-        let new = Payload::File {
-            filename: "a.txt".to_owned(),
-            bytes: b"two".to_vec(),
-        };
+        let old = Payload::File { filename: "a.txt".to_owned(), bytes: b"one".to_vec() };
+        let new = Payload::File { filename: "a.txt".to_owned(), bytes: b"two".to_vec() };
         let changes = compare(&old, &new);
         assert_eq!(changes[0].kind, ChangeKind::Same);
         assert_eq!(changes[1].name, "contents");
@@ -509,14 +414,7 @@ mod tests {
         let diff = lines("a\nb\nc\nd", "a\nB\nc\nd\ne");
         assert_eq!(
             diff,
-            [
-                Line::Same("a"),
-                Line::Removed("b"),
-                Line::Added("B"),
-                Line::Same("c"),
-                Line::Same("d"),
-                Line::Added("e"),
-            ]
+            [Line::Same("a"), Line::Removed("b"), Line::Added("B"), Line::Same("c"), Line::Same("d"), Line::Added("e"),]
         );
     }
 
@@ -524,11 +422,7 @@ mod tests {
     fn a_line_diff_finds_the_longest_shared_run_not_the_first_one() {
         // A greedy walk would pair the first "x" and lose the three lines
         // after it; the table sees that keeping them is the shorter answer.
-        let same = |diff: &[Line<'_>]| {
-            diff.iter()
-                .filter(|line| matches!(line, Line::Same(_)))
-                .count()
-        };
+        let same = |diff: &[Line<'_>]| diff.iter().filter(|line| matches!(line, Line::Same(_))).count();
         let diff = lines("x\na\nb\nc", "a\nb\nc\nx");
         assert_eq!(same(&diff), 3, "{diff:?}");
 
@@ -541,11 +435,7 @@ mod tests {
 
     #[test]
     fn a_line_diff_of_identical_or_empty_texts_is_all_or_nothing() {
-        assert!(
-            lines("a\nb", "a\nb")
-                .iter()
-                .all(|line| matches!(line, Line::Same(_)))
-        );
+        assert!(lines("a\nb", "a\nb").iter().all(|line| matches!(line, Line::Same(_))));
         assert_eq!(lines("", "new"), [Line::Added("new")]);
         assert_eq!(lines("old", ""), [Line::Removed("old")]);
     }
@@ -555,14 +445,8 @@ mod tests {
         let old: String = (0..1500).map(|n| format!("old {n}\n")).collect();
         let new: String = (0..1500).map(|n| format!("new {n}\n")).collect();
         let diff = lines(&old, &new);
-        let removed = diff
-            .iter()
-            .filter(|line| matches!(line, Line::Removed(_)))
-            .count();
-        let added = diff
-            .iter()
-            .filter(|line| matches!(line, Line::Added(_)))
-            .count();
+        let removed = diff.iter().filter(|line| matches!(line, Line::Removed(_))).count();
+        let added = diff.iter().filter(|line| matches!(line, Line::Added(_))).count();
         assert_eq!((removed, added), (1500, 1500));
     }
 }

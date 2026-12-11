@@ -21,12 +21,7 @@ fn run_plugin(request: &str, repository: &Path, working_copy: &Path) -> (bool, S
         .spawn()
         .expect("the plugin binary must be runnable");
 
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(request.as_bytes())
-        .unwrap();
+    child.stdin.take().unwrap().write_all(request.as_bytes()).unwrap();
 
     let output = child.wait_with_output().unwrap();
     (
@@ -48,11 +43,7 @@ fn git(directory: Option<&Path>, arguments: &[&str]) -> String {
         command.current_dir(directory);
     }
     let output = command.args(arguments).output().unwrap();
-    assert!(
-        output.status.success(),
-        "git {arguments:?} failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "git {arguments:?} failed: {}", String::from_utf8_lossy(&output.stderr));
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
@@ -64,35 +55,15 @@ fn git(directory: Option<&Path>, arguments: &[&str]) -> String {
 /// pushing a vault to a repository they already use would have.
 fn remote(directory: &Path) -> PathBuf {
     let remote = directory.join("remote.git");
-    git(
-        None,
-        &["init", "--quiet", "--bare", &remote.display().to_string()],
-    );
+    git(None, &["init", "--quiet", "--bare", &remote.display().to_string()]);
 
     let seed = directory.join("seed");
-    git(
-        None,
-        &[
-            "clone",
-            "--quiet",
-            &remote.display().to_string(),
-            &seed.display().to_string(),
-        ],
-    );
+    git(None, &["clone", "--quiet", &remote.display().to_string(), &seed.display().to_string()]);
     std::fs::write(seed.join("README"), "vault storage\n").unwrap();
     git(Some(&seed), &["add", "README"]);
     git(
         Some(&seed),
-        &[
-            "-c",
-            "user.email=t@example.invalid",
-            "-c",
-            "user.name=Test",
-            "commit",
-            "--quiet",
-            "-m",
-            "first",
-        ],
+        &["-c", "user.email=t@example.invalid", "-c", "user.name=Test", "commit", "--quiet", "-m", "first"],
     );
     git(Some(&seed), &["push", "--quiet", "origin", "HEAD"]);
 
@@ -108,10 +79,7 @@ fn request(operation: &str, file: &Path, name: &str) -> String {
 
 #[test]
 fn the_manifest_is_what_sefy_expects() {
-    let output = Command::new(plugin_binary())
-        .arg("--manifest")
-        .output()
-        .unwrap();
+    let output = Command::new(plugin_binary()).arg("--manifest").output().unwrap();
 
     assert!(output.status.success());
     let manifest: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
@@ -127,21 +95,15 @@ fn a_vault_pushed_here_comes_back_from_a_second_machine() {
     // One machine pushes.
     let vault = directory.path().join("notes.bak");
     std::fs::write(&vault, b"sealed bytes, not a real vault").unwrap();
-    let (ok, stdout, stderr) = run_plugin(
-        &request("push", &vault, "vault"),
-        &remote,
-        &directory.path().join("machine-one"),
-    );
+    let (ok, stdout, stderr) =
+        run_plugin(&request("push", &vault, "vault"), &remote, &directory.path().join("machine-one"));
     assert!(ok, "push failed: {stderr}");
     assert!(stdout.contains("pushed"), "got: {stdout}");
 
     // Another machine, with its own working copy, pulls.
     let fetched = directory.path().join("fetched.bin");
-    let (ok, stdout, stderr) = run_plugin(
-        &request("pull", &fetched, "vault"),
-        &remote,
-        &directory.path().join("machine-two"),
-    );
+    let (ok, stdout, stderr) =
+        run_plugin(&request("pull", &fetched, "vault"), &remote, &directory.path().join("machine-two"));
     assert!(ok, "pull failed: {stderr}");
     assert!(stdout.contains("fetched"), "got: {stdout}");
 
@@ -168,11 +130,7 @@ fn a_second_push_from_the_same_machine_updates_the_remote() {
     assert!(ok, "second push failed: {stderr}");
 
     let fetched = directory.path().join("fetched.bin");
-    let (ok, _, stderr) = run_plugin(
-        &request("pull", &fetched, "vault"),
-        &remote,
-        &directory.path().join("elsewhere"),
-    );
+    let (ok, _, stderr) = run_plugin(&request("pull", &fetched, "vault"), &remote, &directory.path().join("elsewhere"));
     assert!(ok, "pull failed: {stderr}");
     assert_eq!(std::fs::read(&fetched).unwrap(), b"second");
 }
@@ -188,16 +146,11 @@ fn a_push_of_what_is_already_there_says_so_without_committing() {
     run_plugin(&request("push", &vault, "vault"), &remote, &working_copy);
     let before = git(Some(&working_copy), &["rev-parse", "HEAD"]);
 
-    let (ok, stdout, stderr) =
-        run_plugin(&request("push", &vault, "vault"), &remote, &working_copy);
+    let (ok, stdout, stderr) = run_plugin(&request("push", &vault, "vault"), &remote, &working_copy);
 
     assert!(ok, "push failed: {stderr}");
     assert!(stdout.contains("already"), "got: {stdout}");
-    assert_eq!(
-        git(Some(&working_copy), &["rev-parse", "HEAD"]),
-        before,
-        "an unchanged vault must not add a commit"
-    );
+    assert_eq!(git(Some(&working_copy), &["rev-parse", "HEAD"]), before, "an unchanged vault must not add a commit");
 }
 
 #[test]
@@ -207,30 +160,19 @@ fn two_machines_pushing_different_names_do_not_tread_on_each_other() {
 
     let one = directory.path().join("one.bak");
     std::fs::write(&one, b"machine one").unwrap();
-    let (ok, _, stderr) = run_plugin(
-        &request("push", &one, "desktop"),
-        &remote,
-        &directory.path().join("machine-one"),
-    );
+    let (ok, _, stderr) = run_plugin(&request("push", &one, "desktop"), &remote, &directory.path().join("machine-one"));
     assert!(ok, "{stderr}");
 
     let two = directory.path().join("two.bak");
     std::fs::write(&two, b"machine two").unwrap();
-    let (ok, _, stderr) = run_plugin(
-        &request("push", &two, "laptop"),
-        &remote,
-        &directory.path().join("machine-two"),
-    );
+    let (ok, _, stderr) = run_plugin(&request("push", &two, "laptop"), &remote, &directory.path().join("machine-two"));
     assert!(ok, "{stderr}");
 
     // The second push must not have dropped the first machine's copy: a
     // transport that reset over the remote's state would.
     let fetched = directory.path().join("fetched.bin");
-    let (ok, _, stderr) = run_plugin(
-        &request("pull", &fetched, "desktop"),
-        &remote,
-        &directory.path().join("machine-three"),
-    );
+    let (ok, _, stderr) =
+        run_plugin(&request("pull", &fetched, "desktop"), &remote, &directory.path().join("machine-three"));
     assert!(ok, "the first copy must still be there: {stderr}");
     assert_eq!(std::fs::read(&fetched).unwrap(), b"machine one");
 }
@@ -241,18 +183,12 @@ fn pulling_something_the_repository_does_not_hold_says_which_name() {
     let remote = remote(directory.path());
     let fetched = directory.path().join("fetched.bin");
 
-    let (ok, _, stderr) = run_plugin(
-        &request("pull", &fetched, "never-pushed"),
-        &remote,
-        &directory.path().join("machine"),
-    );
+    let (ok, _, stderr) =
+        run_plugin(&request("pull", &fetched, "never-pushed"), &remote, &directory.path().join("machine"));
 
     assert!(!ok);
     assert!(stderr.contains("never-pushed"), "got: {stderr}");
-    assert!(
-        !fetched.exists(),
-        "nothing must be written when there is nothing to fetch"
-    );
+    assert!(!fetched.exists(), "nothing must be written when there is nothing to fetch");
 }
 
 #[test]
@@ -272,12 +208,7 @@ fn without_the_repository_variable_the_error_says_what_to_set() {
         .unwrap();
     {
         use std::io::Write;
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(request("push", &vault, "vault").as_bytes())
-            .unwrap();
+        child.stdin.take().unwrap().write_all(request("push", &vault, "vault").as_bytes()).unwrap();
     }
     let output = child.wait_with_output().unwrap();
 
@@ -303,11 +234,8 @@ fn a_push_landing_on_top_of_someone_elses_takes_the_remotes_state_first() {
     // One machine publishes, so the remote has a copy nobody else has seen.
     let theirs = directory.path().join("theirs.bak");
     std::fs::write(&theirs, b"from the other machine").unwrap();
-    let (ok, _, stderr) = run_plugin(
-        &request("push", &theirs, "vault"),
-        &remote,
-        &directory.path().join("machine-one"),
-    );
+    let (ok, _, stderr) =
+        run_plugin(&request("push", &theirs, "vault"), &remote, &directory.path().join("machine-one"));
     assert!(ok, "{stderr}");
 
     // A second machine that has never pulled pushes its own. This is the case
@@ -315,25 +243,15 @@ fn a_push_landing_on_top_of_someone_elses_takes_the_remotes_state_first() {
     // would refuse a push whose history the remote has moved past.
     let ours = directory.path().join("ours.bak");
     std::fs::write(&ours, b"from this machine").unwrap();
-    let (ok, _, stderr) = run_plugin(
-        &request("push", &ours, "vault"),
-        &remote,
-        &directory.path().join("machine-two"),
-    );
+    let (ok, _, stderr) = run_plugin(&request("push", &ours, "vault"), &remote, &directory.path().join("machine-two"));
 
-    assert!(
-        ok,
-        "the push must go through, not stall on a diverged history: {stderr}"
-    );
+    assert!(ok, "the push must go through, not stall on a diverged history: {stderr}");
 
     // The push wins outright — which is exactly why sefy pulls before it
     // pushes, and why `sefy sync` exists rather than a bare `push`.
     let fetched = directory.path().join("fetched.bin");
-    let (ok, _, stderr) = run_plugin(
-        &request("pull", &fetched, "vault"),
-        &remote,
-        &directory.path().join("machine-three"),
-    );
+    let (ok, _, stderr) =
+        run_plugin(&request("pull", &fetched, "vault"), &remote, &directory.path().join("machine-three"));
     assert!(ok, "{stderr}");
     assert_eq!(std::fs::read(&fetched).unwrap(), b"from this machine");
 }
@@ -365,17 +283,11 @@ fn a_stale_working_copy_catches_up_before_it_pushes() {
     std::fs::write(&vault, b"second").unwrap();
     let (ok, _, stderr) = run_plugin(&request("push", &vault, "vault"), &remote, &ours);
 
-    assert!(
-        ok,
-        "a stale working copy must catch up rather than stall: {stderr}"
-    );
+    assert!(ok, "a stale working copy must catch up rather than stall: {stderr}");
 
     let fetched = directory.path().join("fetched.bin");
-    let (ok, _, stderr) = run_plugin(
-        &request("pull", &fetched, "vault"),
-        &remote,
-        &directory.path().join("machine-three"),
-    );
+    let (ok, _, stderr) =
+        run_plugin(&request("pull", &fetched, "vault"), &remote, &directory.path().join("machine-three"));
     assert!(ok, "{stderr}");
     assert_eq!(std::fs::read(&fetched).unwrap(), b"second");
 }
@@ -408,20 +320,12 @@ fn a_changed_vault_of_the_same_length_is_still_published() {
     // fs::copy carries the source's timestamps across on Windows, which is how
     // the working copy ends up looking older than the index believes it to be.
     std::fs::copy(&older, &vault).unwrap();
-    let (ok, stdout, stderr) =
-        run_plugin(&request("push", &vault, "vault"), &remote, &working_copy);
+    let (ok, stdout, stderr) = run_plugin(&request("push", &vault, "vault"), &remote, &working_copy);
     assert!(ok, "{stderr}");
-    assert!(
-        stdout.contains("pushed"),
-        "the second push must not report the vault as unchanged: {stdout}"
-    );
+    assert!(stdout.contains("pushed"), "the second push must not report the vault as unchanged: {stdout}");
 
     let fetched = directory.path().join("fetched.bin");
-    let (ok, _, stderr) = run_plugin(
-        &request("pull", &fetched, "vault"),
-        &remote,
-        &directory.path().join("elsewhere"),
-    );
+    let (ok, _, stderr) = run_plugin(&request("pull", &fetched, "vault"), &remote, &directory.path().join("elsewhere"));
     assert!(ok, "{stderr}");
     assert_eq!(
         std::fs::read(&fetched).unwrap(),
@@ -466,27 +370,14 @@ fn a_push_works_on_a_machine_with_no_git_identity_configured() {
         .unwrap();
     {
         use std::io::Write;
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(request("push", &vault, "vault").as_bytes())
-            .unwrap();
+        child.stdin.take().unwrap().write_all(request("push", &vault, "vault").as_bytes()).unwrap();
     }
     let output = child.wait_with_output().unwrap();
 
-    assert!(
-        output.status.success(),
-        "the push must not need an identity: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert!(output.status.success(), "the push must not need an identity: {}", String::from_utf8_lossy(&output.stderr));
 
     let fetched = directory.path().join("fetched.bin");
-    let (ok, _, stderr) = run_plugin(
-        &request("pull", &fetched, "vault"),
-        &remote,
-        &directory.path().join("elsewhere"),
-    );
+    let (ok, _, stderr) = run_plugin(&request("pull", &fetched, "vault"), &remote, &directory.path().join("elsewhere"));
     assert!(ok, "{stderr}");
     assert_eq!(std::fs::read(&fetched).unwrap(), b"sealed");
 }

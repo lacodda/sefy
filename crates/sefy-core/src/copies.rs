@@ -46,10 +46,7 @@ pub struct Copy {
 
 /// Where copy `number` of the vault at `vault` lives.
 pub fn path(vault: &Path, number: usize) -> PathBuf {
-    let mut name = vault
-        .file_name()
-        .unwrap_or_else(|| std::ffi::OsStr::new("vault"))
-        .to_os_string();
+    let mut name = vault.file_name().unwrap_or_else(|| std::ffi::OsStr::new("vault")).to_os_string();
     name.push(format!(".{number}"));
     vault.with_file_name(name)
 }
@@ -60,11 +57,7 @@ pub fn list(vault: &Path) -> Vec<Copy> {
         .filter_map(|number| {
             let path = path(vault, number);
             let metadata = std::fs::metadata(&path).ok()?;
-            metadata.is_file().then(|| Copy {
-                taken: metadata.modified().ok(),
-                path,
-                number,
-            })
+            metadata.is_file().then(|| Copy { taken: metadata.modified().ok(), path, number })
         })
         .collect()
 }
@@ -83,10 +76,7 @@ pub fn keep(vault: &Path) -> Result<Option<PathBuf>> {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(source) => {
-            return Err(Error::io(
-                format!("cannot read {} to keep a copy of it", vault.display()),
-                source,
-            ));
+            return Err(Error::io(format!("cannot read {} to keep a copy of it", vault.display()), source));
         }
     };
 
@@ -97,12 +87,8 @@ pub fn keep(vault: &Path) -> Result<Option<PathBuf>> {
             continue;
         }
         let to = path(vault, number + 1);
-        std::fs::rename(&from, &to).map_err(|source| {
-            Error::io(
-                format!("cannot move {} to {}", from.display(), to.display()),
-                source,
-            )
-        })?;
+        std::fs::rename(&from, &to)
+            .map_err(|source| Error::io(format!("cannot move {} to {}", from.display(), to.display()), source))?;
     }
 
     let newest = path(vault, 1);
@@ -127,9 +113,7 @@ pub(crate) fn reseal(vault: &Path, old: &[u8], new: &[u8]) -> Result<PasswordCha
             .map_err(|source| Error::io(format!("cannot read {}", copy.path.display()), source))?;
         let database = match format::decode(old, &sealed) {
             Ok(database) => database,
-            Err(
-                Error::WrongPasswordOrNotAVault | Error::TooSmall | Error::UnsupportedFormat(_),
-            ) => {
+            Err(Error::WrongPasswordOrNotAVault | Error::TooSmall | Error::UnsupportedFormat(_)) => {
                 change.left.push(copy.path);
                 continue;
             }
@@ -140,10 +124,7 @@ pub(crate) fn reseal(vault: &Path, old: &[u8], new: &[u8]) -> Result<PasswordCha
         if let Some(taken) = copy.taken {
             // Best effort: a file system that will not take a time back still
             // holds a correctly sealed copy, which is what matters.
-            let _ = std::fs::File::options()
-                .write(true)
-                .open(&copy.path)
-                .and_then(|file| file.set_modified(taken));
+            let _ = std::fs::File::options().write(true).open(&copy.path).and_then(|file| file.set_modified(taken));
         }
         change.resealed += 1;
     }
@@ -191,11 +172,7 @@ mod tests {
 
         assert_eq!(kept, path(&vault, 1));
         assert_eq!(std::fs::read(&kept).unwrap(), vec![0u8, 255, 7, 13, 10]);
-        assert_eq!(
-            std::fs::read(&vault).unwrap(),
-            vec![0u8, 255, 7, 13, 10],
-            "keeping a copy leaves the vault alone"
-        );
+        assert_eq!(std::fs::read(&vault).unwrap(), vec![0u8, 255, 7, 13, 10], "keeping a copy leaves the vault alone");
     }
 
     #[test]
@@ -211,10 +188,7 @@ mod tests {
         assert_eq!(read(&path(&vault, 1)), "fifth");
         assert_eq!(read(&path(&vault, 2)), "fourth");
         assert_eq!(read(&path(&vault, 3)), "third");
-        assert!(
-            !path(&vault, KEPT + 1).exists(),
-            "no copy is kept past the last place"
-        );
+        assert!(!path(&vault, KEPT + 1).exists(), "no copy is kept past the last place");
     }
 
     #[test]

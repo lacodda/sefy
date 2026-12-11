@@ -19,8 +19,8 @@
 
 use super::xml::{self, Element};
 use super::{
-    Entry, ExportReport, Exported, Lineage, Outcome, Reading, Record, UNREADABLE_TOTP, gather,
-    title_or, uuid_from_bytes, uuid_to_bytes,
+    Entry, ExportReport, Exported, Lineage, Outcome, Reading, Record, UNREADABLE_TOTP, gather, title_or,
+    uuid_from_bytes, uuid_to_bytes,
 };
 use crate::db;
 use crate::error::{Error, Result};
@@ -43,12 +43,8 @@ const FORMAT_NAME: &str = "KeePass XML";
 const KIND_KEY: &str = "sefy-kind";
 
 /// The standard strings and the fields they stand for.
-const STANDARD: [(&str, &str); 4] = [
-    ("UserName", "login"),
-    ("Password", "password"),
-    ("URL", "url"),
-    ("Notes", "notes"),
-];
+const STANDARD: [(&str, &str); 4] =
+    [("UserName", "login"), ("Password", "password"), ("URL", "url"), ("Notes", "notes")];
 
 /// Where KeePassXC keeps a one-time password key: an `otpauth://` link.
 const OTP_LINK: &str = "otp";
@@ -81,10 +77,7 @@ const MISSING_ATTACHMENT: &str = "is not in the file: KeePassXC's XML export lea
 const DOTNET_EPOCH_OFFSET: i64 = 62_135_596_800;
 
 fn unreadable(reason: impl Into<String>) -> Error {
-    Error::UnreadableImport {
-        format: FORMAT,
-        reason: reason.into(),
-    }
+    Error::UnreadableImport { format: FORMAT, reason: reason.into() }
 }
 
 /// One string of an entry.
@@ -112,9 +105,7 @@ pub(super) fn read(body: &str) -> Result<Reading> {
     let mut binaries = HashMap::new();
     if let Some(pool) = meta.and_then(|meta| meta.child("Binaries")) {
         for binary in pool.children("Binary") {
-            let id = binary
-                .attribute("ID")
-                .ok_or_else(|| unreadable("an attachment in the file has no ID"))?;
+            let id = binary.attribute("ID").ok_or_else(|| unreadable("an attachment in the file has no ID"))?;
             binaries.insert(id.to_owned(), binary_bytes(binary)?);
         }
     }
@@ -123,10 +114,7 @@ pub(super) fn read(body: &str) -> Result<Reading> {
         .and_then(|meta| meta.text_of("RecycleBinUUID"))
         .map(|uuid| uuid.trim().to_owned())
         .filter(|uuid| !uuid.is_empty() && *uuid != "AAAAAAAAAAAAAAAAAAAAAA==");
-    let context = Context {
-        binaries,
-        recycle_bin,
-    };
+    let context = Context { binaries, recycle_bin };
 
     let top = root
         .child("Root")
@@ -139,13 +127,7 @@ pub(super) fn read(body: &str) -> Result<Reading> {
 }
 
 /// Reads a group's entries, then its groups, depth first.
-fn walk(
-    group: &Element,
-    path: &[String],
-    in_bin: bool,
-    context: &Context,
-    reading: &mut Reading,
-) -> Result<()> {
+fn walk(group: &Element, path: &[String], in_bin: bool, context: &Context, reading: &mut Reading) -> Result<()> {
     for entry in group.children("Entry") {
         read_entry(entry, path, in_bin, context, reading)?;
     }
@@ -159,13 +141,7 @@ fn walk(
     Ok(())
 }
 
-fn read_entry(
-    entry: &Element,
-    path: &[String],
-    in_bin: bool,
-    context: &Context,
-    reading: &mut Reading,
-) -> Result<()> {
+fn read_entry(entry: &Element, path: &[String], in_bin: bool, context: &Context, reading: &mut Reading) -> Result<()> {
     let texts = strings_of(entry)?;
     let title_text = value(&texts, "Title");
     let title = title_or(title_text, value(&texts, "URL"), value(&texts, "UserName"));
@@ -179,12 +155,8 @@ fn read_entry(
         .and_then(|uuid| BASE64.decode(uuid.trim()).ok())
         .and_then(|bytes| uuid_from_bytes(&bytes));
     let times = entry.child("Times");
-    let created_at = times
-        .and_then(|times| times.text_of("CreationTime"))
-        .and_then(parse_time);
-    let updated_at = times
-        .and_then(|times| times.text_of("LastModificationTime"))
-        .and_then(parse_time);
+    let created_at = times.and_then(|times| times.text_of("CreationTime")).and_then(parse_time);
+    let updated_at = times.and_then(|times| times.text_of("LastModificationTime")).and_then(parse_time);
 
     let mut tags: Vec<String> = entry
         .text_of("Tags")
@@ -193,11 +165,7 @@ fn read_entry(
         .map(|tag| tag.trim().to_owned())
         .filter(|tag| !tag.is_empty())
         .collect();
-    let group: Vec<&str> = path
-        .iter()
-        .map(|name| name.as_str())
-        .filter(|name| !name.is_empty())
-        .collect();
+    let group: Vec<&str> = path.iter().map(|name| name.as_str()).filter(|name| !name.is_empty()).collect();
     if !group.is_empty() {
         tags.insert(0, group.join("/"));
     }
@@ -215,9 +183,8 @@ fn read_entry(
     let mut missing = Vec::new();
     for binary in entry.children("Binary") {
         let name = binary.text_of("Key").unwrap_or("").to_owned();
-        let value = binary
-            .child("Value")
-            .ok_or_else(|| unreadable(format!("an attachment of {title:?} has no value")))?;
+        let value =
+            binary.child("Value").ok_or_else(|| unreadable(format!("an attachment of {title:?} has no value")))?;
         match value.attribute("Ref") {
             Some(id) => match context.binaries.get(id) {
                 Some(bytes) => attachments.push((name, bytes.clone())),
@@ -237,13 +204,9 @@ fn read_entry(
     // any other entry, becomes a file of its own beside it.
     let mut attachments = attachments.into_iter();
     let converted = if kind == ItemKind::File {
-        attachments
-            .next()
-            .map(|(filename, bytes)| Converted::whole(Payload::File { filename, bytes }))
+        attachments.next().map(|(filename, bytes)| Converted::whole(Payload::File { filename, bytes }))
     } else if marked.is_none() && is_empty(&texts) && attachments.len() == 1 {
-        attachments
-            .next()
-            .map(|(filename, bytes)| Converted::whole(Payload::File { filename, bytes }))
+        attachments.next().map(|(filename, bytes)| Converted::whole(Payload::File { filename, bytes }))
     } else {
         contents(&kind, &texts, title_text, username, native_expiry(entry))
     };
@@ -256,18 +219,10 @@ fn read_entry(
                 reading.notice(&title, Outcome::Reshaped, UNREADABLE_TOTP);
             }
             if converted.folded {
-                reading.notice(
-                    &title,
-                    Outcome::Reshaped,
-                    "a note with fields of its own; they are added to its text",
-                );
+                reading.notice(&title, Outcome::Reshaped, "a note with fields of its own; they are added to its text");
             }
             for name in &missing {
-                reading.notice(
-                    &title,
-                    Outcome::InPart,
-                    format!("its attachment {name:?} {MISSING_ATTACHMENT}"),
-                );
+                reading.notice(&title, Outcome::InPart, format!("its attachment {name:?} {MISSING_ATTACHMENT}"));
             }
 
             let mut earlier = Vec::new();
@@ -321,23 +276,14 @@ fn read_entry(
     }
 
     for (filename, bytes) in attachments {
-        reading.notice(
-            &title,
-            Outcome::Reshaped,
-            format!("its attachment {filename:?} is a file item of its own"),
-        );
+        reading.notice(&title, Outcome::Reshaped, format!("its attachment {filename:?} is a file item of its own"));
         // Derived from the entry and the name, so importing the same file
         // again recognises the attachment as well as the entry.
-        let uuid = entry_uuid
-            .as_deref()
-            .map(|uuid| db::derived_uuid(&format!("sefy: attachment {filename} of {uuid}")));
+        let uuid =
+            entry_uuid.as_deref().map(|uuid| db::derived_uuid(&format!("sefy: attachment {filename} of {uuid}")));
         let mut file = Entry::new(
             uuid,
-            NewItem::new(
-                format!("{title} - {filename}"),
-                Payload::File { filename, bytes },
-            )
-            .with_tags(tags.clone()),
+            NewItem::new(format!("{title} - {filename}"), Payload::File { filename, bytes }).with_tags(tags.clone()),
         );
         file.created_at = created_at;
         file.updated_at = updated_at;
@@ -371,10 +317,7 @@ fn strings_of(entry: &Element) -> Result<Vec<Text>> {
 }
 
 fn value<'a>(texts: &'a [Text], key: &str) -> &'a str {
-    texts
-        .iter()
-        .find(|text| text.key == key)
-        .map_or("", |text| text.value.as_str())
+    texts.iter().find(|text| text.key == key).map_or("", |text| text.value.as_str())
 }
 
 fn is_true(value: &str) -> bool {
@@ -383,9 +326,7 @@ fn is_true(value: &str) -> bool {
 
 /// Whether an entry holds nothing but its title.
 fn is_empty(texts: &[Text]) -> bool {
-    texts
-        .iter()
-        .all(|text| text.key == "Title" || text.value.trim().is_empty())
+    texts.iter().all(|text| text.key == "Title" || text.value.trim().is_empty())
 }
 
 /// The kind of an entry KeePass made: a note when notes are all it holds, a
@@ -395,11 +336,7 @@ fn infer(texts: &[Text]) -> ItemKind {
         .iter()
         .filter(|text| !text.value.trim().is_empty())
         .all(|text| text.key == "Title" || text.key == "Notes");
-    if only_notes && !value(texts, "Notes").trim().is_empty() {
-        ItemKind::Note
-    } else {
-        ItemKind::Login
-    }
+    if only_notes && !value(texts, "Notes").trim().is_empty() { ItemKind::Note } else { ItemKind::Login }
 }
 
 /// An entry's strings, made into contents of `kind`.
@@ -413,11 +350,7 @@ struct Converted {
 
 impl Converted {
     fn whole(payload: Payload) -> Self {
-        Self {
-            payload,
-            totp_read: true,
-            folded: false,
-        }
+        Self { payload, totp_read: true, folded: false }
     }
 }
 
@@ -430,30 +363,20 @@ fn native_expiry(entry: &Element) -> Option<Expiry> {
     Expiry::ending_at(parse_time(times.text_of("ExpiryTime")?)?)
 }
 
-fn contents(
-    kind: &ItemKind,
-    texts: &[Text],
-    title: &str,
-    username: &str,
-    native: Option<Expiry>,
-) -> Option<Converted> {
+fn contents(kind: &ItemKind, texts: &[Text], title: &str, username: &str, native: Option<Expiry>) -> Option<Converted> {
     if *kind == ItemKind::Note {
         let mut text = value(texts, "Notes").to_owned();
         let mut folded = false;
-        for extra in texts.iter().filter(|text| {
-            !matches!(text.key.as_str(), "Title" | "Notes") && !text.value.trim().is_empty()
-        }) {
+        for extra in
+            texts.iter().filter(|text| !matches!(text.key.as_str(), "Title" | "Notes") && !text.value.trim().is_empty())
+        {
             if !text.is_empty() {
                 text.push('\n');
             }
             text.push_str(&format!("{}: {}", extra.key, extra.value));
             folded = true;
         }
-        return Some(Converted {
-            payload: Payload::Note { text },
-            totp_read: true,
-            folded,
-        });
+        return Some(Converted { payload: Payload::Note { text }, totp_read: true, folded });
     }
 
     let mut record = Record::new(kind.clone());
@@ -501,11 +424,7 @@ fn contents(
         record.put(expiry::FIELD, &date.to_string(), Some(false));
     }
 
-    record.into_payload().map(|payload| Converted {
-        payload,
-        totp_read,
-        folded: false,
-    })
+    record.into_payload().map(|payload| Converted { payload, totp_read, folded: false })
 }
 
 /// A key kept in KeePass 2's parts, as sefy stores one.
@@ -513,14 +432,7 @@ fn contents(
 /// `None` when the entry has no such key; `Some(None)` when it has one sefy
 /// cannot read.
 fn time_otp(texts: &[Text], title: &str, username: &str) -> Option<Option<String>> {
-    let secret = [
-        TIME_OTP_BASE32,
-        TIME_OTP_HEX,
-        TIME_OTP_BASE64,
-        TIME_OTP_TEXT,
-    ]
-    .into_iter()
-    .find_map(|key| {
+    let secret = [TIME_OTP_BASE32, TIME_OTP_HEX, TIME_OTP_BASE64, TIME_OTP_TEXT].into_iter().find_map(|key| {
         let value = value(texts, key).trim();
         (!value.is_empty()).then_some((key, value))
     })?;
@@ -546,16 +458,11 @@ fn time_otp(texts: &[Text], title: &str, username: &str) -> Option<Option<String
         period => period.parse().ok(),
     };
 
-    let (Some(key), Some(algorithm), Some(digits), Some(period)) = (key, algorithm, digits, period)
-    else {
+    let (Some(key), Some(algorithm), Some(digits), Some(period)) = (key, algorithm, digits, period) else {
         return Some(None);
     };
     let username = (!username.trim().is_empty()).then_some(username);
-    Some(
-        Totp::from_parts(&key, algorithm, digits, period)
-            .ok()
-            .map(|totp| totp.stored(title, username)),
-    )
+    Some(Totp::from_parts(&key, algorithm, digits, period).ok().map(|totp| totp.stored(title, username)))
 }
 
 fn decode_hex(text: &str) -> Option<Vec<u8>> {
@@ -563,22 +470,13 @@ fn decode_hex(text: &str) -> Option<Vec<u8>> {
     if !text.len().is_multiple_of(2) {
         return None;
     }
-    (0..text.len())
-        .step_by(2)
-        .map(|index| u8::from_str_radix(&text[index..index + 2], 16).ok())
-        .collect()
+    (0..text.len()).step_by(2).map(|index| u8::from_str_radix(&text[index..index + 2], 16).ok()).collect()
 }
 
 /// The bytes of an attachment, decompressed when the file says it is.
 fn binary_bytes(element: &Element) -> Result<Vec<u8>> {
-    let encoded: String = element
-        .text
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect();
-    let bytes = BASE64
-        .decode(encoded)
-        .map_err(|_| unreadable("an attachment is not valid base64"))?;
+    let encoded: String = element.text.chars().filter(|c| !c.is_whitespace()).collect();
+    let bytes = BASE64.decode(encoded).map_err(|_| unreadable("an attachment is not valid base64"))?;
     if element.attribute("Compressed").is_some_and(is_true) {
         let mut inflated = Vec::new();
         flate2::read::GzDecoder::new(bytes.as_slice())
@@ -630,10 +528,8 @@ pub(super) fn write(vault: &Vault, history: bool) -> Result<Exported> {
     }
 
     let group_uuid = BASE64.encode(
-        uuid_to_bytes(&db::derived_uuid(
-            "sefy: the group a KeePass export is written into",
-        ))
-        .expect("a derived identity is a UUID"),
+        uuid_to_bytes(&db::derived_uuid("sefy: the group a KeePass export is written into"))
+            .expect("a derived identity is a UUID"),
     );
     let mut document = String::from(
         "<?xml version=\"1.0\" encoding=\"utf-8\" standalone=\"yes\"?>\n<KeePassFile>\n\
@@ -656,10 +552,7 @@ pub(super) fn write(vault: &Vault, history: bool) -> Result<Exported> {
     document.push_str(&entries);
     document.push_str("\t\t</Group>\n\t\t<DeletedObjects />\n\t</Root>\n</KeePassFile>\n");
 
-    Ok(Exported {
-        text: Zeroizing::new(document),
-        report,
-    })
+    Ok(Exported { text: Zeroizing::new(document), report })
 }
 
 /// What one entry, or one snapshot in its history, is written from.
@@ -673,21 +566,13 @@ struct Snapshot<'a> {
 }
 
 /// One `<Entry>`, its history inside it.
-fn entry(
-    snapshot: Snapshot<'_>,
-    past: &[Version],
-    pool: &mut Vec<Vec<u8>>,
-    depth: usize,
-) -> Result<String> {
+fn entry(snapshot: Snapshot<'_>, past: &[Version], pool: &mut Vec<Vec<u8>>, depth: usize) -> Result<String> {
     let indent = "\t".repeat(depth);
     let escape = |text: &str| {
         xml::escape(text).map_err(|character| Error::Unexportable {
             title: snapshot.title.to_owned(),
             format: FORMAT_NAME,
-            reason: format!(
-                "it holds the control character U+{:04X}, which XML cannot carry",
-                u32::from(character)
-            ),
+            reason: format!("it holds the control character U+{:04X}, which XML cannot carry", u32::from(character)),
         })
     };
 
@@ -697,15 +582,10 @@ fn entry(
         .or_else(|| uuid_to_bytes(&db::derived_uuid(snapshot.uuid)))
         .expect("a derived identity is a UUID");
 
-    let mut out = format!(
-        "{indent}<Entry>\n{indent}\t<UUID>{}</UUID>\n{indent}\t<IconID>0</IconID>\n",
-        BASE64.encode(uuid)
-    );
+    let mut out =
+        format!("{indent}<Entry>\n{indent}\t<UUID>{}</UUID>\n{indent}\t<IconID>0</IconID>\n", BASE64.encode(uuid));
     if !snapshot.tags.is_empty() {
-        out.push_str(&format!(
-            "{indent}\t<Tags>{}</Tags>\n",
-            escape(&snapshot.tags.join(";"))?
-        ));
+        out.push_str(&format!("{indent}\t<Tags>{}</Tags>\n", escape(&snapshot.tags.join(";"))?));
     }
     let created = time::format_rfc3339(snapshot.created_at);
     let updated = time::format_rfc3339(snapshot.updated_at);
@@ -729,11 +609,7 @@ fn entry(
     ));
 
     for (key, value, protect) in strings(snapshot.title, snapshot.payload) {
-        let attribute = if protect {
-            " ProtectInMemory=\"True\""
-        } else {
-            ""
-        };
+        let attribute = if protect { " ProtectInMemory=\"True\"" } else { "" };
         out.push_str(&format!(
             "{indent}\t<String>\n{indent}\t\t<Key>{}</Key>\n{indent}\t\t<Value{attribute}>{}</Value>\n{indent}\t</String>\n",
             escape(&key)?,
@@ -795,10 +671,7 @@ fn strings(title: &str, payload: &Payload) -> Vec<(String, String, bool)> {
         Payload::Note { text } => standard[4].1 = text.clone(),
         Payload::Fields { fields, .. } => {
             for field in fields {
-                let place = STANDARD
-                    .iter()
-                    .find(|(_, name)| *name == field.name)
-                    .map(|(key, _)| *key);
+                let place = STANDARD.iter().find(|(_, name)| *name == field.name).map(|(key, _)| *key);
                 if let Some(key) = place
                     && let Some(slot) = standard.iter_mut().find(|(name, _, _)| name == key)
                 {
@@ -807,11 +680,7 @@ fn strings(title: &str, payload: &Payload) -> Vec<(String, String, bool)> {
                     continue;
                 }
                 let key = if field.name == otp::FIELD {
-                    if otp::is_link(&field.value) {
-                        OTP_LINK
-                    } else {
-                        TIME_OTP_BASE32
-                    }
+                    if otp::is_link(&field.value) { OTP_LINK } else { TIME_OTP_BASE32 }
                 } else {
                     field.name.as_str()
                 };

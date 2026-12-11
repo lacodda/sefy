@@ -117,14 +117,7 @@ impl Totp {
         if period == 0 {
             return Err(invalid("the period is a whole number of seconds"));
         }
-        Ok(Self {
-            key: Zeroizing::new(key.to_vec()),
-            algorithm,
-            digits,
-            period,
-            issuer: None,
-            account: None,
-        })
+        Ok(Self { key: Zeroizing::new(key.to_vec()), algorithm, digits, period, issuer: None, account: None })
     }
 
     /// What sefy keeps for this key: bare base32 when it makes codes the way
@@ -157,12 +150,8 @@ impl Totp {
         // byte picks four bytes, and the top bit is dropped so the result reads
         // the same as a signed and an unsigned number.
         let offset = usize::from(digest[digest.len() - 1] & 0x0f);
-        let binary = u32::from_be_bytes([
-            digest[offset] & 0x7f,
-            digest[offset + 1],
-            digest[offset + 2],
-            digest[offset + 3],
-        ]);
+        let binary =
+            u32::from_be_bytes([digest[offset] & 0x7f, digest[offset + 1], digest[offset + 2], digest[offset + 3]]);
         let code = u64::from(binary) % 10u64.pow(self.digits);
         format!("{code:0width$}", width = self.digits as usize)
     }
@@ -214,11 +203,7 @@ pub fn normalize(text: &str) -> Result<String> {
     if has_scheme(text) {
         Ok(text.to_owned())
     } else {
-        Ok(text
-            .chars()
-            .filter(|c| !is_filler(*c))
-            .map(|c| c.to_ascii_uppercase())
-            .collect())
+        Ok(text.chars().filter(|c| !is_filler(*c)).map(|c| c.to_ascii_uppercase()).collect())
     }
 }
 
@@ -228,8 +213,7 @@ pub fn is_link(text: &str) -> bool {
 }
 
 fn has_scheme(text: &str) -> bool {
-    text.get(..SCHEME.len())
-        .is_some_and(|start| start.eq_ignore_ascii_case(SCHEME))
+    text.get(..SCHEME.len()).is_some_and(|start| start.eq_ignore_ascii_case(SCHEME))
 }
 
 fn mac<D>(key: &[u8], message: &[u8]) -> Vec<u8>
@@ -237,23 +221,18 @@ where
     D: hmac::EagerHash,
     Hmac<D>: KeyInit + Mac,
 {
-    let mut mac =
-        <Hmac<D> as KeyInit>::new_from_slice(key).expect("HMAC takes a key of any length");
+    let mut mac = <Hmac<D> as KeyInit>::new_from_slice(key).expect("HMAC takes a key of any length");
     mac.update(message);
     mac.finalize().into_bytes().to_vec()
 }
 
 /// Reads what follows `otpauth://`.
 fn parse_link(rest: &str) -> Result<Totp> {
-    let (kind, rest) = rest
-        .split_once('/')
-        .ok_or_else(|| invalid("the link has no type"))?;
+    let (kind, rest) = rest.split_once('/').ok_or_else(|| invalid("the link has no type"))?;
     match kind.to_ascii_lowercase().as_str() {
         "totp" => {}
         "hotp" => {
-            return Err(invalid(
-                "this is a counter-based (HOTP) key; sefy makes time-based codes only",
-            ));
+            return Err(invalid("this is a counter-based (HOTP) key; sefy makes time-based codes only"));
         }
         _ => return Err(invalid("the link is neither totp nor hotp")),
     }
@@ -403,48 +382,24 @@ mod tests {
 
     /// RFC 6238 appendix B: the reference keys, eight-digit codes, and the
     /// times the specification checks them at.
-    const TIMES: [u64; 6] = [
-        59,
-        1_111_111_109,
-        1_111_111_111,
-        1_234_567_890,
-        2_000_000_000,
-        20_000_000_000,
-    ];
+    const TIMES: [u64; 6] = [59, 1_111_111_109, 1_111_111_111, 1_234_567_890, 2_000_000_000, 20_000_000_000];
 
     fn reference(key: &[u8], algorithm: Algorithm) -> Totp {
-        Totp {
-            key: Zeroizing::new(key.to_vec()),
-            algorithm,
-            digits: 8,
-            period: 30,
-            issuer: None,
-            account: None,
-        }
+        Totp { key: Zeroizing::new(key.to_vec()), algorithm, digits: 8, period: 30, issuer: None, account: None }
     }
 
     #[test]
     fn sha1_codes_match_the_rfc() {
         let totp = reference(b"12345678901234567890", Algorithm::Sha1);
         let codes: Vec<String> = TIMES.iter().map(|&t| totp.code_at(t)).collect();
-        assert_eq!(
-            codes,
-            [
-                "94287082", "07081804", "14050471", "89005924", "69279037", "65353130"
-            ]
-        );
+        assert_eq!(codes, ["94287082", "07081804", "14050471", "89005924", "69279037", "65353130"]);
     }
 
     #[test]
     fn sha256_codes_match_the_rfc() {
         let totp = reference(b"12345678901234567890123456789012", Algorithm::Sha256);
         let codes: Vec<String> = TIMES.iter().map(|&t| totp.code_at(t)).collect();
-        assert_eq!(
-            codes,
-            [
-                "46119246", "68084774", "67062674", "91819424", "90698825", "77737706"
-            ]
-        );
+        assert_eq!(codes, ["46119246", "68084774", "67062674", "91819424", "90698825", "77737706"]);
     }
 
     #[test]
@@ -452,12 +407,7 @@ mod tests {
         let key = b"1234567890123456789012345678901234567890123456789012345678901234";
         let totp = reference(key, Algorithm::Sha512);
         let codes: Vec<String> = TIMES.iter().map(|&t| totp.code_at(t)).collect();
-        assert_eq!(
-            codes,
-            [
-                "90693936", "25091201", "99943326", "93441116", "38618901", "47863826"
-            ]
-        );
+        assert_eq!(codes, ["90693936", "25091201", "99943326", "93441116", "38618901", "47863826"]);
     }
 
     #[test]
@@ -524,10 +474,7 @@ mod tests {
             let text = encode_base32(&bytes);
             assert_eq!(*decode_base32(&text).unwrap(), bytes, "length {length}");
         }
-        assert_eq!(
-            *decode_base32("JBSWY3DPEHPK3PXP").unwrap(),
-            b"Hello!\xde\xad\xbe\xef"
-        );
+        assert_eq!(*decode_base32("JBSWY3DPEHPK3PXP").unwrap(), b"Hello!\xde\xad\xbe\xef");
     }
 
     #[test]
@@ -566,10 +513,7 @@ mod tests {
 
     #[test]
     fn a_bare_key_is_stored_one_way_and_a_link_as_given() {
-        assert_eq!(
-            normalize(" jbsw y3dp-ehpk 3pxp== ").unwrap(),
-            "JBSWY3DPEHPK3PXP"
-        );
+        assert_eq!(normalize(" jbsw y3dp-ehpk 3pxp== ").unwrap(), "JBSWY3DPEHPK3PXP");
         let link = "otpauth://totp/Example:alice?secret=JBSWY3DPEHPK3PXP&issuer=Example";
         assert_eq!(normalize(&format!("  {link}\n")).unwrap(), link);
         assert!(normalize("hunter2!").is_err());

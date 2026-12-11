@@ -54,11 +54,7 @@ pub fn serve(seat: Seat, keeper: Arc<Keeper>) -> Result<(), Taken> {
     let listener = socket::listen(&address).map_err(|error| {
         // Refused for being taken, or for a reason of its own: asking is the
         // only way to tell on both systems.
-        if super::client::answers_at(&address) {
-            Taken::Occupied
-        } else {
-            Taken::Refused(error)
-        }
+        if super::client::answers_at(&address) { Taken::Occupied } else { Taken::Refused(error) }
     })?;
     std::thread::Builder::new()
         .name("agent".to_owned())
@@ -83,11 +79,9 @@ fn accept(listener: Listener, keeper: Arc<Keeper>) {
                 // One thread each: a client that connects and then says
                 // nothing must not keep the next one waiting. Named pipes have
                 // no read timeout, so its thread waits with it until it goes.
-                let _ = std::thread::Builder::new()
-                    .name("agent client".to_owned())
-                    .spawn(move || {
-                        let _ = answer(stream, &keeper);
-                    });
+                let _ = std::thread::Builder::new().name("agent client".to_owned()).spawn(move || {
+                    let _ = answer(stream, &keeper);
+                });
             }
             // Nothing this process can do about a failed accept except not
             // spin on it.

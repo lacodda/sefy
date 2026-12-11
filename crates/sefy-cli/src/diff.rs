@@ -15,17 +15,9 @@ pub fn print(lines: &[Line<'_>]) {
 }
 
 fn render(lines: &[Line<'_>]) -> Vec<String> {
-    let changed: Vec<usize> = lines
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| !matches!(line, Line::Same(_)))
-        .map(|(index, _)| index)
-        .collect();
-    let near_a_change = |index: usize| {
-        changed
-            .iter()
-            .any(|&at| index + CONTEXT >= at && index <= at + CONTEXT)
-    };
+    let changed: Vec<usize> =
+        lines.iter().enumerate().filter(|(_, line)| !matches!(line, Line::Same(_))).map(|(index, _)| index).collect();
+    let near_a_change = |index: usize| changed.iter().any(|&at| index + CONTEXT >= at && index <= at + CONTEXT);
 
     let mut out = Vec::new();
     let mut folded = 0;
@@ -86,13 +78,7 @@ mod tests {
 
     #[test]
     fn a_one_line_value_shows_as_what_went_and_what_came() {
-        let rendered = render(&sefy_core::history::lines(
-            "https://old.example.com",
-            "https://new.example.com",
-        ));
-        assert_eq!(
-            rendered,
-            ["  - https://old.example.com", "  + https://new.example.com"]
-        );
+        let rendered = render(&sefy_core::history::lines("https://old.example.com", "https://new.example.com"));
+        assert_eq!(rendered, ["  - https://old.example.com", "  + https://new.example.com"]);
     }
 }

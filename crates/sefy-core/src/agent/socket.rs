@@ -28,9 +28,7 @@ pub(super) struct Address(String);
 
 impl Address {
     pub(super) fn of(seat: Seat) -> Option<Self> {
-        let base = std::env::var(SOCKET_ENV)
-            .ok()
-            .filter(|base| !base.is_empty());
+        let base = std::env::var(SOCKET_ENV).ok().filter(|base| !base.is_empty());
         match base {
             Some(base) => Some(Self(format!("{base}-{}", seat.name()))),
             None => standard(seat).map(Self),
@@ -57,12 +55,8 @@ fn standard(seat: Seat) -> Option<String> {
         .map(std::path::PathBuf::from)
         .filter(|path| path.is_absolute())
         .map(|path| path.join("sefy-agent"));
-    let directory = runtime
-        .or_else(|| crate::plugin::data_directory().map(|path| path.join("sefy").join("agent")))?;
-    directory
-        .join(format!("{}.sock", seat.name()))
-        .to_str()
-        .map(str::to_owned)
+    let directory = runtime.or_else(|| crate::plugin::data_directory().map(|path| path.join("sefy").join("agent")))?;
+    directory.join(format!("{}.sock", seat.name())).to_str().map(str::to_owned)
 }
 
 #[cfg(windows)]
@@ -79,10 +73,7 @@ fn name(address: &Address) -> io::Result<Name<'_>> {
 
 /// Connects to whoever listens there.
 pub(super) fn connect(address: &Address) -> io::Result<Stream> {
-    ConnectOptions::new()
-        .name(name(address)?)
-        .wait_mode(ConnectWaitMode::Timeout(PATIENCE))
-        .connect_sync()
+    ConnectOptions::new().name(name(address)?).wait_mode(ConnectWaitMode::Timeout(PATIENCE)).connect_sync()
 }
 
 /// Starts listening, for this user alone.
@@ -128,19 +119,13 @@ pub(super) fn listen(address: &Address) -> io::Result<Listener> {
 fn private_directory(directory: &std::path::Path) -> io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(directory)?;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(directory)?;
     // Not `metadata`: a link would be judged by what it points at.
     let found = std::fs::symlink_metadata(directory)?;
     if !found.is_dir() || found.permissions().mode() & 0o077 != 0 {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            format!(
-                "{} can be entered by other users; an agent will not listen there",
-                directory.display()
-            ),
+            format!("{} can be entered by other users; an agent will not listen there", directory.display()),
         ));
     }
     Ok(())

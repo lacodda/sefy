@@ -54,9 +54,9 @@ impl std::fmt::Display for Error {
                  point it at the repository to keep the vault in, for example:\n\
                  \x20 {REPOSITORY}=git@github.com:you/vault.git"
             ),
-            Self::NoDataDirectory => formatter.write_str(
-                "this system offers no per-user data directory to keep the working copy in",
-            ),
+            Self::NoDataDirectory => {
+                formatter.write_str("this system offers no per-user data directory to keep the working copy in")
+            }
             Self::NothingThere(name) => write!(
                 formatter,
                 "the repository holds no copy called {name:?} yet\n\
@@ -86,13 +86,10 @@ struct Request {
 
 /// Carries out one request and returns the line to show the user.
 pub fn handle(raw: &str) -> Result<String, Error> {
-    let request: Request =
-        serde_json::from_str(raw.trim()).map_err(|error| Error::BadRequest(error.to_string()))?;
+    let request: Request = serde_json::from_str(raw.trim()).map_err(|error| Error::BadRequest(error.to_string()))?;
 
-    let repository = std::env::var(REPOSITORY)
-        .ok()
-        .filter(|value| !value.trim().is_empty())
-        .ok_or(Error::NoRepository)?;
+    let repository =
+        std::env::var(REPOSITORY).ok().filter(|value| !value.trim().is_empty()).ok_or(Error::NoRepository)?;
 
     let working_copy = working_copy_path()?;
     let checkout = prepare(&working_copy, &repository)?;
@@ -110,36 +107,17 @@ fn prepare(working_copy: &Path, repository: &str) -> Result<PathBuf, Error> {
         // A local commit that never reached the remote would make this fail
         // rather than silently diverge, which is what should happen: this copy
         // is a staging area, not a place to hold work.
-        git::run(
-            Some(working_copy),
-            &["fetch", "--quiet", "origin"],
-            "fetching from the remote",
-        )?;
-        git::run(
-            Some(working_copy),
-            &["reset", "--quiet", "--hard", "origin/HEAD"],
-            "taking the remote's state",
-        )?;
+        git::run(Some(working_copy), &["fetch", "--quiet", "origin"], "fetching from the remote")?;
+        git::run(Some(working_copy), &["reset", "--quiet", "--hard", "origin/HEAD"], "taking the remote's state")?;
         return Ok(working_copy.to_path_buf());
     }
 
     if let Some(parent) = working_copy.parent() {
-        std::fs::create_dir_all(parent).map_err(|source| Error::Io {
-            what: format!("cannot create {}", parent.display()),
-            source,
-        })?;
+        std::fs::create_dir_all(parent)
+            .map_err(|source| Error::Io { what: format!("cannot create {}", parent.display()), source })?;
     }
 
-    git::run(
-        None,
-        &[
-            "clone",
-            "--quiet",
-            repository,
-            &working_copy.display().to_string(),
-        ],
-        "cloning the repository",
-    )?;
+    git::run(None, &["clone", "--quiet", repository, &working_copy.display().to_string()], "cloning the repository")?;
 
     Ok(working_copy.to_path_buf())
 }
@@ -156,10 +134,8 @@ fn prepare(working_copy: &Path, repository: &str) -> Result<PathBuf, Error> {
 fn push(checkout: &Path, request: &Request) -> Result<String, Error> {
     let destination = checkout.join(&request.name);
 
-    let incoming = std::fs::read(&request.file).map_err(|source| Error::Io {
-        what: "cannot read the vault".to_owned(),
-        source,
-    })?;
+    let incoming = std::fs::read(&request.file)
+        .map_err(|source| Error::Io { what: "cannot read the vault".to_owned(), source })?;
     let present = std::fs::read(&destination).ok();
 
     if present.as_deref() == Some(incoming.as_slice()) {
@@ -170,27 +146,17 @@ fn push(checkout: &Path, request: &Request) -> Result<String, Error> {
         ));
     }
 
-    std::fs::write(&destination, &incoming).map_err(|source| Error::Io {
-        what: "cannot write the vault into the working copy".to_owned(),
-        source,
-    })?;
+    std::fs::write(&destination, &incoming)
+        .map_err(|source| Error::Io { what: "cannot write the vault into the working copy".to_owned(), source })?;
 
     // Same reason as above: the index may hold a cached stat entry saying this
     // path is unchanged. Refreshing it makes git look at the file again.
-    git::run(
-        Some(checkout),
-        &["update-index", "--really-refresh"],
-        "refreshing what git knows about the working copy",
-    )
-    // Best effort: an older git without this flag, or a repository state it
-    // objects to, must not stop a push whose file is already correct.
-    .ok();
+    git::run(Some(checkout), &["update-index", "--really-refresh"], "refreshing what git knows about the working copy")
+        // Best effort: an older git without this flag, or a repository state it
+        // objects to, must not stop a push whose file is already correct.
+        .ok();
 
-    git::run(
-        Some(checkout),
-        &["add", "--", &request.name],
-        "staging the vault",
-    )?;
+    git::run(Some(checkout), &["add", "--", &request.name], "staging the vault")?;
 
     // A fixed message on purpose: a commit subject naming what changed would
     // annotate an otherwise anonymous file in a history anyone with repository
@@ -218,17 +184,9 @@ fn push(checkout: &Path, request: &Request) -> Result<String, Error> {
         "recording the change",
     )?;
 
-    git::run(
-        Some(checkout),
-        &["push", "--quiet"],
-        "pushing to the remote",
-    )?;
+    git::run(Some(checkout), &["push", "--quiet"], "pushing to the remote")?;
 
-    Ok(format!(
-        "pushed {:?} ({})",
-        request.name,
-        human(incoming.len() as u64)
-    ))
+    Ok(format!("pushed {:?} ({})", request.name, human(incoming.len() as u64)))
 }
 
 /// Writes the repository's copy out to where sefy asked for it.
@@ -238,10 +196,8 @@ fn pull(checkout: &Path, request: &Request) -> Result<String, Error> {
         return Err(Error::NothingThere(request.name.clone()));
     }
 
-    std::fs::copy(&source, &request.file).map_err(|error| Error::Io {
-        what: "cannot write the fetched copy".to_owned(),
-        source: error,
-    })?;
+    std::fs::copy(&source, &request.file)
+        .map_err(|error| Error::Io { what: "cannot write the fetched copy".to_owned(), source: error })?;
 
     let size = std::fs::metadata(&source).map(|data| data.len()).ok();
     Ok(match size {
@@ -252,16 +208,13 @@ fn pull(checkout: &Path, request: &Request) -> Result<String, Error> {
 
 /// Where the working copy lives.
 fn working_copy_path() -> Result<PathBuf, Error> {
-    if let Some(override_path) = std::env::var_os("SEFY_GITHUB_DIR")
-        .map(PathBuf::from)
-        .filter(|path| !path.as_os_str().is_empty())
+    if let Some(override_path) =
+        std::env::var_os("SEFY_GITHUB_DIR").map(PathBuf::from).filter(|path| !path.as_os_str().is_empty())
     {
         return Ok(override_path);
     }
 
-    data_directory()
-        .map(|base| base.join("sefy-plugin-github").join("repository"))
-        .ok_or(Error::NoDataDirectory)
+    data_directory().map(|base| base.join("sefy-plugin-github").join("repository")).ok_or(Error::NoDataDirectory)
 }
 
 /// Base directory for per-user application data.
@@ -271,27 +224,19 @@ fn working_copy_path() -> Result<PathBuf, Error> {
 fn data_directory() -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        std::env::var_os("APPDATA")
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
+        std::env::var_os("APPDATA").filter(|value| !value.is_empty()).map(PathBuf::from)
     }
 
     #[cfg(target_os = "macos")]
     {
         std::env::var_os("HOME")
             .filter(|value| !value.is_empty())
-            .map(|home| {
-                PathBuf::from(home)
-                    .join("Library")
-                    .join("Application Support")
-            })
+            .map(|home| PathBuf::from(home).join("Library").join("Application Support"))
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let from_xdg = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute());
+        let from_xdg = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|path| path.is_absolute());
 
         from_xdg.or_else(|| {
             std::env::var_os("HOME")

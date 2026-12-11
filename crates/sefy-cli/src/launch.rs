@@ -26,11 +26,7 @@ pub struct NotStarted {
 impl NotStarted {
     /// The exit status sefy ends with.
     pub fn status(&self) -> u8 {
-        if self.error.kind() == std::io::ErrorKind::NotFound {
-            127
-        } else {
-            126
-        }
+        if self.error.kind() == std::io::ErrorKind::NotFound { 127 } else { 126 }
     }
 }
 
@@ -67,35 +63,20 @@ pub fn replace_with(
 }
 
 #[cfg(unix)]
-fn hand_over(
-    mut command: Command,
-    program: &OsStr,
-) -> Result<std::convert::Infallible, NotStarted> {
+fn hand_over(mut command: Command, program: &OsStr) -> Result<std::convert::Infallible, NotStarted> {
     use std::os::unix::process::CommandExt;
     // `exec` returns only on failure; on success this process is the command.
-    Err(NotStarted {
-        program: program.to_owned(),
-        error: command.exec(),
-    })
+    Err(NotStarted { program: program.to_owned(), error: command.exec() })
 }
 
 #[cfg(windows)]
-fn hand_over(
-    mut command: Command,
-    program: &OsStr,
-) -> Result<std::convert::Infallible, NotStarted> {
+fn hand_over(mut command: Command, program: &OsStr) -> Result<std::convert::Infallible, NotStarted> {
     leave_interrupts_to_the_command();
-    let mut child = command.spawn().map_err(|error| NotStarted {
-        program: program.to_owned(),
-        error,
-    })?;
+    let mut child = command.spawn().map_err(|error| NotStarted { program: program.to_owned(), error })?;
     // The values are in the child's environment now; sefy's copies of them
     // have no further use.
     drop(command);
-    let status = child.wait().map_err(|error| NotStarted {
-        program: program.to_owned(),
-        error,
-    })?;
+    let status = child.wait().map_err(|error| NotStarted { program: program.to_owned(), error })?;
     // `process::exit` rather than an `ExitCode`: a Windows status is 32 bits
     // (0xC000013A for a console closed on it), and `ExitCode` holds eight.
     std::process::exit(status.code().unwrap_or(1));
@@ -154,10 +135,7 @@ fn resolve(program: &OsStr) -> std::path::PathBuf {
 
     let path = Path::new(program);
     let bare = path.extension().is_none()
-        && matches!(
-            path.components().collect::<Vec<_>>().as_slice(),
-            [Component::Normal(_)]
-        );
+        && matches!(path.components().collect::<Vec<_>>().as_slice(), [Component::Normal(_)]);
     if !bare {
         return path.to_path_buf();
     }
@@ -165,11 +143,7 @@ fn resolve(program: &OsStr) -> std::path::PathBuf {
     let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| STARTABLE.join(";"));
     let extensions: Vec<&str> = pathext
         .split(';')
-        .filter(|extension| {
-            STARTABLE
-                .iter()
-                .any(|startable| startable.eq_ignore_ascii_case(extension))
-        })
+        .filter(|extension| STARTABLE.iter().any(|startable| startable.eq_ignore_ascii_case(extension)))
         .collect();
     let directories = std::env::var_os("PATH").unwrap_or_default();
     for directory in std::env::split_paths(&directories) {

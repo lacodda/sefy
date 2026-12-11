@@ -241,13 +241,7 @@ impl ExportVersion {
         Contents {
             text: &self.text,
             fields: &self.fields,
-            flat: [
-                ("login", &NONE),
-                ("password", &NONE),
-                ("url", &NONE),
-                ("totp", &NONE),
-                ("notes", &NONE),
-            ],
+            flat: [("login", &NONE), ("password", &NONE), ("url", &NONE), ("totp", &NONE), ("notes", &NONE)],
             filename: &self.filename,
             bytes_base64: &self.bytes_base64,
         }
@@ -340,30 +334,17 @@ pub(super) fn write(vault: &Vault, history: bool) -> Result<Exported> {
         items.push(exported);
     }
 
-    let export = Export {
-        version: EXPORT_VERSION,
-        items,
-    };
+    let export = Export { version: EXPORT_VERSION, items };
     let text = serde_json::to_string_pretty(&export).map_err(|error| Error::Unexportable {
         title: String::new(),
         format: "a sefy export",
         reason: error.to_string(),
     })?;
-    Ok(Exported {
-        text: Zeroizing::new(text),
-        report,
-    })
+    Ok(Exported { text: Zeroizing::new(text), report })
 }
 
 fn export_fields(fields: Vec<Field>) -> Vec<ExportField> {
-    fields
-        .into_iter()
-        .map(|field| ExportField {
-            name: field.name,
-            value: field.value,
-            secret: field.secret,
-        })
-        .collect()
+    fields.into_iter().map(|field| ExportField { name: field.name, value: field.value, secret: field.secret }).collect()
 }
 
 /// Reads sefy's JSON into entries.
@@ -397,9 +378,7 @@ pub(super) fn read(body: &str) -> Result<Reading> {
             reading.notice(
                 &item.title,
                 Outcome::NotImported,
-                format!(
-                    "a {kind}, a kind this version of sefy does not know; upgrade and import again"
-                ),
+                format!("a {kind}, a kind this version of sefy does not know; upgrade and import again"),
             );
             continue;
         }
@@ -443,10 +422,7 @@ fn payload_of(index: usize, kind: &ItemKind, contents: &Contents<'_>) -> Result<
     let malformed = |reason: String| Error::MalformedExport { index, reason };
     Ok(match kind {
         ItemKind::Note => Payload::Note {
-            text: contents
-                .text
-                .clone()
-                .ok_or_else(|| malformed("a note needs a \"text\" field".to_owned()))?,
+            text: contents.text.clone().ok_or_else(|| malformed("a note needs a \"text\" field".to_owned()))?,
         },
         kind @ (ItemKind::Login
         | ItemKind::Card
@@ -458,10 +434,7 @@ fn payload_of(index: usize, kind: &ItemKind, contents: &Contents<'_>) -> Result<
             if fields.is_empty() {
                 return Err(malformed(format!("a {kind} needs at least one field")));
             }
-            Payload::Fields {
-                kind: kind.clone(),
-                fields,
-            }
+            Payload::Fields { kind: kind.clone(), fields }
         }
         ItemKind::File => {
             let encoded = contents
@@ -473,18 +446,16 @@ fn payload_of(index: usize, kind: &ItemKind, contents: &Contents<'_>) -> Result<
                     .filename
                     .clone()
                     .ok_or_else(|| malformed("a file needs a \"filename\" field".to_owned()))?,
-                bytes: BASE64.decode(encoded).map_err(|error| {
-                    malformed(format!("bytes_base64 is not valid base64: {error}"))
-                })?,
+                bytes: BASE64
+                    .decode(encoded)
+                    .map_err(|error| malformed(format!("bytes_base64 is not valid base64: {error}")))?,
             }
         }
         // Filtered out by `read` before it gets here: an unknown kind has no
         // shape to build. Spelled out rather than left to a catch-all, so that
         // adding a kind is a compile error here until it is handled.
         ItemKind::Unknown(name) => {
-            return Err(malformed(format!(
-                "kind {name:?} is not known to this build"
-            )));
+            return Err(malformed(format!("kind {name:?} is not known to this build")));
         }
     })
 }
@@ -502,21 +473,14 @@ fn read_fields(index: usize, kind: &ItemKind, contents: &Contents<'_>) -> Result
         let mut seen: Vec<&str> = Vec::new();
         for field in contents.fields {
             if seen.contains(&field.name.as_str()) {
-                return Err(Error::MalformedExport {
-                    index,
-                    reason: format!("field {:?} appears twice", field.name),
-                });
+                return Err(Error::MalformedExport { index, reason: format!("field {:?} appears twice", field.name) });
             }
             seen.push(&field.name);
         }
         let mut fields: Vec<Field> = contents
             .fields
             .iter()
-            .map(|field| Field {
-                name: field.name.clone(),
-                value: field.value.clone(),
-                secret: field.secret,
-            })
+            .map(|field| Field { name: field.name.clone(), value: field.value.clone(), secret: field.secret })
             .collect();
         // An export from 0.14.0 or earlier names a card's date the old way.
         expiry::upgrade_legacy(kind, &mut fields);
@@ -534,9 +498,7 @@ fn read_fields(index: usize, kind: &ItemKind, contents: &Contents<'_>) -> Result
                 // A name the template does not list is taken as secret: for a
                 // value of unknown meaning, hiding it is the mistake that can
                 // be undone.
-                secret: template
-                    .and_then(|template| template.field(name))
-                    .is_none_or(|field| field.secret),
+                secret: template.and_then(|template| template.field(name)).is_none_or(|field| field.secret),
             })
         })
         .collect())
@@ -572,9 +534,6 @@ mod tests {
         let Lineage::Recorded { past, .. } = &entry.lineage else {
             panic!("a sefy export records its lineage");
         };
-        assert_eq!(
-            past[0].payload.field(expiry::FIELD).unwrap().value,
-            "2028-10"
-        );
+        assert_eq!(past[0].payload.field(expiry::FIELD).unwrap().value, "2028-10");
     }
 }

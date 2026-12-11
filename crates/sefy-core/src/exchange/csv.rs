@@ -15,8 +15,8 @@
 //! are recognised as such, left out, and named in the report.
 
 use super::{
-    Entry, ExportReport, Exported, Outcome, Reading, Record, UNREADABLE_TOTP, gather, leave_out,
-    normalize_uuid, title_or,
+    Entry, ExportReport, Exported, Outcome, Reading, Record, UNREADABLE_TOTP, gather, leave_out, normalize_uuid,
+    title_or,
 };
 use crate::error::{Error, Result};
 use crate::model::{ItemKind, NewItem, Payload};
@@ -60,11 +60,7 @@ enum Column {
 
 /// Recognises a column by its header, whatever its case and separators.
 fn column(header: &str) -> Column {
-    let name: String = header
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect();
+    let name: String = header.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
     match name.as_str() {
         "name" | "title" => Column::Title,
         "url" | "uri" | "website" | "origin" | "loginuri" | "hostname" | "weburl" => Column::Url,
@@ -81,32 +77,23 @@ fn column(header: &str) -> Column {
         "created" | "timecreated" | "createtime" => Column::Created,
         "lastmodified" | "modifytime" | "timepasswordchanged" => Column::Updated,
         "fields" => Column::Fields,
-        "httprealm" | "formactionorigin" | "timelastused" | "favorite" | "fav" | "reprompt"
-        | "archived" | "icon" | "vault" => Column::Ignored,
+        "httprealm" | "formactionorigin" | "timelastused" | "favorite" | "fav" | "reprompt" | "archived" | "icon"
+        | "vault" => Column::Ignored,
         _ => Column::Other,
     }
 }
 
 /// Reads a CSV of passwords into entries.
 pub(super) fn read(body: &str) -> Result<Reading> {
-    let mut reader = ::csv::ReaderBuilder::new()
-        .flexible(true)
-        .from_reader(body.as_bytes());
-    let headers: Vec<String> = reader
-        .headers()
-        .map_err(|error| unreadable(error.to_string()))?
-        .iter()
-        .map(str::to_owned)
-        .collect();
+    let mut reader = ::csv::ReaderBuilder::new().flexible(true).from_reader(body.as_bytes());
+    let headers: Vec<String> =
+        reader.headers().map_err(|error| unreadable(error.to_string()))?.iter().map(str::to_owned).collect();
     let columns: Vec<Column> = headers.iter().map(|header| column(header)).collect();
 
     // A header has to name something a password lives in; anything else is a
     // spreadsheet of something else, and importing its rows as logins would
     // fill the vault with nonsense.
-    if !columns
-        .iter()
-        .any(|column| matches!(column, Column::Password | Column::Login | Column::Url))
-    {
+    if !columns.iter().any(|column| matches!(column, Column::Password | Column::Login | Column::Url)) {
         return Err(Error::UnrecognizedImport);
     }
     let has_login = columns.contains(&Column::Login);
@@ -127,26 +114,16 @@ pub(super) fn read(body: &str) -> Result<Reading> {
             continue;
         }
         let cell = |wanted: Column| -> &str {
-            columns
-                .iter()
-                .position(|column| *column == wanted)
-                .and_then(|index| record.get(index))
-                .unwrap_or("")
+            columns.iter().position(|column| *column == wanted).and_then(|index| record.get(index)).unwrap_or("")
         };
 
-        let login = if has_login {
-            cell(Column::Login)
-        } else {
-            cell(Column::Email)
-        };
+        let login = if has_login { cell(Column::Login) } else { cell(Column::Email) };
         let title = title_or(cell(Column::Title), cell(Column::Url), login);
         let kind = cell(Column::Type).trim().to_lowercase();
         let is_note = matches!(kind.as_str(), "note" | "securenote" | "secure note");
 
         let payload = if is_note {
-            Payload::Note {
-                text: cell(Column::Notes).to_owned(),
-            }
+            Payload::Note { text: cell(Column::Notes).to_owned() }
         } else {
             let mut item = Record::new(ItemKind::Login);
             item.put("login", login, None);
@@ -176,17 +153,11 @@ pub(super) fn read(body: &str) -> Result<Reading> {
                 Some(Payload::Fields { fields, .. })
                     if kind != "login" && fields.len() == 1 && fields[0].name == "notes" =>
                 {
-                    Payload::Note {
-                        text: fields[0].value.clone(),
-                    }
+                    Payload::Note { text: fields[0].value.clone() }
                 }
                 Some(payload) => payload,
                 None => {
-                    reading.notice(
-                        &title,
-                        Outcome::NotImported,
-                        format!("row {}: nothing in it but a name", row + 2),
-                    );
+                    reading.notice(&title, Outcome::NotImported, format!("row {}: nothing in it but a name", row + 2));
                     continue;
                 }
             }
@@ -203,16 +174,10 @@ pub(super) fn read(body: &str) -> Result<Reading> {
             tags.push(path.trim().to_owned());
         }
         tags.extend(
-            cell(Column::Tags)
-                .split([',', ';'])
-                .map(|tag| tag.trim().to_owned())
-                .filter(|tag| !tag.is_empty()),
+            cell(Column::Tags).split([',', ';']).map(|tag| tag.trim().to_owned()).filter(|tag| !tag.is_empty()),
         );
 
-        let mut entry = Entry::new(
-            normalize_uuid(cell(Column::Guid)),
-            NewItem::new(title, payload).with_tags(tags),
-        );
+        let mut entry = Entry::new(normalize_uuid(cell(Column::Guid)), NewItem::new(title, payload).with_tags(tags));
         entry.created_at = moment(cell(Column::Created));
         entry.updated_at = moment(cell(Column::Updated));
         reading.push(entry);
@@ -221,10 +186,7 @@ pub(super) fn read(body: &str) -> Result<Reading> {
 }
 
 fn unreadable(reason: String) -> Error {
-    Error::UnreadableImport {
-        format: FORMAT,
-        reason,
-    }
+    Error::UnreadableImport { format: FORMAT, reason }
 }
 
 /// A time in a cell: Unix milliseconds (Firefox), Unix seconds, or a date.
@@ -259,10 +221,7 @@ pub(super) fn write(vault: &Vault) -> Result<Exported> {
 
     for outgoing in gather(vault, false)? {
         let fields = match &outgoing.payload {
-            Payload::Fields {
-                kind: ItemKind::Login,
-                fields,
-            } => fields,
+            Payload::Fields { kind: ItemKind::Login, fields } => fields,
             Payload::Unknown { .. } => {
                 report.unreadable += 1;
                 continue;
@@ -273,12 +232,8 @@ pub(super) fn write(vault: &Vault) -> Result<Exported> {
             }
         };
 
-        let value = |name: &str| {
-            fields
-                .iter()
-                .find(|field| field.name == name)
-                .map_or("", |field| field.value.as_str())
-        };
+        let value =
+            |name: &str| fields.iter().find(|field| field.name == name).map_or("", |field| field.value.as_str());
         let row = [
             outgoing.summary.title.as_str(),
             value("url"),
@@ -289,44 +244,30 @@ pub(super) fn write(vault: &Vault) -> Result<Exported> {
         ];
         writer.write_record(row).map_err(written)?;
         report.written += 1;
-        if fields.iter().any(|field| {
-            !matches!(
-                field.name.as_str(),
-                "login" | "password" | "url" | "notes" | otp::FIELD
-            )
-        }) {
+        if fields
+            .iter()
+            .any(|field| !matches!(field.name.as_str(), "login" | "password" | "url" | "notes" | otp::FIELD))
+        {
             report.trimmed += 1;
         }
     }
 
     let known = ItemKind::known();
-    report.left_out.sort_by_key(|(kind, _)| {
-        known
-            .iter()
-            .position(|candidate| candidate == kind)
-            .unwrap_or(known.len())
-    });
+    report
+        .left_out
+        .sort_by_key(|(kind, _)| known.iter().position(|candidate| candidate == kind).unwrap_or(known.len()));
 
-    let bytes = writer
-        .into_inner()
-        .map_err(|error| written(error.into_error()))?;
+    let bytes = writer.into_inner().map_err(|error| written(error.into_error()))?;
     let text = String::from_utf8(bytes).map_err(|_| Error::Unexportable {
         title: String::new(),
         format: "CSV",
         reason: "the result is not UTF-8".to_owned(),
     })?;
-    Ok(Exported {
-        text: Zeroizing::new(text),
-        report,
-    })
+    Ok(Exported { text: Zeroizing::new(text), report })
 }
 
 fn written(error: impl std::fmt::Display) -> Error {
-    Error::Unexportable {
-        title: String::new(),
-        format: "CSV",
-        reason: error.to_string(),
-    }
+    Error::Unexportable { title: String::new(), format: "CSV", reason: error.to_string() }
 }
 
 #[cfg(test)]

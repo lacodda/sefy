@@ -2,15 +2,15 @@
 
 use crate::autosync::AutoSync;
 use crate::cli::{
-    AddKind, EditArgs, ExportFormat, FillArgs, FindArgs, GenArgs, GetArgs, HistoryArgs, ListArgs,
-    OpenArgs, OtpArgs, PullArgs, RecordArgs, RemoteArgs, RestoreArgs, RunArgs, SettingsArgs,
+    AddKind, EditArgs, ExportFormat, FillArgs, FindArgs, GenArgs, GetArgs, HistoryArgs, ListArgs, OpenArgs, OtpArgs,
+    PullArgs, RecordArgs, RemoteArgs, RestoreArgs, RunArgs, SettingsArgs,
 };
 use crate::output;
 use crate::session::{self, Master};
 use anyhow::{Context, Result, bail};
 use sefy_core::{
-    Change, ChangeKind, Classes, Field, Item, ItemKind, ItemSummary, NewItem, Opener, Outcome,
-    Payload, Query, Recipe, Strength, Target, Totp, Vault, Version,
+    Change, ChangeKind, Classes, Field, Item, ItemKind, ItemSummary, NewItem, Opener, Outcome, Payload, Query, Recipe,
+    Strength, Target, Totp, Vault, Version,
 };
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -30,101 +30,42 @@ pub fn init(path: &Path, password_env: Option<&str>) -> Result<()> {
 /// Adds an item and saves the vault.
 pub fn add(vault: &mut Vault, kind: AddKind) -> Result<()> {
     let (item, description) = match kind {
-        AddKind::Note {
-            title,
-            text,
-            editor,
-            tag,
-        } => {
+        AddKind::Note { title, text, editor, tag } => {
             let text = match text {
                 Some(text) => text,
                 None if editor => crate::editor::edit("")?,
                 None => read_stdin().context("cannot read the note text from stdin")?,
             };
-            (
-                NewItem::new(title.clone(), Payload::Note { text }).with_tags(tag),
-                title,
-            )
+            (NewItem::new(title.clone(), Payload::Note { text }).with_tags(tag), title)
         }
-        AddKind::Login {
-            title,
-            login,
-            url,
-            totp,
-            notes,
-            item_password_env,
-            tag,
-        } => {
+        AddKind::Login { title, login, url, totp, notes, item_password_env, tag } => {
             // Only this item's own variable is consulted: falling back to
             // --password-env would silently store the master password as the
             // account's password.
-            let password =
-                session::secret("Password for this item: ", item_password_env.as_deref())?;
-            let mut fields = vec![
-                Field::public("login", login),
-                Field::secret("password", password),
-            ];
+            let password = session::secret("Password for this item: ", item_password_env.as_deref())?;
+            let mut fields = vec![Field::public("login", login), Field::secret("password", password)];
             push_optional(&mut fields, "url", url, false);
-            let totp = totp
-                .map(|key| checked(sefy_core::otp::FIELD, key))
-                .transpose()?;
+            let totp = totp.map(|key| checked(sefy_core::otp::FIELD, key)).transpose()?;
             push_optional(&mut fields, sefy_core::otp::FIELD, totp, true);
             push_optional(&mut fields, "notes", notes, false);
-            (
-                NewItem::new(title.clone(), Payload::fields(ItemKind::Login, fields))
-                    .with_tags(tag),
-                title,
-            )
+            (NewItem::new(title.clone(), Payload::fields(ItemKind::Login, fields)).with_tags(tag), title)
         }
-        AddKind::Card {
-            title,
-            holder,
-            expires,
-            notes,
-            no_cvv,
-            no_pin,
-            number_env,
-            cvv_env,
-            pin_env,
-            tag,
-        } => {
+        AddKind::Card { title, holder, expires, notes, no_cvv, no_pin, number_env, cvv_env, pin_env, tag } => {
             let number = session::secret("Card number: ", number_env.as_deref())?;
             let mut fields = vec![Field::secret("number", number)];
             push_optional(&mut fields, "holder", holder, false);
-            let expires = expires
-                .map(|value| checked(sefy_core::expiry::FIELD, value))
-                .transpose()?;
+            let expires = expires.map(|value| checked(sefy_core::expiry::FIELD, value)).transpose()?;
             push_optional(&mut fields, sefy_core::expiry::FIELD, expires, false);
             if !no_cvv {
-                push_typed(
-                    &mut fields,
-                    "cvv",
-                    session::secret("CVV (empty if there is none): ", cvv_env.as_deref())?,
-                )?;
+                push_typed(&mut fields, "cvv", session::secret("CVV (empty if there is none): ", cvv_env.as_deref())?)?;
             }
             if !no_pin {
-                push_typed(
-                    &mut fields,
-                    "pin",
-                    session::secret("PIN (empty if unknown): ", pin_env.as_deref())?,
-                )?;
+                push_typed(&mut fields, "pin", session::secret("PIN (empty if unknown): ", pin_env.as_deref())?)?;
             }
             push_optional(&mut fields, "notes", notes, false);
-            (
-                NewItem::new(title.clone(), Payload::fields(ItemKind::Card, fields)).with_tags(tag),
-                title,
-            )
+            (NewItem::new(title.clone(), Payload::fields(ItemKind::Card, fields)).with_tags(tag), title)
         }
-        AddKind::SshKey {
-            title,
-            private_key,
-            public_key,
-            host,
-            notes,
-            no_passphrase,
-            passphrase_env,
-            tag,
-        } => {
+        AddKind::SshKey { title, private_key, public_key, host, notes, no_passphrase, passphrase_env, tag } => {
             let private = std::fs::read_to_string(&private_key)
                 .with_context(|| format!("cannot read {}", private_key.display()))?;
             let mut fields = vec![Field::secret("private-key", private)];
@@ -132,10 +73,7 @@ pub fn add(vault: &mut Vault, kind: AddKind) -> Result<()> {
                 push_typed(
                     &mut fields,
                     "passphrase",
-                    session::secret(
-                        "Passphrase for the key (empty if it has none): ",
-                        passphrase_env.as_deref(),
-                    )?,
+                    session::secret("Passphrase for the key (empty if it has none): ", passphrase_env.as_deref())?,
                 )?;
             }
             // The conventional sibling is picked up when it is there, and its
@@ -146,33 +84,22 @@ pub fn add(vault: &mut Vault, kind: AddKind) -> Result<()> {
                 Ok(public) => fields.push(Field::public("public-key", public.trim())),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => {
-                    return Err(error)
-                        .with_context(|| format!("cannot read {}", public_path.display()));
+                    return Err(error).with_context(|| format!("cannot read {}", public_path.display()));
                 }
             }
             push_optional(&mut fields, "host", host, false);
             push_optional(&mut fields, "notes", notes, false);
-            (
-                NewItem::new(title.clone(), Payload::fields(ItemKind::SshKey, fields))
-                    .with_tags(tag),
-                title,
-            )
+            (NewItem::new(title.clone(), Payload::fields(ItemKind::SshKey, fields)).with_tags(tag), title)
         }
         AddKind::Wifi(args) => record(ItemKind::Wifi, args)?,
         AddKind::ApiToken(args) => record(ItemKind::ApiToken, args)?,
         AddKind::Bank(args) => record(ItemKind::Bank, args)?,
         AddKind::File { path, title, tag } => {
-            let bytes =
-                std::fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
-            let filename = path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "file".to_owned());
+            let bytes = std::fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
+            let filename =
+                path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "file".to_owned());
             let title = title.unwrap_or_else(|| filename.clone());
-            (
-                NewItem::new(title.clone(), Payload::File { filename, bytes }).with_tags(tag),
-                title,
-            )
+            (NewItem::new(title.clone(), Payload::File { filename, bytes }).with_tags(tag), title)
         }
     };
 
@@ -189,20 +116,11 @@ pub fn add(vault: &mut Vault, kind: AddKind) -> Result<()> {
 /// `--secret-env` names. A name the row does not have is kept as an extra
 /// field, the way `edit --set` keeps one.
 fn record(kind: ItemKind, args: RecordArgs) -> Result<(NewItem, String)> {
-    let template = kind
-        .template()
-        .with_context(|| format!("a {kind} is not a record"))?;
+    let template = kind.template().with_context(|| format!("a {kind} is not a record"))?;
     let given = assignments("--set", "NAME=VALUE", &args.set)?;
     let from_env = assignments("--secret-env", "NAME=VAR", &args.secret_env)?;
-    let secret_names = || {
-        template
-            .fields
-            .iter()
-            .filter(|spec| spec.secret)
-            .map(|spec| spec.name)
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
+    let secret_names =
+        || template.fields.iter().filter(|spec| spec.secret).map(|spec| spec.name).collect::<Vec<_>>().join(", ");
 
     for (name, _) in &given {
         if template.field(name).is_some_and(|spec| spec.secret) {
@@ -235,10 +153,7 @@ fn record(kind: ItemKind, args: RecordArgs) -> Result<(NewItem, String)> {
             }
             let value = match from_env.iter().find(|(name, _)| name == spec.name) {
                 Some((_, variable)) => session::secret("", Some(variable))?,
-                None => session::secret(
-                    &format!("{} ({}; empty to leave out): ", spec.name, spec.description),
-                    None,
-                )?,
+                None => session::secret(&format!("{} ({}; empty to leave out): ", spec.name, spec.description), None)?,
             };
             push_typed(&mut fields, spec.name, value)?;
         } else if let Some((_, value)) = given.iter().find(|(name, _)| name == spec.name) {
@@ -259,10 +174,7 @@ fn record(kind: ItemKind, args: RecordArgs) -> Result<(NewItem, String)> {
     if fields.is_empty() {
         bail!("a {kind} needs at least one field; nothing was given or typed");
     }
-    Ok((
-        NewItem::new(args.title.clone(), Payload::fields(kind, fields)).with_tags(args.tag),
-        args.title,
-    ))
+    Ok((NewItem::new(args.title.clone(), Payload::fields(kind, fields)).with_tags(args.tag), args.title))
 }
 
 /// Adds a secret that was typed or read from a variable, unless it was empty.
@@ -316,13 +228,8 @@ fn due(item: &Item, now: i64) -> Option<String> {
         return None;
     };
     let days = date.days_left(now);
-    (days <= sefy_core::expiry::SOON_DAYS).then(|| {
-        format!(
-            "{:?} {} ({date})",
-            item.summary.title,
-            crate::when::due(days)
-        )
-    })
+    (days <= sefy_core::expiry::SOON_DAYS)
+        .then(|| format!("{:?} {} ({date})", item.summary.title, crate::when::due(days)))
 }
 
 /// The value an item hands over, and the name of what was taken.
@@ -351,22 +258,14 @@ fn value_of(item: &Item, field: Option<&str>, naming: &str) -> Result<(String, S
                     .template()
                     .and_then(|template| template.default_field())
                     .map(|field| field.name)
-                    .with_context(|| {
-                        format!("{title:?} has no default field; name one with {naming}")
-                    })?,
+                    .with_context(|| format!("{title:?} has no default field; name one with {naming}"))?,
             };
             match fields.iter().find(|field| field.name == name) {
                 Some(field) => Ok((field.value.clone(), field.name.clone())),
-                None => bail!(
-                    "{title:?} has no {name:?}; it holds: {}",
-                    field_names(fields)
-                ),
+                None => bail!("{title:?} has no {name:?}; it holds: {}", field_names(fields)),
             }
         }
-        Payload::File { .. } => bail!(
-            "{title:?} is a file; write it to disk with: sefy extract {}",
-            item.summary.id
-        ),
+        Payload::File { .. } => bail!("{title:?} is a file; write it to disk with: sefy extract {}", item.summary.id),
         Payload::Unknown { kind } => bail!(
             "{title:?} is a {kind}, which this version of sefy does not know\n\
              it was written by a newer sefy — upgrade to read it\n\
@@ -391,15 +290,9 @@ pub fn get(vault: &Vault, args: GetArgs) -> Result<()> {
     if clear_after > 0 {
         // Said before the wait, not after: the user needs to know why the
         // command is sitting there.
-        println!(
-            "copied {description} of {:?} to the clipboard; clearing in {clear_after}s",
-            item.summary.title
-        );
+        println!("copied {description} of {:?} to the clipboard; clearing in {clear_after}s", item.summary.title);
     } else {
-        println!(
-            "copied {description} of {:?} to the clipboard",
-            item.summary.title
-        );
+        println!("copied {description} of {:?} to the clipboard", item.summary.title);
     }
     flush_stdout();
 
@@ -428,36 +321,20 @@ fn clear_after(option: Option<u64>, vault: &Vault) -> Result<u64> {
 /// is often cut short, and the record should not wait on it.
 pub fn generate(vault: Option<&mut Vault>, args: GenArgs, auto: &mut AutoSync) -> Result<()> {
     let recipe = if let Some(count) = args.words {
-        Recipe::Words {
-            count,
-            language: args.lang.into(),
-            separator: args.separator.clone(),
-        }
+        Recipe::Words { count, language: args.lang.into(), separator: args.separator.clone() }
     } else if args.pronounceable {
-        Recipe::Pronounceable {
-            length: args.length,
-        }
+        Recipe::Pronounceable { length: args.length }
     } else {
         Recipe::Characters {
             length: args.length,
-            classes: Classes {
-                uppercase: !args.no_uppercase,
-                digits: !args.no_digits,
-                symbols: !args.no_symbols,
-            },
+            classes: Classes { uppercase: !args.no_uppercase, digits: !args.no_digits, symbols: !args.no_symbols },
         }
     };
     let generated = sefy_core::generate(&recipe)?;
 
     // What the password must not lean on: the words of the record it is for.
-    let context: Vec<&str> = [
-        args.save.as_deref(),
-        args.login.as_deref(),
-        args.url.as_deref(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
+    let context: Vec<&str> =
+        [args.save.as_deref(), args.login.as_deref(), args.url.as_deref()].into_iter().flatten().collect();
     let strength = sefy_core::estimate_generated(&generated.value, generated.bits, &context);
 
     let unit = match recipe {
@@ -491,10 +368,8 @@ pub fn generate(vault: Option<&mut Vault>, args: GenArgs, auto: &mut AutoSync) -
         push_optional(&mut fields, "login", args.login.clone(), false);
         fields.push(Field::secret("password", generated.value.as_str()));
         push_optional(&mut fields, "url", args.url.clone(), false);
-        let id = vault.add(
-            NewItem::new(title.clone(), Payload::fields(ItemKind::Login, fields))
-                .with_tags(args.tag.clone()),
-        )?;
+        let id = vault
+            .add(NewItem::new(title.clone(), Payload::fields(ItemKind::Login, fields)).with_tags(args.tag.clone()))?;
         vault.save()?;
         say(&format!("added {title:?} as {id}"));
         auto.catch_up(vault);
@@ -515,10 +390,7 @@ pub fn generate(vault: Option<&mut Vault>, args: GenArgs, auto: &mut AutoSync) -
 
     // With no vault in this command, the same answer a vault gives when nothing
     // was set.
-    let clear_after = args
-        .clear_after
-        .or(vault_says)
-        .unwrap_or(sefy_core::clipboard::HOLD_SECONDS);
+    let clear_after = args.clear_after.or(vault_says).unwrap_or(sefy_core::clipboard::HOLD_SECONDS);
     if clear_after > 0 {
         println!("copied it to the clipboard; clearing in {clear_after}s");
     } else {
@@ -554,14 +426,7 @@ pub fn show(vault: &Vault, reference: &str) -> Result<()> {
     // empty history on every item would be noise on the common case.
     let earlier = vault.earlier_versions(item.summary.id)?;
     if earlier > 0 {
-        field(
-            "history",
-            &format!(
-                "{} (sefy history {})",
-                output::count(earlier, "earlier version"),
-                item.summary.id
-            ),
-        );
+        field("history", &format!("{} (sefy history {})", output::count(earlier, "earlier version"), item.summary.id));
     }
 
     match &item.payload {
@@ -577,21 +442,14 @@ pub fn show(vault: &Vault, reference: &str) -> Result<()> {
                 } else if stored.secret {
                     // Never printed here; `sefy get` is the one way a secret
                     // leaves, and it says which field to ask for by name.
-                    field(
-                        &stored.name,
-                        &format!("<hidden — use sefy get --field {}>", stored.name),
-                    );
+                    field(&stored.name, &format!("<hidden — use sefy get --field {}>", stored.name));
                 } else if stored.name == sefy_core::expiry::FIELD
                     && let Some(date) = sefy_core::Expiry::parse(&stored.value)
                 {
                     // The distance is the part that is read; the date is
                     // what was written.
                     let days = date.days_left(now());
-                    let distance = if days < 0 {
-                        crate::when::due(days)
-                    } else {
-                        crate::when::days_away(days)
-                    };
+                    let distance = if days < 0 { crate::when::due(days) } else { crate::when::days_away(days) };
                     field(&stored.name, &format!("{} ({distance})", stored.value));
                 } else {
                     field(&stored.name, &stored.value);
@@ -632,11 +490,7 @@ fn field(label: &str, value: &str) {
 /// the first one is true.
 fn push_optional(fields: &mut Vec<Field>, name: &str, value: Option<String>, secret: bool) {
     if let Some(value) = value {
-        fields.push(if secret {
-            Field::secret(name, value)
-        } else {
-            Field::public(name, value)
-        });
+        fields.push(if secret { Field::secret(name, value) } else { Field::public(name, value) });
     }
 }
 
@@ -649,11 +503,7 @@ fn sibling_public_key(private_key: &Path) -> PathBuf {
 
 /// Names of a record's fields, for a message that says what is on offer.
 fn field_names(fields: &[Field]) -> String {
-    fields
-        .iter()
-        .map(|field| field.name.as_str())
-        .collect::<Vec<_>>()
-        .join(", ")
+    fields.iter().map(|field| field.name.as_str()).collect::<Vec<_>>().join(", ")
 }
 
 /// Lists items, optionally narrowed by kind and tags.
@@ -753,8 +603,7 @@ pub fn edit(vault: &mut Vault, args: EditArgs) -> Result<()> {
 /// has. Flags meant for another kind of item are an error rather than a silent
 /// no-op.
 fn build_edited_payload(existing: &Payload, args: &EditArgs) -> Result<Option<Payload>> {
-    let touches_fields =
-        !args.set.is_empty() || !args.set_secret.is_empty() || !args.unset.is_empty();
+    let touches_fields = !args.set.is_empty() || !args.set_secret.is_empty() || !args.unset.is_empty();
 
     match existing {
         Payload::Note { text: current } => {
@@ -762,9 +611,7 @@ fn build_edited_payload(existing: &Payload, args: &EditArgs) -> Result<Option<Pa
                 bail!("this item is a note; --set, --set-secret and --unset apply to records");
             }
             if args.editor {
-                return Ok(Some(Payload::Note {
-                    text: crate::editor::edit(current)?,
-                }));
+                return Ok(Some(Payload::Note { text: crate::editor::edit(current)? }));
             }
             Ok(args.text.clone().map(|text| Payload::Note { text }))
         }
@@ -775,10 +622,7 @@ fn build_edited_payload(existing: &Payload, args: &EditArgs) -> Result<Option<Pa
             if !touches_fields {
                 return Ok(None);
             }
-            Ok(Some(Payload::Fields {
-                kind: kind.clone(),
-                fields: edit_fields(kind, fields, args)?,
-            }))
+            Ok(Some(Payload::Fields { kind: kind.clone(), fields: edit_fields(kind, fields, args)? }))
         }
         Payload::File { .. } => {
             if args.text.is_some() || args.editor || touches_fields {
@@ -811,21 +655,14 @@ fn edit_fields(kind: &ItemKind, existing: &[Field], args: &EditArgs) -> Result<V
     let mut fields = existing.to_vec();
 
     for assignment in &args.set {
-        let (name, value) = assignment
-            .split_once('=')
-            .with_context(|| format!("--set takes NAME=VALUE, not {assignment:?}"))?;
+        let (name, value) =
+            assignment.split_once('=').with_context(|| format!("--set takes NAME=VALUE, not {assignment:?}"))?;
         // A value passed on the command line is public by default: it has
         // already been through the shell history, so calling it secret would
         // be a promise sefy cannot keep. An existing field keeps whatever
         // secrecy it was stored with — the user is changing the value, not
         // declaring the field harmless.
-        sefy_core::model::set_field(
-            kind,
-            &mut fields,
-            name,
-            checked(name, value.to_owned())?,
-            None,
-        );
+        sefy_core::model::set_field(kind, &mut fields, name, checked(name, value.to_owned())?, None);
     }
 
     for name in &args.set_secret {
@@ -837,10 +674,7 @@ fn edit_fields(kind: &ItemKind, existing: &[Field], args: &EditArgs) -> Result<V
         let before = fields.len();
         fields.retain(|field| &field.name != name);
         if fields.len() == before {
-            bail!(
-                "no field named {name:?}; it holds: {}",
-                field_names(existing)
-            );
+            bail!("no field named {name:?}; it holds: {}", field_names(existing));
         }
     }
 
@@ -876,38 +710,27 @@ pub fn restore(vault: &mut Vault, args: RestoreArgs) -> Result<()> {
     let title = &summary.title;
 
     if wanted.current {
-        println!(
-            "version {} is what {title:?} holds now; nothing to restore",
-            args.version
-        );
+        println!("version {} is what {title:?} holds now; nothing to restore", args.version);
         return Ok(());
     }
     if let Some(name) = &args.field
         && !matches!(wanted.payload, Payload::Fields { .. })
     {
-        bail!(
-            "{title:?} is a {}, which is restored whole; leave out --field {name}",
-            summary.kind
-        );
+        bail!("{title:?} is a {}, which is restored whole; leave out --field {name}", summary.kind);
     }
 
     let changed = match vault.restore(summary.id, &wanted.uuid, args.field.as_deref()) {
         Ok(changed) => changed,
-        Err(sefy_core::Error::FieldNotInVersion { name, available }) => bail!(
-            "version {} of {title:?} has no {name:?}; it held: {}",
-            args.version,
-            available.join(", ")
-        ),
+        Err(sefy_core::Error::FieldNotInVersion { name, available }) => {
+            bail!("version {} of {title:?} has no {name:?}; it held: {}", args.version, available.join(", "))
+        }
         Err(other) => return Err(other.into()),
     };
     if !changed {
         println!(
             "nothing to restore: {title:?} already holds what version {} did{}",
             args.version,
-            args.field
-                .as_deref()
-                .map(|name| format!(" in {name}"))
-                .unwrap_or_default()
+            args.field.as_deref().map(|name| format!(" in {name}")).unwrap_or_default()
         );
         return Ok(());
     }
@@ -917,16 +740,8 @@ pub fn restore(vault: &mut Vault, args: RestoreArgs) -> Result<()> {
         Some(name) => format!("the {name} of {title:?}"),
         None => format!("{title:?}"),
     };
-    println!(
-        "restored {what} from version {} ({})",
-        args.version,
-        written(wanted)
-    );
-    println!(
-        "what it replaced is kept as version {}; sefy history {} lists them",
-        versions.len(),
-        summary.id
-    );
+    println!("restored {what} from version {} ({})", args.version, written(wanted));
+    println!("what it replaced is kept as version {}; sefy history {} lists them", versions.len(), summary.id);
     Ok(())
 }
 
@@ -958,33 +773,20 @@ fn version_index(summary: &ItemSummary, versions: &[Version], number: usize) -> 
 /// When and where a version was written, for a line about it.
 fn written(version: &Version) -> String {
     match &version.device {
-        Some(device) => format!(
-            "written {} on {device}",
-            crate::when::date_time(version.made_at)
-        ),
+        Some(device) => format!("written {} on {device}", crate::when::date_time(version.made_at)),
         None => format!("written {}", crate::when::date_time(version.made_at)),
     }
 }
 
 /// Prints one line per version, oldest first: when, where, and what changed.
 fn list_versions(summary: &ItemSummary, versions: &[Version]) {
-    println!(
-        "{:?} ({}), {}",
-        summary.title,
-        summary.kind,
-        output::count(versions.len(), "version")
-    );
+    println!("{:?} ({}), {}", summary.title, summary.kind, output::count(versions.len(), "version"));
     println!();
 
     let number_width = versions.len().to_string().len();
     let device_width = versions
         .iter()
-        .map(|version| {
-            version
-                .device
-                .as_deref()
-                .map_or(1, |name| name.chars().count())
-        })
+        .map(|version| version.device.as_deref().map_or(1, |name| name.chars().count()))
         .max()
         .unwrap_or(1);
 
@@ -993,18 +795,10 @@ fn list_versions(summary: &ItemSummary, versions: &[Version]) {
             // The first kept version is the item's creation only if it is
             // dated then; one migrated from before history is simply the
             // earliest there is.
-            if version.made_at == summary.created_at {
-                "created".to_owned()
-            } else {
-                "earliest kept".to_owned()
-            }
+            if version.made_at == summary.created_at { "created".to_owned() } else { "earliest kept".to_owned() }
         } else {
             let names = sefy_core::history::changed(&versions[index - 1].payload, &version.payload);
-            if names.is_empty() {
-                "no change".to_owned()
-            } else {
-                names.join(", ")
-            }
+            if names.is_empty() { "no change".to_owned() } else { names.join(", ") }
         };
         if version.conflict {
             what.push_str("  (lost a merge conflict)");
@@ -1026,11 +820,7 @@ fn list_versions(summary: &ItemSummary, versions: &[Version]) {
             "compare one with now: sefy history {id} VERSION\n\
              bring one back:       sefy restore {id} VERSION{by_field}",
             id = summary.id,
-            by_field = if summary.kind.is_record() {
-                " [--field NAME]"
-            } else {
-                ""
-            }
+            by_field = if summary.kind.is_record() { " [--field NAME]" } else { "" }
         );
     } else {
         println!();
@@ -1044,16 +834,11 @@ fn list_versions(summary: &ItemSummary, versions: &[Version]) {
 /// name — is shown line by line, with long unchanged stretches folded.
 fn compare_with_now(summary: &ItemSummary, versions: &[Version], index: usize) {
     let then = &versions[index];
-    let now = versions
-        .last()
-        .expect("history ends with the current version");
+    let now = versions.last().expect("history ends with the current version");
     let number = index + 1;
 
     if then.current {
-        println!(
-            "version {number} is what {:?} holds now; there is nothing to compare it with",
-            summary.title
-        );
+        println!("version {number} is what {:?} holds now; there is nothing to compare it with", summary.title);
         return;
     }
     println!(
@@ -1065,21 +850,14 @@ fn compare_with_now(summary: &ItemSummary, versions: &[Version], index: usize) {
     println!();
 
     let changes: Vec<Change> = sefy_core::history::compare(&then.payload, &now.payload);
-    let width = changes
-        .iter()
-        .map(|change| change.name.chars().count())
-        .max()
-        .unwrap_or(0);
+    let width = changes.iter().map(|change| change.name.chars().count()).max().unwrap_or(0);
 
     for change in &changes {
         let label = format!("{:<width$}", change.name);
         match (change.kind, change.secret) {
             (ChangeKind::Same, _) => println!("{label}  same"),
             (ChangeKind::Changed, true) => {
-                println!(
-                    "{label}  {}",
-                    secret_difference(change, &then.payload, &now.payload)
-                );
+                println!("{label}  {}", secret_difference(change, &then.payload, &now.payload));
             }
             (ChangeKind::Removed, true) => println!("{label}  only in version {number} (secret)"),
             (ChangeKind::Added, true) => println!("{label}  only now (secret)"),
@@ -1107,11 +885,7 @@ fn compare_with_now(summary: &ItemSummary, versions: &[Version], index: usize) {
         println!(
             "bring it back: sefy restore {} {number}{}",
             summary.id,
-            if matches!(then.payload, Payload::Fields { .. }) {
-                " [--field NAME]"
-            } else {
-                ""
-            }
+            if matches!(then.payload, Payload::Fields { .. }) { " [--field NAME]" } else { "" }
         );
     }
 }
@@ -1122,14 +896,8 @@ fn compare_with_now(summary: &ItemSummary, versions: &[Version], index: usize) {
 /// two versions of a key file apart without showing either.
 fn secret_difference(change: &Change, then: &Payload, now: &Payload) -> String {
     match (then, now) {
-        (Payload::File { bytes: old, .. }, Payload::File { bytes: new, .. })
-            if change.name == "contents" =>
-        {
-            format!(
-                "changed ({} then, {} now)",
-                output::count(old.len(), "byte"),
-                output::count(new.len(), "byte")
-            )
+        (Payload::File { bytes: old, .. }, Payload::File { bytes: new, .. }) if change.name == "contents" => {
+            format!("changed ({} then, {} now)", output::count(old.len(), "byte"), output::count(new.len(), "byte"))
         }
         _ => "changed (secret, not shown)".to_owned(),
     }
@@ -1142,17 +910,9 @@ pub fn rm(vault: &mut Vault, reference: &str, yes: bool) -> Result<()> {
     // The history goes with the item, and a question that did not say so
     // would be asking about less than it removes.
     let earlier = vault.earlier_versions(summary.id)?;
-    let and_history = if earlier > 0 {
-        format!(" and {}", output::count(earlier, "earlier version"))
-    } else {
-        String::new()
-    };
-    if !yes
-        && !confirm(&format!(
-            "remove {:?} ({}){and_history}? [y/N] ",
-            summary.title, summary.id
-        ))?
-    {
+    let and_history =
+        if earlier > 0 { format!(" and {}", output::count(earlier, "earlier version")) } else { String::new() };
+    if !yes && !confirm(&format!("remove {:?} ({}){and_history}? [y/N] ", summary.title, summary.id))? {
         println!("kept");
         return Ok(());
     }
@@ -1165,29 +925,17 @@ pub fn rm(vault: &mut Vault, reference: &str, yes: bool) -> Result<()> {
 
 /// Writes a stored file back to disk, whole or not at all, as the window's
 /// Save as does.
-pub fn extract(
-    vault: &Vault,
-    reference: &str,
-    output_path: Option<PathBuf>,
-    force: bool,
-) -> Result<()> {
+pub fn extract(vault: &Vault, reference: &str, output_path: Option<PathBuf>, force: bool) -> Result<()> {
     let summary = vault.resolve(reference).map_err(output::explain)?;
     let item = vault.get(summary.id)?;
 
     let Payload::File { filename, .. } = &item.payload else {
-        bail!(
-            "{:?} is a {}, not a file",
-            item.summary.title,
-            item.summary.kind
-        );
+        bail!("{:?} is a {}, not a file", item.summary.title, item.summary.kind);
     };
 
     let destination = output_path.unwrap_or_else(|| PathBuf::from(filename));
     if destination.exists() && !force {
-        bail!(
-            "{} already exists; pass --force to overwrite",
-            destination.display()
-        );
+        bail!("{} already exists; pass --force to overwrite", destination.display());
     }
 
     let written = vault.extract(summary.id, &destination)?;
@@ -1202,11 +950,7 @@ pub fn tags(vault: &Vault) -> Result<()> {
         println!("no tags");
         return Ok(());
     }
-    let width = tags
-        .iter()
-        .map(|(name, _)| name.chars().count())
-        .max()
-        .unwrap_or(4);
+    let width = tags.iter().map(|(name, _)| name.chars().count()).max().unwrap_or(4);
     for (name, count) in tags {
         println!("{name:<width$}  {count}");
     }
@@ -1242,10 +986,7 @@ pub fn export(
         && path.exists()
         && !force
     {
-        bail!(
-            "{} already exists; pass --force to overwrite",
-            path.display()
-        );
+        bail!("{} already exists; pass --force to overwrite", path.display());
     }
 
     let exported = sefy_core::exchange::export(vault, target)?;
@@ -1257,10 +998,7 @@ pub fn export(
                 .with_context(|| format!("cannot write {}", path.display()))?;
             let mut written = output::count(report.written, "item");
             if report.versions > 0 {
-                written.push_str(&format!(
-                    " and {}",
-                    output::count(report.versions, "earlier version")
-                ));
+                written.push_str(&format!(" and {}", output::count(report.versions, "earlier version")));
             }
             eprintln!("wrote {} in the clear: {written}", path.display());
         }
@@ -1269,11 +1007,8 @@ pub fn export(
 
     // On stderr either way, so a pipe receives the file and nothing else.
     if !report.left_out.is_empty() {
-        let kinds: Vec<String> = report
-            .left_out
-            .iter()
-            .map(|(kind, count)| output::count(*count, kind.as_str()))
-            .collect();
+        let kinds: Vec<String> =
+            report.left_out.iter().map(|(kind, count)| output::count(*count, kind.as_str())).collect();
         eprintln!(
             "left out: {} - {} holds logins only; --format keepass carries every kind",
             kinds.join(", "),
@@ -1292,10 +1027,7 @@ pub fn export(
             Target::Sefy { .. } => "written without its contents",
             _ => "left out",
         };
-        eprintln!(
-            "{} of a kind this version of sefy does not know: {what}",
-            output::count(report.unreadable, "item")
-        );
+        eprintln!("{} of a kind this version of sefy does not know: {what}", output::count(report.unreadable, "item"));
     }
     Ok(())
 }
@@ -1303,14 +1035,10 @@ pub fn export(
 /// Adds what another sefy, a password manager or a browser exported.
 pub fn import(vault: &mut Vault, input: Option<PathBuf>) -> Result<()> {
     let bytes = Zeroizing::new(match &input {
-        Some(path) => {
-            std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?
-        }
+        Some(path) => std::fs::read(path).with_context(|| format!("cannot read {}", path.display()))?,
         None => {
             let mut bytes = Vec::new();
-            std::io::stdin()
-                .read_to_end(&mut bytes)
-                .context("cannot read the file to import from stdin")?;
+            std::io::stdin().read_to_end(&mut bytes).context("cannot read the file to import from stdin")?;
             bytes
         }
     });
@@ -1324,33 +1052,20 @@ pub fn import(vault: &mut Vault, input: Option<PathBuf>) -> Result<()> {
     let report = sefy_core::exchange::import(vault, text)?;
 
     let added = report.added_total();
-    let mut line = format!(
-        "imported {} from {}",
-        output::count(added, "item"),
-        report.format.describe()
-    );
+    let mut line = format!("imported {} from {}", output::count(added, "item"), report.format.describe());
     if added > 0 {
-        let kinds: Vec<String> = report
-            .added
-            .iter()
-            .map(|(kind, count)| output::count(*count, kind.as_str()))
-            .collect();
+        let kinds: Vec<String> =
+            report.added.iter().map(|(kind, count)| output::count(*count, kind.as_str())).collect();
         line.push_str(&format!(": {}", kinds.join(", ")));
     }
     println!("{line}");
     if report.versions > 0 {
-        println!(
-            "with {} kept in their history",
-            output::count(report.versions, "earlier version")
-        );
+        println!("with {} kept in their history", output::count(report.versions, "earlier version"));
     }
     if report.skipped > 0 {
         // Silence here would read as "imported nothing" on a re-import, when
         // what actually happened is that the vault already had it all.
-        println!(
-            "{} already here, left alone",
-            output::count(report.skipped, "item")
-        );
+        println!("{} already here, left alone", output::count(report.skipped, "item"));
     }
 
     for (outcome, heading) in [
@@ -1358,11 +1073,7 @@ pub fn import(vault: &mut Vault, input: Option<PathBuf>) -> Result<()> {
         (Outcome::InPart, "imported in part:"),
         (Outcome::Reshaped, "imported in another shape:"),
     ] {
-        let notices: Vec<_> = report
-            .notices
-            .iter()
-            .filter(|notice| notice.outcome == outcome)
-            .collect();
+        let notices: Vec<_> = report.notices.iter().filter(|notice| notice.outcome == outcome).collect();
         if notices.is_empty() {
             continue;
         }
@@ -1372,41 +1083,27 @@ pub fn import(vault: &mut Vault, input: Option<PathBuf>) -> Result<()> {
         }
     }
     if !report.columns_left_out.is_empty() {
-        println!(
-            "columns left out as the exporting program's own bookkeeping: {}",
-            report.columns_left_out.join(", ")
-        );
+        println!("columns left out as the exporting program's own bookkeeping: {}", report.columns_left_out.join(", "));
     }
 
     if let Some(kept) = &report.kept_copy {
         println!("{}", kept_line(kept));
     }
     if let Some(path) = input {
-        println!(
-            "{} still holds all of it in the clear; delete it once the import looks right",
-            path.display()
-        );
+        println!("{} still holds all of it in the clear; delete it once the import looks right", path.display());
     }
     Ok(())
 }
 
 /// Folds another vault file into this one, or says what doing so would change.
-pub fn merge(
-    vault: &mut Vault,
-    other: &Path,
-    other_password_env: Option<&str>,
-    dry_run: bool,
-) -> Result<()> {
+pub fn merge(vault: &mut Vault, other: &Path, other_password_env: Option<&str>, dry_run: bool) -> Result<()> {
     if other == vault.path() {
         bail!("that is this vault; merging a file into itself would do nothing");
     }
 
     // Asked for separately: a copy from another machine may be under a
     // different password, and assuming otherwise would just fail confusingly.
-    let password = session::secret(
-        &format!("Password for {}: ", other.display()),
-        other_password_env,
-    )?;
+    let password = session::secret(&format!("Password for {}: ", other.display()), other_password_env)?;
     let source = session::open(other, &password)?;
 
     if dry_run {
@@ -1419,10 +1116,7 @@ pub fn merge(
 
     let report = sefy_core::merge(vault, &source)?;
 
-    print_lines(&merge_lines(
-        &report,
-        "nothing to merge; the two vaults already agree",
-    ));
+    print_lines(&merge_lines(&report, "nothing to merge; the two vaults already agree"));
     Ok(())
 }
 
@@ -1432,27 +1126,18 @@ pub fn change_password(vault: &mut Vault, password_env: Option<&str>) -> Result<
     let change = vault.change_password(password.as_bytes())?;
     println!("password changed");
     if change.resealed > 0 {
-        println!(
-            "{} beside the vault sealed under it too",
-            output::count(change.resealed, "copy")
-        );
+        println!("{} beside the vault sealed under it too", output::count(change.resealed, "copy"));
     }
     for left in &change.left {
         // Named rather than deleted: it is not known what it is, only that the
         // old password does not open it.
-        println!(
-            "{} does not open under the old password and was left as it was",
-            left.display()
-        );
+        println!("{} does not open under the old password and was left as it was", left.display());
     }
     // Whoever holds the old password is holding a password that opens nothing
     // here any more, and whose retiring was presumably the point.
     let locked = session::lock_everywhere();
     if !locked.is_empty() {
-        println!(
-            "locked the {}: it held the old password",
-            locked.join(" and the ")
-        );
+        println!("locked the {}: it held the old password", locked.join(" and the "));
     }
     Ok(())
 }
@@ -1472,25 +1157,18 @@ pub fn open(vault: &Vault, args: OpenArgs) -> Result<()> {
     let item = vault.get(summary.id)?;
 
     let Payload::Fields { kind, fields } = &item.payload else {
-        bail!(
-            "{:?} is a {}, which has no site to open",
-            item.summary.title,
-            item.summary.kind.as_str()
-        );
+        bail!("{:?} is a {}, which has no site to open", item.summary.title, item.summary.kind.as_str());
     };
 
-    let url = fields
-        .iter()
-        .find(|field| field.name == URL_FIELD)
-        .with_context(|| {
-            format!(
-                "{:?} has no {URL_FIELD:?} field; it holds: {}\n\
+    let url = fields.iter().find(|field| field.name == URL_FIELD).with_context(|| {
+        format!(
+            "{:?} has no {URL_FIELD:?} field; it holds: {}\n\
                  add one with: sefy edit {} --set url=https://…",
-                item.summary.title,
-                field_names(fields),
-                item.summary.id
-            )
-        })?;
+            item.summary.title,
+            field_names(fields),
+            item.summary.id
+        )
+    })?;
 
     crate::browser::open(&url.value)?;
     println!("opened {}", url.value);
@@ -1511,10 +1189,7 @@ pub fn open(vault: &Vault, args: OpenArgs) -> Result<()> {
     };
 
     let clear_after = clear_after(args.clear_after, vault)?;
-    println!(
-        "copied {} of {:?} to the clipboard; clearing in {clear_after}s",
-        secret.name, item.summary.title
-    );
+    println!("copied {} of {:?} to the clipboard; clearing in {clear_after}s", secret.name, item.summary.title);
     flush_stdout();
 
     let hold = output::to_clipboard(&secret.value, clear_after)?;
@@ -1535,10 +1210,7 @@ pub fn otp(vault: &mut Vault, args: OtpArgs, auto: &mut AutoSync) -> Result<()> 
     let item = vault.get(summary.id)?;
     let title = &item.summary.title;
     let Payload::Fields { kind, fields } = &item.payload else {
-        bail!(
-            "{title:?} is a {}; one-time passwords belong to a record such as a login",
-            item.summary.kind
-        );
+        bail!("{title:?} is a {}; one-time passwords belong to a record such as a login", item.summary.kind);
     };
     let mut fields = fields.clone();
     warn_if_due(&item);
@@ -1557,15 +1229,7 @@ pub fn otp(vault: &mut Vault, args: OtpArgs, auto: &mut AutoSync) -> Result<()> 
         let key = session::secret("Setup key or otpauth:// link: ", args.key_env.as_deref())?;
         let key = checked(sefy_core::otp::FIELD, key)?;
         sefy_core::model::set_field(kind, &mut fields, sefy_core::otp::FIELD, key, Some(true));
-        vault.update(
-            summary.id,
-            None,
-            Some(Payload::Fields {
-                kind: kind.clone(),
-                fields: fields.clone(),
-            }),
-            None,
-        )?;
+        vault.update(summary.id, None, Some(Payload::Fields { kind: kind.clone(), fields: fields.clone() }), None)?;
         vault.save()?;
         say(&format!("stored the one-time password key of {title:?}"));
         // Before the code or the picture: both can wait on the person for a
@@ -1573,16 +1237,13 @@ pub fn otp(vault: &mut Vault, args: OtpArgs, auto: &mut AutoSync) -> Result<()> 
         auto.catch_up(vault);
     }
 
-    let stored = fields
-        .iter()
-        .find(|field| field.name == sefy_core::otp::FIELD)
-        .with_context(|| {
-            format!(
-                "{title:?} has no one-time password key\n\
+    let stored = fields.iter().find(|field| field.name == sefy_core::otp::FIELD).with_context(|| {
+        format!(
+            "{title:?} has no one-time password key\n\
                  store the one the site shows with: sefy otp {} --set",
-                summary.id
-            )
-        })?;
+            summary.id
+        )
+    })?;
     let totp = Totp::parse(&stored.value).with_context(|| {
         format!(
             "the {} field of {title:?} cannot make a code\n\
@@ -1593,10 +1254,7 @@ pub fn otp(vault: &mut Vault, args: OtpArgs, auto: &mut AutoSync) -> Result<()> 
     })?;
 
     if args.qr {
-        let login = fields
-            .iter()
-            .find(|field| field.name == "login")
-            .map(|field| field.value.as_str());
+        let login = fields.iter().find(|field| field.name == "login").map(|field| field.value.as_str());
         return crate::qr::show(&totp.link(title, login));
     }
 
@@ -1639,10 +1297,7 @@ pub fn fill(vault: &Vault, args: FillArgs) -> Result<()> {
     let item = vault.get(summary.id)?;
     let title = &item.summary.title;
     let Payload::Fields { kind, fields } = &item.payload else {
-        bail!(
-            "{title:?} is a {}; fill hands over the fields of a record such as a login",
-            item.summary.kind
-        );
+        bail!("{title:?} is a {}; fill hands over the fields of a record such as a login", item.summary.kind);
     };
 
     let steps: Vec<&Field> = kind
@@ -1681,18 +1336,12 @@ pub fn fill(vault: &Vault, args: FillArgs) -> Result<()> {
                 )
             })?;
             let now = unix_now()?;
-            (
-                totp.code_at(now),
-                format!("one-time code (valid for {}s)", totp.remaining(now)),
-            )
+            (totp.code_at(now), format!("one-time code (valid for {}s)", totp.remaining(now)))
         } else if field.name == sefy_core::expiry::FIELD
             && let Some(date) = sefy_core::Expiry::parse(&field.value)
         {
             // As printed on a card, which is what a payment form asks for.
-            (
-                date.printed(),
-                format!("{} ({})", field.name, date.printed()),
-            )
+            (date.printed(), format!("{} ({})", field.name, date.printed()))
         } else {
             (field.value.clone(), field.name.clone())
         };
@@ -1735,49 +1384,31 @@ pub fn fill(vault: &Vault, args: FillArgs) -> Result<()> {
 /// part of what it needs. The vault is closed first, and the variable that
 /// carried the master password is left out of the command's environment — the
 /// command was given a token, not the key to every other secret.
-pub fn run(
-    vault: Vault,
-    args: RunArgs,
-    password_env: Option<&str>,
-) -> Result<std::convert::Infallible> {
-    let mappings = args
-        .env
-        .iter()
-        .map(|assignment| Mapping::parse(assignment))
-        .collect::<Result<Vec<_>>>()?;
+pub fn run(vault: Vault, args: RunArgs, password_env: Option<&str>) -> Result<std::convert::Infallible> {
+    let mappings = args.env.iter().map(|assignment| Mapping::parse(assignment)).collect::<Result<Vec<_>>>()?;
 
     // Compared without case on every system: Windows holds one variable under
     // both spellings, and a script refused here is one that would have lost a
     // value there.
     for (index, mapping) in mappings.iter().enumerate() {
-        if let Some(earlier) = mappings[..index]
-            .iter()
-            .find(|earlier| earlier.variable.eq_ignore_ascii_case(mapping.variable))
+        if let Some(earlier) =
+            mappings[..index].iter().find(|earlier| earlier.variable.eq_ignore_ascii_case(mapping.variable))
         {
             if earlier.variable == mapping.variable {
                 bail!("--env sets {} twice", mapping.variable);
             }
-            bail!(
-                "--env sets {} and {}, which Windows holds as one variable",
-                earlier.variable,
-                mapping.variable
-            );
+            bail!("--env sets {} and {}, which Windows holds as one variable", earlier.variable, mapping.variable);
         }
     }
 
     let mut set = Vec::with_capacity(mappings.len());
     for mapping in &mappings {
-        let value = mapping
-            .value(&vault)
-            .with_context(|| format!("cannot set {}", mapping.variable))?;
+        let value = mapping.value(&vault).with_context(|| format!("cannot set {}", mapping.variable))?;
         set.push((mapping.variable.to_owned(), value));
     }
     drop(vault);
 
-    let (program, arguments) = args
-        .command
-        .split_first()
-        .context("no command to run; name one after --")?;
+    let (program, arguments) = args.command.split_first().context("no command to run; name one after --")?;
     // Only the failure comes back: wrapping the uninhabited success in `Ok`
     // is unreachable code to rustc.
     crate::launch::replace_with(program, arguments, password_env, set).map_err(Into::into)
@@ -1800,9 +1431,7 @@ impl<'a> Mapping<'a> {
         // The last `#` is the one that splits: no field of a template has one
         // in its name, and a title that does is still reachable by its id.
         let (reference, field) = match target.rsplit_once('#') {
-            Some((reference, field)) if !reference.is_empty() && !field.is_empty() => {
-                (reference, Some(field))
-            }
+            Some((reference, field)) if !reference.is_empty() && !field.is_empty() => (reference, Some(field)),
             Some(_) => bail!(
                 "{}\n\
                  a # starts a field name; an item whose title has one is taken by its id",
@@ -1810,11 +1439,7 @@ impl<'a> Mapping<'a> {
             ),
             None => (target, None),
         };
-        Ok(Self {
-            variable,
-            reference,
-            field,
-        })
+        Ok(Self { variable, reference, field })
     }
 
     fn value(&self, vault: &Vault) -> Result<String> {
@@ -1825,10 +1450,7 @@ impl<'a> Mapping<'a> {
         // Refused here rather than left to the system: it would surface as the
         // command failing to start, which points at the command.
         if value.contains('\0') {
-            bail!(
-                "the {name} of {:?} holds a NUL character, which a variable cannot carry",
-                item.summary.title
-            );
+            bail!("the {name} of {:?} holds a NUL character, which a variable cannot carry", item.summary.title);
         }
         Ok(value)
     }
@@ -1873,8 +1495,7 @@ pub fn status(path: &Path, password_env: Option<&str>) -> Result<()> {
         None => session::looking_through_agent(path)?,
     };
     let Some((vault, master)) = opened else {
-        let file =
-            std::fs::metadata(path).with_context(|| format!("cannot read {}", path.display()))?;
+        let file = std::fs::metadata(path).with_context(|| format!("cannot read {}", path.display()))?;
         println!("vault    {}", path.display());
         println!("size     {}", size(file.len()));
         println!("lock     {}", session::lock_line(path, None)?);
@@ -1896,11 +1517,7 @@ pub fn status(path: &Path, password_env: Option<&str>) -> Result<()> {
         if stats.by_kind.is_empty() {
             String::new()
         } else {
-            let breakdown: Vec<String> = stats
-                .by_kind
-                .iter()
-                .map(|(kind, count)| format!("{count} {kind}"))
-                .collect();
+            let breakdown: Vec<String> = stats.by_kind.iter().map(|(kind, count)| format!("{count} {kind}")).collect();
             format!("  ({})", breakdown.join(", "))
         }
     );
@@ -1940,13 +1557,11 @@ pub fn status(path: &Path, password_env: Option<&str>) -> Result<()> {
     } else {
         let names: Vec<String> = plugins
             .iter()
-            .map(|plugin| {
-                if plugin.usable {
-                    plugin.name().to_owned()
-                } else {
-                    format!("{} (unusable)", plugin.name())
-                }
-            })
+            .map(
+                |plugin| {
+                    if plugin.usable { plugin.name().to_owned() } else { format!("{} (unusable)", plugin.name()) }
+                },
+            )
             .collect();
         println!("plugins  {}", names.join(", "));
     }
@@ -1964,24 +1579,17 @@ pub fn settings(vault: &mut Vault, args: SettingsArgs) -> Result<()> {
     let mut policy = vault.policy()?;
     let asked = args.lock_after.is_some() || args.clear_after.is_some();
     if let Some(time) = args.lock_after {
-        policy.lock_after_seconds =
-            offered(time, &sefy_core::policy::LOCK_AFTER_CHOICES, "--lock-after")?;
+        policy.lock_after_seconds = offered(time, &sefy_core::policy::LOCK_AFTER_CHOICES, "--lock-after")?;
     }
     if let Some(time) = args.clear_after {
-        policy.clipboard_seconds =
-            offered(time, &sefy_core::policy::CLIPBOARD_CHOICES, "--clear-after")?;
+        policy.clipboard_seconds = offered(time, &sefy_core::policy::CLIPBOARD_CHOICES, "--clear-after")?;
     }
     if asked {
         vault.set_policy(policy)?;
         vault.save()?;
     }
 
-    let choices = |all: &[u64]| {
-        all.iter()
-            .map(|seconds| crate::when::exact(*seconds))
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
+    let choices = |all: &[u64]| all.iter().map(|seconds| crate::when::exact(*seconds)).collect::<Vec<_>>().join(" ");
     // The names are the options' own, so a line read is a line that can be
     // typed back.
     println!(
@@ -2004,15 +1612,8 @@ fn offered(time: std::time::Duration, choices: &[u64], option: &str) -> Result<u
     if time.subsec_nanos() == 0 && choices.contains(&seconds) {
         return Ok(seconds);
     }
-    let listed: Vec<String> = choices
-        .iter()
-        .map(|seconds| crate::when::exact(*seconds))
-        .collect();
-    bail!(
-        "{option} {} is not on offer; it takes one of {}",
-        crate::when::exact(seconds),
-        listed.join(", ")
-    )
+    let listed: Vec<String> = choices.iter().map(|seconds| crate::when::exact(*seconds)).collect();
+    bail!("{option} {} is not on offer; it takes one of {}", crate::when::exact(seconds), listed.join(", "))
 }
 
 /// How the vault is sealed, in one line: the key derivation and its cost, the
@@ -2038,17 +1639,9 @@ pub(crate) fn copies_line(copies: &[sefy_core::copies::Copy]) -> String {
     let taken = newest
         .taken
         .and_then(|taken| taken.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|elapsed| {
-            format!(
-                ", newest {}",
-                crate::when::moment(elapsed.as_secs() as i64, now())
-            )
-        })
+        .map(|elapsed| format!(", newest {}", crate::when::moment(elapsed.as_secs() as i64, now())))
         .unwrap_or_default();
-    format!(
-        "{} beside the vault{taken}",
-        output::count(copies.len(), "copy")
-    )
+    format!("{} beside the vault{taken}", output::count(copies.len(), "copy"))
 }
 
 /// A number of bytes, in units a person reads.
@@ -2129,12 +1722,7 @@ pub fn sync(vault: &mut Vault, args: PullArgs, master: &Master) -> Result<()> {
     let report = sefy_core::sync(vault, &plugin, name, opener)?;
 
     println!("synced {name:?} through {}", plugin.name());
-    for message in [
-        report.pulled.transport.message.as_deref(),
-        report.pushed.message.as_deref(),
-    ]
-    .into_iter()
-    .flatten()
+    for message in [report.pulled.transport.message.as_deref(), report.pushed.message.as_deref()].into_iter().flatten()
     {
         println!("{message}");
     }
@@ -2154,14 +1742,10 @@ const NOTHING_DONE: &str = "dry run: nothing was written here or sent anywhere";
 /// ordinary case and the default. Both ways of saying otherwise are honoured.
 fn remote_password(args: &PullArgs) -> Result<Option<Zeroizing<String>>> {
     if let Some(variable) = args.remote_password_env.as_deref() {
-        return session::secret("", Some(variable))
-            .map(Zeroizing::new)
-            .map(Some);
+        return session::secret("", Some(variable)).map(Zeroizing::new).map(Some);
     }
     if args.ask_remote_password {
-        return session::secret("Password of the remote copy: ", None)
-            .map(Zeroizing::new)
-            .map(Some);
+        return session::secret("Password of the remote copy: ", None).map(Zeroizing::new).map(Some);
     }
     Ok(None)
 }
@@ -2193,10 +1777,7 @@ pub(crate) fn transport(name: Option<&str>) -> Result<sefy_core::Plugin> {
         return Ok(found);
     }
 
-    let usable: Vec<sefy_core::Plugin> = installed
-        .into_iter()
-        .filter(|plugin| plugin.usable)
-        .collect();
+    let usable: Vec<sefy_core::Plugin> = installed.into_iter().filter(|plugin| plugin.usable).collect();
 
     match usable.len() {
         0 => bail!(
@@ -2235,10 +1816,7 @@ pub(crate) fn merge_lines(report: &sefy_core::MergeReport, nothing_to_do: &str) 
 
     let mut lines = Vec::new();
     let brought = if report.versions > 0 {
-        format!(
-            "; {} brought across",
-            output::count(report.versions, "earlier version")
-        )
+        format!("; {} brought across", output::count(report.versions, "earlier version"))
     } else {
         String::new()
     };
@@ -2261,28 +1839,16 @@ pub(crate) fn merge_lines(report: &sefy_core::MergeReport, nothing_to_do: &str) 
         // Loud on purpose: a conflict means two versions of one secret, and
         // only the person who made them can say which is right. The one that
         // was not chosen is not gone, and this is where they learn where it is.
-        lines.push(format!(
-            "\n{} changed on both sides.",
-            output::count(report.conflicts.len(), "item")
-        ));
-        lines.push(
-            "The copy changed more recently is current; the other is kept in the item's history:"
-                .to_owned(),
-        );
+        lines.push(format!("\n{} changed on both sides.", output::count(report.conflicts.len(), "item")));
+        lines.push("The copy changed more recently is current; the other is kept in the item's history:".to_owned());
         for conflict in &report.conflicts {
             let whose = match conflict.current {
                 sefy_core::Side::Here => "this vault's is current",
                 sefy_core::Side::There => "the other copy's is current",
             };
-            lines.push(format!(
-                "  {:?} ({whose}): sefy history {}",
-                conflict.title, conflict.id
-            ));
+            lines.push(format!("  {:?} ({whose}): sefy history {}", conflict.title, conflict.id));
         }
-        lines.push(
-            "Compare with sefy history ID VERSION; bring one back with sefy restore ID VERSION."
-                .to_owned(),
-        );
+        lines.push("Compare with sefy history ID VERSION; bring one back with sefy restore ID VERSION.".to_owned());
     }
 
     if let Some(kept) = &report.kept_copy {
@@ -2300,11 +1866,7 @@ pub(crate) fn merge_lines(report: &sefy_core::MergeReport, nothing_to_do: &str) 
 /// then: an id in the remote copy names nothing on this machine.
 pub(crate) fn preview_lines(report: &sefy_core::MergeReport, here: bool) -> Vec<String> {
     let id = |id: i64| {
-        if here {
-            format!(" ({id})")
-        } else {
-            String::new()
-        }
+        if here { format!(" ({id})") } else { String::new() }
     };
     if report.is_empty() {
         return vec!["  nothing would change".to_owned()];
@@ -2322,19 +1884,12 @@ pub(crate) fn preview_lines(report: &sefy_core::MergeReport, here: bool) -> Vec<
             sefy_core::Side::Here => "keeps its contents; the other side's go to its history",
             sefy_core::Side::There => "takes the other side's contents; its own go to its history",
         };
-        lines.push(format!(
-            "  conflict  {:?}{} {outcome}",
-            conflict.title,
-            id(conflict.id)
-        ));
+        lines.push(format!("  conflict  {:?}{} {outcome}", conflict.title, id(conflict.id)));
     }
 
     let mut also = Vec::new();
     if report.versions > 0 {
-        also.push(format!(
-            "{} brought across",
-            output::count(report.versions, "earlier version")
-        ));
+        also.push(format!("{} brought across", output::count(report.versions, "earlier version")));
     }
     if report.unsupported > 0 {
         also.push(format!(
@@ -2388,17 +1943,10 @@ pub fn plugin_list(show_paths: bool) -> Result<()> {
         return Ok(());
     }
 
-    let name_width = plugins
-        .iter()
-        .map(|plugin| plugin.name().chars().count())
-        .max()
-        .unwrap_or(4);
+    let name_width = plugins.iter().map(|plugin| plugin.name().chars().count()).max().unwrap_or(4);
 
     for plugin in &plugins {
-        let version = plugin
-            .manifest
-            .as_ref()
-            .map_or("?", |manifest| manifest.version.as_str());
+        let version = plugin.manifest.as_ref().map_or("?", |manifest| manifest.version.as_str());
 
         let state = if plugin.usable {
             let mut operations: Vec<&str> = plugin
@@ -2410,19 +1958,10 @@ pub fn plugin_list(show_paths: bool) -> Result<()> {
             operations.sort_unstable();
             operations.join(", ")
         } else {
-            format!(
-                "unusable: {}",
-                plugin.reason.as_deref().unwrap_or("no reason given")
-            )
+            format!("unusable: {}", plugin.reason.as_deref().unwrap_or("no reason given"))
         };
 
-        println!(
-            "{:<name_width$}  {:<8}  {}",
-            plugin.name(),
-            version,
-            state,
-            name_width = name_width
-        );
+        println!("{:<name_width$}  {:<8}  {}", plugin.name(), version, state, name_width = name_width);
     }
 
     Ok(())
@@ -2448,10 +1987,7 @@ fn confirm(question: &str) -> Result<bool> {
 
     let mut answer = String::new();
     std::io::stdin().read_line(&mut answer)?;
-    Ok(matches!(
-        answer.trim().to_ascii_lowercase().as_str(),
-        "y" | "yes"
-    ))
+    Ok(matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes"))
 }
 
 #[cfg(test)]
@@ -2462,23 +1998,11 @@ mod tests {
     fn a_copy_goes_by_the_option_and_otherwise_by_the_vault() {
         let directory = tempfile::tempdir().unwrap();
         let mut vault = Vault::create(directory.path().join("notes.bak"), b"not real").unwrap();
-        assert_eq!(
-            clear_after(None, &vault).unwrap(),
-            sefy_core::clipboard::HOLD_SECONDS
-        );
+        assert_eq!(clear_after(None, &vault).unwrap(), sefy_core::clipboard::HOLD_SECONDS);
 
-        vault
-            .set_policy(sefy_core::Policy {
-                lock_after_seconds: 900,
-                clipboard_seconds: 90,
-            })
-            .unwrap();
+        vault.set_policy(sefy_core::Policy { lock_after_seconds: 900, clipboard_seconds: 90 }).unwrap();
         assert_eq!(clear_after(None, &vault).unwrap(), 90);
         assert_eq!(clear_after(Some(7), &vault).unwrap(), 7);
-        assert_eq!(
-            clear_after(Some(0), &vault).unwrap(),
-            0,
-            "0 still means leave it there"
-        );
+        assert_eq!(clear_after(Some(0), &vault).unwrap(), 0, "0 still means leave it there");
     }
 }

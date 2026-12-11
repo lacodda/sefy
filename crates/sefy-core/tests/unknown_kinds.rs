@@ -23,16 +23,11 @@ struct Fixture {
 fn fixture() -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("notes.bak");
-    Fixture {
-        _directory: directory,
-        path,
-    }
+    Fixture { _directory: directory, path }
 }
 
 fn note(text: &str) -> Payload {
-    Payload::Note {
-        text: text.to_owned(),
-    }
+    Payload::Note { text: text.to_owned() }
 }
 
 /// Writes an item of a kind this build has never heard of, the way a future
@@ -55,15 +50,8 @@ fn add_item_of_a_future_kind(path: &Path, title: &str) {
         )
         .unwrap();
     let id = connection.last_insert_rowid();
-    connection
-        .execute_batch("CREATE TABLE passports (item_id INTEGER NOT NULL, number TEXT NOT NULL)")
-        .unwrap();
-    connection
-        .execute(
-            "INSERT INTO passports (item_id, number) VALUES (?1, '4111111111111111')",
-            [id],
-        )
-        .unwrap();
+    connection.execute_batch("CREATE TABLE passports (item_id INTEGER NOT NULL, number TEXT NOT NULL)").unwrap();
+    connection.execute("INSERT INTO passports (item_id, number) VALUES (?1, '4111111111111111')", [id]).unwrap();
 
     let dumped = sefy_core::db::dump(&mut connection).unwrap();
     std::fs::write(path, sefy_core::format::encode(PASSWORD, &dumped).unwrap()).unwrap();
@@ -71,9 +59,7 @@ fn add_item_of_a_future_kind(path: &Path, title: &str) {
 
 fn vault_with_an_unknown_item(fixture: &Fixture) -> Vault {
     let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
-    vault
-        .add(NewItem::new("shed", note("combination 4815")))
-        .unwrap();
+    vault.add(NewItem::new("shed", note("combination 4815"))).unwrap();
     vault.save().unwrap();
 
     add_item_of_a_future_kind(&fixture.path, "my passport");
@@ -88,17 +74,11 @@ fn an_item_of_an_unknown_kind_is_listed_rather_than_breaking_the_listing() {
     let items = vault.list().unwrap();
     assert_eq!(items.len(), 2, "both items are listed");
 
-    let unknown = items
-        .iter()
-        .find(|item| item.title == "my passport")
-        .expect("the item from a newer sefy is in the listing");
+    let unknown =
+        items.iter().find(|item| item.title == "my passport").expect("the item from a newer sefy is in the listing");
     assert_eq!(unknown.kind, ItemKind::Unknown("passport".to_owned()));
     assert!(!unknown.kind.is_known());
-    assert_eq!(
-        unknown.kind.as_str(),
-        "passport",
-        "it keeps the name it was stored under"
-    );
+    assert_eq!(unknown.kind.as_str(), "passport", "it keeps the name it was stored under");
 }
 
 #[test]
@@ -121,21 +101,11 @@ fn reading_an_unknown_item_reports_its_kind_instead_of_guessing() {
     let fixture = fixture();
     let vault = vault_with_an_unknown_item(&fixture);
 
-    let summary = vault
-        .list()
-        .unwrap()
-        .into_iter()
-        .find(|i| i.title == "my passport")
-        .unwrap();
+    let summary = vault.list().unwrap().into_iter().find(|i| i.title == "my passport").unwrap();
     let item = vault.get(summary.id).unwrap();
 
     // It reads back as itself, carrying the name and nothing invented.
-    assert_eq!(
-        item.payload,
-        Payload::Unknown {
-            kind: "passport".to_owned()
-        }
-    );
+    assert_eq!(item.payload, Payload::Unknown { kind: "passport".to_owned() });
 }
 
 #[test]
@@ -144,10 +114,7 @@ fn an_export_carries_an_unknown_item_and_says_its_contents_are_missing() {
     let vault = vault_with_an_unknown_item(&fixture);
 
     let exported = exchange::export(&vault, Target::Sefy { history: false }).unwrap();
-    assert_eq!(
-        exported.report.unreadable, 1,
-        "the report says one came out incomplete"
-    );
+    assert_eq!(exported.report.unreadable, 1, "the report says one came out incomplete");
     let export: exchange::Export = serde_json::from_str(&exported.text).unwrap();
     assert_eq!(export.items.len(), 2, "the export holds both items");
 
@@ -157,10 +124,7 @@ fn an_export_carries_an_unknown_item_and_says_its_contents_are_missing() {
         .find(|item| item.title == "my passport")
         .expect("an export that dropped it would make the vault a trap");
     assert_eq!(unknown.kind, "passport");
-    assert!(
-        unknown.contents_not_exported,
-        "the entry must admit it is incomplete rather than look like an empty item"
-    );
+    assert!(unknown.contents_not_exported, "the entry must admit it is incomplete rather than look like an empty item");
     assert!(unknown.uuid.is_some(), "its identity travels with it");
 }
 
@@ -194,22 +158,11 @@ fn a_merge_leaves_an_unknown_item_where_it_is_and_moves_the_rest() {
     let report = merge(&mut target, &with_unknown).unwrap();
 
     assert_eq!(report.added.len(), 1, "the readable item comes across");
-    assert_eq!(
-        report.unsupported, 1,
-        "the unreadable one is reported, not copied as an empty item"
-    );
-    assert!(
-        !report.is_empty(),
-        "a merge that skipped something has not done nothing"
-    );
+    assert_eq!(report.unsupported, 1, "the unreadable one is reported, not copied as an empty item");
+    assert!(!report.is_empty(), "a merge that skipped something has not done nothing");
 
     // Nothing was invented on this side.
-    let titles: Vec<String> = target
-        .list()
-        .unwrap()
-        .into_iter()
-        .map(|i| i.title)
-        .collect();
+    let titles: Vec<String> = target.list().unwrap().into_iter().map(|i| i.title).collect();
     assert_eq!(titles, vec!["shed".to_owned()]);
 
     // And nothing was taken from the other side either.
@@ -220,23 +173,10 @@ fn a_merge_leaves_an_unknown_item_where_it_is_and_moves_the_rest() {
 fn an_unknown_item_can_be_retitled_and_retagged_but_not_rewritten() {
     let fixture = fixture();
     let mut vault = vault_with_an_unknown_item(&fixture);
-    let id = vault
-        .list()
-        .unwrap()
-        .into_iter()
-        .find(|i| i.title == "my passport")
-        .unwrap()
-        .id;
+    let id = vault.list().unwrap().into_iter().find(|i| i.title == "my passport").unwrap().id;
 
     // Title and tags live beside the contents, so they are still editable.
-    vault
-        .update(
-            id,
-            Some("my travel passport".to_owned()),
-            None,
-            Some(vec!["wallet".to_owned()]),
-        )
-        .unwrap();
+    vault.update(id, Some("my travel passport".to_owned()), None, Some(vec!["wallet".to_owned()])).unwrap();
     vault.save().unwrap();
 
     let reopened = Vault::open(&fixture.path, PASSWORD).unwrap();
@@ -248,18 +188,8 @@ fn an_unknown_item_can_be_retitled_and_retagged_but_not_rewritten() {
     // Replacing the contents is refused: this build cannot read what is there
     // and must not write over it.
     let mut vault = Vault::open(&fixture.path, PASSWORD).unwrap();
-    let refused = vault.update(
-        id,
-        None,
-        Some(Payload::Unknown {
-            kind: "passport".to_owned(),
-        }),
-        None,
-    );
-    assert!(
-        refused.is_err(),
-        "writing an unknown payload must be refused"
-    );
+    let refused = vault.update(id, None, Some(Payload::Unknown { kind: "passport".to_owned() }), None);
+    assert!(refused.is_err(), "writing an unknown payload must be refused");
 }
 
 #[test]
@@ -297,10 +227,7 @@ fn an_entry_of_an_unknown_kind_is_skipped_even_without_the_missing_contents_flag
     }"#;
 
     let export: exchange::Export = serde_json::from_str(json).unwrap();
-    assert!(
-        !export.items[1].contents_not_exported,
-        "the point of this case is that the flag is absent"
-    );
+    assert!(!export.items[1].contents_not_exported, "the point of this case is that the flag is absent");
 
     let fixture = fixture();
     let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();

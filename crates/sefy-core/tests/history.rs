@@ -14,55 +14,27 @@ struct Fixture {
 fn fixture() -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("notes.bak");
-    Fixture {
-        _directory: directory,
-        path,
-    }
+    Fixture { _directory: directory, path }
 }
 
 fn login(password: &str, url: &str) -> Payload {
     Payload::fields(
         ItemKind::Login,
-        [
-            Field::public("login", "ada"),
-            Field::secret("password", password),
-            Field::public("url", url),
-        ],
+        [Field::public("login", "ada"), Field::secret("password", password), Field::public("url", url)],
     )
 }
 
 fn note(text: &str) -> Payload {
-    Payload::Note {
-        text: text.to_owned(),
-    }
+    Payload::Note { text: text.to_owned() }
 }
 
 /// A vault with one login, its password changed twice.
 fn changed_twice(fixture: &Fixture) -> (Vault, i64) {
     let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
     vault.set_device(Some("desk".to_owned()));
-    let id = vault
-        .add(NewItem::new(
-            "mail",
-            login("first", "https://mail.example.com"),
-        ))
-        .unwrap();
-    vault
-        .update(
-            id,
-            None,
-            Some(login("second", "https://mail.example.com")),
-            None,
-        )
-        .unwrap();
-    vault
-        .update(
-            id,
-            None,
-            Some(login("third", "https://new.example.com")),
-            None,
-        )
-        .unwrap();
+    let id = vault.add(NewItem::new("mail", login("first", "https://mail.example.com"))).unwrap();
+    vault.update(id, None, Some(login("second", "https://mail.example.com")), None).unwrap();
+    vault.update(id, None, Some(login("third", "https://new.example.com")), None).unwrap();
     vault.save().unwrap();
     (vault, id)
 }
@@ -77,10 +49,7 @@ fn an_edit_keeps_what_it_replaced() {
     let (vault, id) = changed_twice(&fixture);
 
     let history = vault.history(id).unwrap();
-    let passwords: Vec<&str> = history
-        .iter()
-        .map(|version| password(&version.payload))
-        .collect();
+    let passwords: Vec<&str> = history.iter().map(|version| password(&version.payload)).collect();
     assert_eq!(passwords, ["first", "second", "third"], "oldest first");
 
     let seqs: Vec<i64> = history.iter().map(|version| version.seq).collect();
@@ -89,9 +58,7 @@ fn an_edit_keeps_what_it_replaced() {
     assert!(!history[0].current && !history[1].current);
     assert!(history.iter().all(|version| !version.conflict));
     assert!(
-        history
-            .iter()
-            .all(|version| version.device.as_deref() == Some("desk")),
+        history.iter().all(|version| version.device.as_deref() == Some("desk")),
         "each version says where it was written"
     );
     assert_eq!(vault.earlier_versions(id).unwrap(), 2);
@@ -114,19 +81,11 @@ fn every_version_has_an_identity_of_its_own() {
     let (vault, id) = changed_twice(&fixture);
     let history = vault.history(id).unwrap();
 
-    let mut identities: Vec<&str> = history
-        .iter()
-        .map(|version| version.uuid.as_str())
-        .collect();
+    let mut identities: Vec<&str> = history.iter().map(|version| version.uuid.as_str()).collect();
     identities.sort_unstable();
     identities.dedup();
     assert_eq!(identities.len(), 3);
-    assert!(
-        identities
-            .iter()
-            .all(|uuid| *uuid != vault.summary(id).unwrap().uuid),
-        "a version is not the item"
-    );
+    assert!(identities.iter().all(|uuid| *uuid != vault.summary(id).unwrap().uuid), "a version is not the item");
 }
 
 #[test]
@@ -136,14 +95,7 @@ fn a_new_title_or_new_tags_make_no_version() {
     let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
     let id = vault.add(NewItem::new("shed", note("4815"))).unwrap();
 
-    vault
-        .update(
-            id,
-            Some("garden shed".to_owned()),
-            None,
-            Some(vec!["home".to_owned()]),
-        )
-        .unwrap();
+    vault.update(id, Some("garden shed".to_owned()), None, Some(vec!["home".to_owned()])).unwrap();
 
     assert_eq!(vault.history(id).unwrap().len(), 1);
     assert_eq!(vault.earlier_versions(id).unwrap(), 0);
@@ -173,15 +125,8 @@ fn a_restore_brings_back_the_whole_contents_and_can_itself_be_undone() {
 
     let history = vault.history(id).unwrap();
     assert_eq!(history.len(), 4, "the restore is a version of its own");
-    assert_eq!(
-        password(&history[2].payload),
-        "third",
-        "what it replaced is kept"
-    );
-    assert_ne!(
-        history[3].uuid, first,
-        "a restore writes a new version rather than reviving the old one"
-    );
+    assert_eq!(password(&history[2].payload), "third", "what it replaced is kept");
+    assert_ne!(history[3].uuid, first, "a restore writes a new version rather than reviving the old one");
     assert_eq!(history[3].seq, 4);
 }
 
@@ -200,29 +145,21 @@ fn a_restored_field_comes_back_alone() {
         "https://new.example.com",
         "the other fields keep their current values"
     );
-    assert!(
-        current.field("password").unwrap().secret,
-        "and secrecy comes back with the value"
-    );
+    assert!(current.field("password").unwrap().secret, "and secrecy comes back with the value");
 }
 
 #[test]
 fn a_field_the_record_no_longer_has_comes_back_at_the_end() {
     let fixture = fixture();
     let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
-    let id = vault
-        .add(NewItem::new("mail", login("s3cret", "https://example.com")))
-        .unwrap();
+    let id = vault.add(NewItem::new("mail", login("s3cret", "https://example.com"))).unwrap();
     vault
         .update(
             id,
             None,
             Some(Payload::fields(
                 ItemKind::Login,
-                [
-                    Field::public("login", "ada"),
-                    Field::secret("password", "s3cret"),
-                ],
+                [Field::public("login", "ada"), Field::secret("password", "s3cret")],
             )),
             None,
         )
@@ -253,11 +190,7 @@ fn a_field_the_version_did_not_have_is_refused_with_what_it_did_have() {
         }
         other => panic!("expected FieldNotInVersion, got {other:?}"),
     }
-    assert_eq!(
-        vault.history(id).unwrap().len(),
-        3,
-        "a refused restore writes nothing"
-    );
+    assert_eq!(vault.history(id).unwrap().len(), 3, "a refused restore writes nothing");
 }
 
 #[test]
@@ -277,9 +210,7 @@ fn a_version_that_is_not_there_is_named_as_missing() {
     let fixture = fixture();
     let (mut vault, id) = changed_twice(&fixture);
 
-    let error = vault
-        .restore(id, "00000000-0000-4000-8000-000000000000", None)
-        .unwrap_err();
+    let error = vault.restore(id, "00000000-0000-4000-8000-000000000000", None).unwrap_err();
     assert!(matches!(error, Error::VersionNotFound { .. }), "{error:?}");
 }
 
@@ -303,10 +234,7 @@ fn a_note_is_restored_whole_and_never_by_field() {
     vault.update(id, None, Some(note("two")), None).unwrap();
     let first = vault.history(id).unwrap()[0].uuid.clone();
 
-    assert!(matches!(
-        vault.restore(id, &first, Some("text")),
-        Err(Error::FieldNotInVersion { .. })
-    ));
+    assert!(matches!(vault.restore(id, &first, Some("text")), Err(Error::FieldNotInVersion { .. })));
     vault.restore(id, &first, None).unwrap();
     assert_eq!(vault.get(id).unwrap().payload, note("one"));
 }
@@ -323,9 +251,7 @@ fn removing_an_item_removes_its_history() {
     let sealed = std::fs::read(&fixture.path).unwrap();
     let database = sefy_core::format::decode(PASSWORD, &sealed).unwrap();
     let connection = sefy_core::db::load(&database).unwrap();
-    let left: i64 = connection
-        .query_row("SELECT COUNT(*) FROM versions", [], |row| row.get(0))
-        .unwrap();
+    let left: i64 = connection.query_row("SELECT COUNT(*) FROM versions", [], |row| row.get(0)).unwrap();
     assert_eq!(left, 0);
 }
 
@@ -337,35 +263,18 @@ fn an_old_value_is_not_something_to_find_an_item_by() {
     let fixture = fixture();
     let (vault, _) = changed_twice(&fixture);
 
-    assert!(
-        vault
-            .search(&Query::all().text("mail.example.com"))
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(
-        vault
-            .search(&Query::all().text("new.example.com"))
-            .unwrap()
-            .len(),
-        1
-    );
+    assert!(vault.search(&Query::all().text("mail.example.com")).unwrap().is_empty());
+    assert_eq!(vault.search(&Query::all().text("new.example.com")).unwrap().len(), 1);
 }
 
 #[test]
 fn history_never_reaches_the_disk_in_the_clear() {
     let fixture = fixture();
     let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
-    let id = vault
-        .add(NewItem::new("shed", note("OLDSECRETVALUE")))
-        .unwrap();
+    let id = vault.add(NewItem::new("shed", note("OLDSECRETVALUE"))).unwrap();
     vault.update(id, None, Some(note("new")), None).unwrap();
     vault.save().unwrap();
 
     let file = std::fs::read(&fixture.path).unwrap();
-    assert!(
-        !file
-            .windows(b"OLDSECRETVALUE".len())
-            .any(|window| window == b"OLDSECRETVALUE")
-    );
+    assert!(!file.windows(b"OLDSECRETVALUE".len()).any(|window| window == b"OLDSECRETVALUE"));
 }

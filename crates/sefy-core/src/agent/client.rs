@@ -27,12 +27,7 @@ pub struct Client {
 impl Client {
     /// Whoever sits in `seat`; `None` when there is nowhere it could listen.
     pub fn of(seat: Seat) -> Option<Self> {
-        Some(Self {
-            seat,
-            address: Address::of(seat)?,
-            patience: PATIENCE,
-            looking: false,
-        })
+        Some(Self { seat, address: Address::of(seat)?, patience: PATIENCE, looking: false })
     }
 
     /// This, only looking: the keys it asks for do not count as anyone using
@@ -78,11 +73,7 @@ impl Client {
 
 impl KeySource for Client {
     fn key_for(&self, salt: &[u8; SALT_LEN]) -> Result<DerivedKey> {
-        let request = if self.looking {
-            Request::Peek(*salt)
-        } else {
-            Request::Key(*salt)
-        };
+        let request = if self.looking { Request::Peek(*salt) } else { Request::Key(*salt) };
         match self.ask(&request) {
             Some(Answer::Key(key)) => Ok(key),
             _ => Err(Error::KeysGone),

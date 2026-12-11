@@ -44,21 +44,13 @@ pub struct Expiry {
 impl Expiry {
     /// A day: the last one it works.
     pub fn day(year: i64, month: u32, day: u32) -> Option<Self> {
-        let date = Self {
-            year,
-            month,
-            day: Some(day),
-        };
+        let date = Self { year, month, day: Some(day) };
         date.is_real().then_some(date)
     }
 
     /// A month: it works through the last day of it.
     pub fn month(year: i64, month: u32) -> Option<Self> {
-        let date = Self {
-            year,
-            month,
-            day: None,
-        };
+        let date = Self { year, month, day: None };
         date.is_real().then_some(date)
     }
 
@@ -69,14 +61,10 @@ impl Expiry {
     pub fn parse(text: &str) -> Option<Self> {
         let text = text.trim();
         match text.len() {
-            10 if text.as_bytes()[4] == b'-' && text.as_bytes()[7] == b'-' => Self::day(
-                digits(&text[..4])?,
-                digits(&text[5..7])?,
-                digits(&text[8..])?,
-            ),
-            7 if text.as_bytes()[4] == b'-' => {
-                Self::month(digits(&text[..4])?, digits(&text[5..])?)
+            10 if text.as_bytes()[4] == b'-' && text.as_bytes()[7] == b'-' => {
+                Self::day(digits(&text[..4])?, digits(&text[5..7])?, digits(&text[8..])?)
             }
+            7 if text.as_bytes()[4] == b'-' => Self::month(digits(&text[..4])?, digits(&text[5..])?),
             _ => None,
         }
     }
@@ -98,10 +86,7 @@ impl Expiry {
                 4 => digits(year),
                 _ => None,
             };
-            let month: Option<u32> = (1..=2)
-                .contains(&month.len())
-                .then(|| digits(month))
-                .flatten();
+            let month: Option<u32> = (1..=2).contains(&month.len()).then(|| digits(month)).flatten();
             if let (Some(year), Some(month)) = (year, month)
                 && let Some(date) = Self::month(year, month)
             {
@@ -161,9 +146,7 @@ impl Expiry {
     fn is_real(&self) -> bool {
         (1000..=9999).contains(&self.year)
             && (1..=12).contains(&self.month)
-            && self
-                .day
-                .is_none_or(|day| day >= 1 && day <= days_in_month(self.year, self.month))
+            && self.day.is_none_or(|day| day >= 1 && day <= days_in_month(self.year, self.month))
     }
 }
 
@@ -215,9 +198,7 @@ pub(crate) fn upgrade_legacy(kind: &ItemKind, fields: &mut [Field]) {
     if *kind != ItemKind::Card || fields.iter().any(|field| field.name == FIELD) {
         return;
     }
-    if let Some(field) = fields
-        .iter_mut()
-        .find(|field| field.name == LEGACY_CARD_NAME)
+    if let Some(field) = fields.iter_mut().find(|field| field.name == LEGACY_CARD_NAME)
         && let Ok(date) = Expiry::read(&field.value)
     {
         field.name = FIELD.to_owned();
@@ -235,11 +216,7 @@ fn digits<T: std::str::FromStr>(text: &str) -> Option<T> {
 }
 
 fn days_in_month(year: i64, month: u32) -> u32 {
-    let next = if month == 12 {
-        days_from_civil(year + 1, 1, 1)
-    } else {
-        days_from_civil(year, month + 1, 1)
-    };
+    let next = if month == 12 { days_from_civil(year + 1, 1, 1) } else { days_from_civil(year, month + 1, 1) };
     (next - days_from_civil(year, month, 1)) as u32
 }
 
@@ -273,30 +250,15 @@ mod tests {
     #[test]
     fn a_moment_becomes_the_day_it_falls_on() {
         assert_eq!(normalize("2027-01-31T18:00:00Z").unwrap(), "2027-01-31");
-        assert_eq!(
-            normalize("2027-02-01T01:00:00+02:00").unwrap(),
-            "2027-01-31"
-        );
+        assert_eq!(normalize("2027-02-01T01:00:00+02:00").unwrap(), "2027-01-31");
     }
 
     #[test]
     fn what_is_not_a_date_is_refused_rather_than_guessed_at() {
-        for text in [
-            "",
-            "next spring",
-            "2029",
-            "13/29",
-            "00/29",
-            "03/04/2027",
-            "2027-02-30",
-            "2027-13",
-            "27-01-31",
-            "03/123",
-        ] {
-            assert!(
-                matches!(Expiry::read(text), Err(Error::UnreadableExpiry(_))),
-                "{text:?}"
-            );
+        for text in
+            ["", "next spring", "2029", "13/29", "00/29", "03/04/2027", "2027-02-30", "2027-13", "27-01-31", "03/123"]
+        {
+            assert!(matches!(Expiry::read(text), Err(Error::UnreadableExpiry(_))), "{text:?}");
         }
         // The strict reading takes only what sefy stores.
         assert_eq!(Expiry::parse("03/29"), None);
@@ -331,10 +293,7 @@ mod tests {
         }
         // A month goes out as its last day.
         let month = date("2029-03");
-        assert_eq!(
-            Expiry::ending_at(month.ends_at()).unwrap().to_string(),
-            "2029-03-31"
-        );
+        assert_eq!(Expiry::ending_at(month.ends_at()).unwrap().to_string(), "2029-03-31");
         // A moment in the middle of a day is that day.
         let noon = days_from_civil(2027, 1, 31) * DAY + 12 * 3600;
         assert_eq!(Expiry::ending_at(noon).unwrap().to_string(), "2027-01-31");
@@ -342,21 +301,14 @@ mod tests {
 
     #[test]
     fn a_record_states_a_date_or_something_that_is_not_one() {
-        let token = Payload::fields(
-            ItemKind::ApiToken,
-            [
-                Field::secret("token", "t"),
-                Field::public(FIELD, "2027-01-31"),
-            ],
-        );
+        let token =
+            Payload::fields(ItemKind::ApiToken, [Field::secret("token", "t"), Field::public(FIELD, "2027-01-31")]);
         assert_eq!(of(&token), Some(Stated::Date(date("2027-01-31"))));
 
         let odd = Payload::fields(ItemKind::ApiToken, [Field::public(FIELD, "never")]);
         assert_eq!(of(&odd), Some(Stated::Unreadable("never")));
 
-        let note = Payload::Note {
-            text: "expires: 2027-01-31".to_owned(),
-        };
+        let note = Payload::Note { text: "expires: 2027-01-31".to_owned() };
         assert_eq!(of(&note), None);
     }
 
@@ -399,10 +351,7 @@ mod tests {
         assert_eq!(fields[0].name, LEGACY_CARD_NAME);
 
         // Nor is a card's own new field overwritten by an old one beside it.
-        let mut fields = vec![
-            Field::public(FIELD, "2030-05"),
-            Field::public(LEGACY_CARD_NAME, "01/29"),
-        ];
+        let mut fields = vec![Field::public(FIELD, "2030-05"), Field::public(LEGACY_CARD_NAME, "01/29")];
         upgrade_legacy(&ItemKind::Card, &mut fields);
         assert_eq!(fields[0].value, "2030-05");
         assert_eq!(fields[1].name, LEGACY_CARD_NAME);

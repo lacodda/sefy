@@ -25,10 +25,7 @@ const PASSWORD: &[u8] = b"correct horse battery staple";
 
 /// Copies the fixture somewhere writable, leaving the checked-in file alone.
 fn fixture_copy() -> (tempfile::TempDir, PathBuf) {
-    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join("fixtures")
-        .join("vault-v0.6.0.blob");
+    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("vault-v0.6.0.blob");
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("notes.bak");
     fs::copy(&source, &path).unwrap();
@@ -46,12 +43,7 @@ fn fields_of(vault: &Vault, title: &str) -> Vec<Field> {
 
 /// Looks up one field's value.
 fn value_of(fields: &[Field], name: &str) -> String {
-    fields
-        .iter()
-        .find(|field| field.name == name)
-        .unwrap_or_else(|| panic!("no field named {name:?}"))
-        .value
-        .clone()
+    fields.iter().find(|field| field.name == name).unwrap_or_else(|| panic!("no field named {name:?}")).value.clone()
 }
 
 #[test]
@@ -124,10 +116,7 @@ fn a_migrated_vault_still_takes_new_items() {
             "visa",
             Payload::fields(
                 ItemKind::Card,
-                [
-                    Field::secret("number", "4111111111111111"),
-                    Field::public("expiry", "01/29"),
-                ],
+                [Field::secret("number", "4111111111111111"), Field::public("expiry", "01/29")],
             ),
         ))
         .unwrap();
@@ -137,10 +126,7 @@ fn a_migrated_vault_still_takes_new_items() {
     assert_eq!(reopened.list().unwrap().len(), 4);
     // Written under the name a card's date had up to 0.14.0, read under the
     // one it has now.
-    assert_eq!(
-        value_of(&fields_of(&reopened, "visa"), "expires"),
-        "2029-01"
-    );
+    assert_eq!(value_of(&fields_of(&reopened, "visa"), "expires"), "2029-01");
 }
 
 #[test]
@@ -172,12 +158,7 @@ fn insert_credential_the_old_way(path: &Path, title: &str, login: &str, password
 
     let mut connection = rusqlite::Connection::open_in_memory().unwrap();
     connection
-        .deserialize_read_exact(
-            rusqlite::MAIN_DB,
-            std::io::Cursor::new(&database[..]),
-            database.len(),
-            false,
-        )
+        .deserialize_read_exact(rusqlite::MAIN_DB, std::io::Cursor::new(&database[..]), database.len(), false)
         .unwrap();
 
     connection
@@ -232,26 +213,12 @@ fn an_edit_is_not_undone_by_the_row_the_old_build_left_behind() {
     let mut vault = Vault::open(&path, PASSWORD).unwrap();
     let id = vault.resolve("mail").unwrap().id;
     let mut fields = fields_of(&vault, "mail");
-    fields
-        .iter_mut()
-        .find(|field| field.name == "password")
-        .unwrap()
-        .value = "changed".to_owned();
-    vault
-        .update(
-            id,
-            None,
-            Some(Payload::fields(ItemKind::Login, fields)),
-            None,
-        )
-        .unwrap();
+    fields.iter_mut().find(|field| field.name == "password").unwrap().value = "changed".to_owned();
+    vault.update(id, None, Some(Payload::fields(ItemKind::Login, fields)), None).unwrap();
     vault.save().unwrap();
 
     let reopened = Vault::open(&path, PASSWORD).unwrap();
-    assert_eq!(
-        value_of(&fields_of(&reopened, "mail"), "password"),
-        "changed"
-    );
+    assert_eq!(value_of(&fields_of(&reopened, "mail"), "password"), "changed");
 }
 
 #[test]
@@ -268,27 +235,18 @@ fn the_migration_leaves_no_readable_copy_behind_for_an_older_build() {
     let database = sefy_core::format::decode(PASSWORD, &sealed).unwrap();
     let mut connection = rusqlite::Connection::open_in_memory().unwrap();
     connection
-        .deserialize_read_exact(
-            rusqlite::MAIN_DB,
-            std::io::Cursor::new(&database[..]),
-            database.len(),
-            false,
-        )
+        .deserialize_read_exact(rusqlite::MAIN_DB, std::io::Cursor::new(&database[..]), database.len(), false)
         .unwrap();
 
-    let left_behind: i64 = connection
-        .query_row("SELECT COUNT(*) FROM credentials", [], |row| row.get(0))
-        .unwrap();
+    let left_behind: i64 = connection.query_row("SELECT COUNT(*) FROM credentials", [], |row| row.get(0)).unwrap();
     assert_eq!(left_behind, 0, "no secret may stay in the pre-0.7.0 table");
 
     // The table itself stays, so an older build's own writes still land
     // somewhere this build will pick them up rather than failing outright.
     let table_survives: bool = connection
-        .query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'credentials'",
-            [],
-            |row| row.get::<_, i64>(0),
-        )
+        .query_row("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'credentials'", [], |row| {
+            row.get::<_, i64>(0)
+        })
         .unwrap()
         == 1;
     assert!(table_survives);
@@ -309,10 +267,7 @@ mod version_four {
 
     /// Copies the 0.7.1 fixture somewhere writable.
     fn fixture_copy() -> (tempfile::TempDir, PathBuf) {
-        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests")
-            .join("fixtures")
-            .join("vault-v0.7.1.blob");
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("vault-v0.7.1.blob");
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("notes.bak");
         fs::copy(&source, &path).unwrap();
@@ -324,15 +279,9 @@ mod version_four {
         let (_directory, path) = fixture_copy();
         let vault = Vault::open(&path, PASSWORD).unwrap();
 
-        let titles: Vec<String> = vault
-            .list()
-            .unwrap()
-            .into_iter()
-            .map(|item| item.title)
-            .collect();
+        let titles: Vec<String> = vault.list().unwrap().into_iter().map(|item| item.title).collect();
         assert!(
-            titles.contains(&"a note from 0.7.1".to_owned())
-                && titles.contains(&"a login from 0.7.1".to_owned()),
+            titles.contains(&"a note from 0.7.1".to_owned()) && titles.contains(&"a login from 0.7.1".to_owned()),
             "both items survived the migration: {titles:?}"
         );
     }
@@ -354,11 +303,7 @@ mod version_four {
         let (_directory, path) = fixture_copy();
 
         let before = Vault::open(&path, PASSWORD).unwrap().stats().unwrap();
-        assert_eq!(
-            before.schema,
-            sefy_core::db::SCHEMA_VERSION,
-            "opening brings the schema up to date"
-        );
+        assert_eq!(before.schema, sefy_core::db::SCHEMA_VERSION, "opening brings the schema up to date");
         assert_eq!(before.items, 2);
 
         let mut vault = Vault::open(&path, PASSWORD).unwrap();
@@ -397,16 +342,7 @@ mod version_four {
         let id = vault.resolve("a note from 0.7.1").unwrap().id;
         let written_then = vault.get(id).unwrap().payload;
 
-        vault
-            .update(
-                id,
-                None,
-                Some(sefy_core::Payload::Note {
-                    text: "rewritten".to_owned(),
-                }),
-                None,
-            )
-            .unwrap();
+        vault.update(id, None, Some(sefy_core::Payload::Note { text: "rewritten".to_owned() }), None).unwrap();
         vault.save().unwrap();
 
         let reopened = Vault::open(&path, PASSWORD).unwrap();
@@ -424,15 +360,8 @@ mod version_four {
 
         assert_eq!(stats.items, 2);
         assert_eq!(stats.tags, 1, "both items carry the one tag");
-        let kinds: Vec<&str> = stats
-            .by_kind
-            .iter()
-            .map(|(kind, _)| kind.as_str())
-            .collect();
-        assert!(
-            kinds.contains(&"note") && kinds.contains(&"login"),
-            "both kinds are counted: {kinds:?}"
-        );
+        let kinds: Vec<&str> = stats.by_kind.iter().map(|(kind, _)| kind.as_str()).collect();
+        assert!(kinds.contains(&"note") && kinds.contains(&"login"), "both kinds are counted: {kinds:?}");
     }
 }
 
@@ -450,9 +379,7 @@ mod version_five {
     use std::path::Path;
 
     fn note(text: &str) -> Payload {
-        Payload::Note {
-            text: text.to_owned(),
-        }
+        Payload::Note { text: text.to_owned() }
     }
 
     /// Runs `sql` against the vault file as an older build would: the database
@@ -463,16 +390,9 @@ mod version_five {
         let database = sefy_core::format::decode(PASSWORD, &sealed).unwrap();
         let mut connection = rusqlite::Connection::open_in_memory().unwrap();
         connection
-            .deserialize_read_exact(
-                rusqlite::MAIN_DB,
-                std::io::Cursor::new(&database[..]),
-                database.len(),
-                false,
-            )
+            .deserialize_read_exact(rusqlite::MAIN_DB, std::io::Cursor::new(&database[..]), database.len(), false)
             .unwrap();
-        connection
-            .execute_batch("PRAGMA foreign_keys = ON;")
-            .unwrap();
+        connection.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
         connection.execute_batch(sql).unwrap();
         let bytes = connection.serialize(rusqlite::MAIN_DB).unwrap().to_vec();
         fs::write(path, sefy_core::format::encode(PASSWORD, &bytes).unwrap()).unwrap();
@@ -514,10 +434,7 @@ mod version_five {
         // happen is losing the history this build already kept, or failing to
         // open the vault over it.
         let (_directory, path, id) = migrated();
-        as_an_older_build(
-            &path,
-            &format!("UPDATE notes SET text = 'three' WHERE item_id = {id};"),
-        );
+        as_an_older_build(&path, &format!("UPDATE notes SET text = 'three' WHERE item_id = {id};"));
 
         let vault = Vault::open(&path, PASSWORD).unwrap();
         assert_eq!(vault.get(id).unwrap().payload, note("three"));
@@ -537,9 +454,7 @@ mod version_five {
         let sealed = fs::read(&path).unwrap();
         let database = sefy_core::format::decode(PASSWORD, &sealed).unwrap();
         let connection = sefy_core::db::load(&database).unwrap();
-        let left: i64 = connection
-            .query_row("SELECT COUNT(*) FROM versions", [], |row| row.get(0))
-            .unwrap();
+        let left: i64 = connection.query_row("SELECT COUNT(*) FROM versions", [], |row| row.get(0)).unwrap();
         assert_eq!(left, 0);
     }
 }
@@ -555,10 +470,7 @@ mod migrated_apart {
 
     #[test]
     fn copies_migrated_separately_merge_an_edit_without_a_conflict() {
-        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("tests")
-            .join("fixtures")
-            .join("vault-v0.7.1.blob");
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("vault-v0.7.1.blob");
         let directory = tempfile::tempdir().unwrap();
         let here = directory.path().join("here.bak");
         let there = directory.path().join("there.bak");
@@ -569,14 +481,7 @@ mod migrated_apart {
         let mut theirs = Vault::open(&there, PASSWORD).unwrap();
         let their_id = theirs.resolve("a note from 0.7.1").unwrap().id;
         theirs
-            .update(
-                their_id,
-                None,
-                Some(Payload::Note {
-                    text: "edited after the upgrade".to_owned(),
-                }),
-                None,
-            )
+            .update(their_id, None, Some(Payload::Note { text: "edited after the upgrade".to_owned() }), None)
             .unwrap();
         theirs.save().unwrap();
 
@@ -586,10 +491,6 @@ mod migrated_apart {
         assert!(report.conflicts.is_empty(), "{report:?}");
         assert_eq!(report.updated.len(), 1);
         let id = mine.resolve("a note from 0.7.1").unwrap().id;
-        assert_eq!(
-            mine.history(id).unwrap().len(),
-            2,
-            "the contents from before are one version, not two"
-        );
+        assert_eq!(mine.history(id).unwrap().len(), 2, "the contents from before are one version, not two");
     }
 }

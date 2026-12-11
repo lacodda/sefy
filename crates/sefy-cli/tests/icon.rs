@@ -48,10 +48,7 @@ struct Entry {
 /// than a panic in a parser would.
 fn entries(ico: &[u8]) -> Vec<Entry> {
     // Header: reserved (2), type (2), count (2). Then 16 bytes per entry.
-    let Some(count) = ico
-        .get(4..6)
-        .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]) as usize)
-    else {
+    let Some(count) = ico.get(4..6).map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]) as usize) else {
         return Vec::new();
     };
 
@@ -62,21 +59,13 @@ fn entries(ico: &[u8]) -> Vec<Entry> {
             break;
         };
         // A zero width means 256: the field is one byte and 256 does not fit.
-        let size = if entry[0] == 0 {
-            256
-        } else {
-            u32::from(entry[0])
-        };
+        let size = if entry[0] == 0 { 256 } else { u32::from(entry[0]) };
         let length = u32::from_le_bytes([entry[8], entry[9], entry[10], entry[11]]) as usize;
         let offset = u32::from_le_bytes([entry[12], entry[13], entry[14], entry[15]]) as usize;
         if ico.len() < offset + length {
             continue;
         }
-        out.push(Entry {
-            size,
-            offset,
-            length,
-        });
+        out.push(Entry { size, offset, length });
     }
     out
 }
@@ -108,10 +97,7 @@ fn level_of(image: &image::RgbaImage) -> Level {
     let (width, height) = image.dimensions();
     let brightness = |x: u32, y: u32| {
         let pixel = image.get_pixel(x, y).0;
-        assert!(
-            pixel[3] > 40,
-            "the image is transparent at {x},{y}, where the tile should be"
-        );
+        assert!(pixel[3] > 40, "the image is transparent at {x},{y}, where the tile should be");
         u32::from(pixel[0]) + u32::from(pixel[1]) + u32::from(pixel[2])
     };
 
@@ -121,11 +107,7 @@ fn level_of(image: &image::RgbaImage) -> Level {
         return Level::Small;
     }
     // Measured: 253 on a dot, 98 on bare plate.
-    if brightness(width / 2, height * 2 / 3) > 170 {
-        Level::Large
-    } else {
-        Level::Medium
-    }
+    if brightness(width / 2, height * 2 / 3) > 170 { Level::Large } else { Level::Medium }
 }
 
 /// Decode one entry.
@@ -141,11 +123,7 @@ fn decode(entry: &Entry) -> image::RgbaImage {
 fn the_embedded_icon_has_images() {
     let entries = entries(ICO);
     assert!(!entries.is_empty(), "icon.ico gave no images");
-    assert_eq!(
-        u16::from_le_bytes([ICO[2], ICO[3]]),
-        1,
-        "icon.ico is not an icon resource"
-    );
+    assert_eq!(u16::from_le_bytes([ICO[2], ICO[3]]), 1, "icon.ico is not an icon resource");
     for entry in &entries {
         assert!(entry.length > 0, "the {}px image is empty", entry.size);
     }
@@ -161,13 +139,7 @@ fn the_embedded_icon_has_images() {
 fn every_size_carries_the_level_that_reads_at_it() {
     for entry in entries(ICO) {
         let image = decode(&entry);
-        assert_eq!(
-            image.width(),
-            entry.size,
-            "the {}px entry holds a {}px image",
-            entry.size,
-            image.width()
-        );
+        assert_eq!(image.width(), entry.size, "the {}px entry holds a {}px image", entry.size, image.width());
 
         let wanted = match entry.size {
             ..=27 => Level::Small,
@@ -210,9 +182,7 @@ fn the_largest_image_comes_first() {
 fn all_three_masters_reach_the_icon() {
     let levels: Vec<Level> = entries(ICO).iter().map(|e| level_of(&decode(e))).collect();
     assert!(
-        levels.contains(&Level::Small)
-            && levels.contains(&Level::Medium)
-            && levels.contains(&Level::Large),
+        levels.contains(&Level::Small) && levels.contains(&Level::Medium) && levels.contains(&Level::Large),
         "icon.ico does not carry all three levels of the mark: {levels:?}"
     );
 }
@@ -245,15 +215,10 @@ fn the_docs_site_carries_the_same_mark_as_the_repository() {
     for (site, repo) in [
         ("docs/src/assets/logo.svg", "assets/logo.svg"),
         ("docs/public/favicon.svg", "assets/logo-s.svg"),
-        (
-            "docs/public/apple-touch-icon.png",
-            "assets/apple-touch-icon.png",
-        ),
+        ("docs/public/apple-touch-icon.png", "assets/apple-touch-icon.png"),
     ] {
-        let from_site = std::fs::read(repo_root().join(site))
-            .unwrap_or_else(|e| panic!("cannot read {site}: {e}"));
-        let from_repo = std::fs::read(repo_root().join(repo))
-            .unwrap_or_else(|e| panic!("cannot read {repo}: {e}"));
+        let from_site = std::fs::read(repo_root().join(site)).unwrap_or_else(|e| panic!("cannot read {site}: {e}"));
+        let from_repo = std::fs::read(repo_root().join(repo)).unwrap_or_else(|e| panic!("cannot read {repo}: {e}"));
         assert!(
             from_site == from_repo,
             "{site} differs from {repo}; the docs site shows a different mark \

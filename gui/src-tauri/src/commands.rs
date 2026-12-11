@@ -8,10 +8,9 @@
 use crate::clip::Clip;
 use crate::session::{self, Handover, Session};
 use crate::wire::{
-    Copied, Draft, Edit, Failure, FailureKind, Filter, Forms, ItemCard, ItemRow, Opening,
-    PasswordChanged, PasswordStrength, Policy, Recipe, Revealed, Saved, Shortcut, TagCount,
-    Transfer, Transport, Transports, Underway, VaultStatus, VersionRow, WipeOutcome, WipePart,
-    WipePreview, Worth,
+    Copied, Draft, Edit, Failure, FailureKind, Filter, Forms, ItemCard, ItemRow, Opening, PasswordChanged,
+    PasswordStrength, Policy, Recipe, Revealed, Saved, Shortcut, TagCount, Transfer, Transport, Transports, Underway,
+    VaultStatus, VersionRow, WipeOutcome, WipePart, WipePreview, Worth,
 };
 use sefy_core::agent::{Client, Seat};
 use std::path::PathBuf;
@@ -38,15 +37,10 @@ pub fn take_handover(handover: State<'_, Handover>) -> Option<String> {
 /// does the system keep a note of it afterwards — see [`crate::pick`].
 #[tauri::command]
 pub async fn choose_file(app: AppHandle, near: Option<String>) -> Option<String> {
-    let folder = near
-        .map(PathBuf::from)
-        .and_then(|path| path.parent().map(PathBuf::from))
-        .filter(|folder| folder.is_dir());
+    let folder =
+        near.map(PathBuf::from).and_then(|path| path.parent().map(PathBuf::from)).filter(|folder| folder.is_dir());
     #[cfg(windows)]
-    let owner = app
-        .get_webview_window("main")
-        .and_then(|window| window.hwnd().ok())
-        .map(|handle| handle.0 as isize);
+    let owner = app.get_webview_window("main").and_then(|window| window.hwnd().ok()).map(|handle| handle.0 as isize);
 
     tauri::async_runtime::spawn_blocking(move || {
         #[cfg(windows)]
@@ -71,10 +65,7 @@ pub async fn choose_file(app: AppHandle, near: Option<String>) -> Option<String>
 pub async fn save_file(app: AppHandle, id: i64) -> Result<Option<Saved>, Failure> {
     let name = app.state::<Session>().file_name(id)?;
     #[cfg(windows)]
-    let owner = app
-        .get_webview_window("main")
-        .and_then(|window| window.hwnd().ok())
-        .map(|handle| handle.0 as isize);
+    let owner = app.get_webview_window("main").and_then(|window| window.hwnd().ok()).map(|handle| handle.0 as isize);
 
     worker(app, move |app| {
         #[cfg(windows)]
@@ -85,10 +76,7 @@ pub async fn save_file(app: AppHandle, id: i64) -> Result<Option<Saved>, Failure
             return Ok(None);
         };
         let size = app.state::<Session>().extract(id, &path)?;
-        Ok(Some(Saved {
-            path: path.display().to_string(),
-            size,
-        }))
+        Ok(Some(Saved { path: path.display().to_string(), size }))
     })
     .await
 }
@@ -98,20 +86,13 @@ pub async fn save_file(app: AppHandle, id: i64) -> Result<Option<Saved>, Failure
 /// The password is stretched on a worker thread — it takes the better part of
 /// a second on purpose — so the window keeps drawing while it does.
 #[tauri::command]
-pub async fn unlock(
-    app: AppHandle,
-    path: String,
-    password: String,
-) -> Result<VaultStatus, Failure> {
+pub async fn unlock(app: AppHandle, path: String, password: String) -> Result<VaultStatus, Failure> {
     let password = Zeroizing::new(password.into_bytes());
     let (vault, password) = tauri::async_runtime::spawn_blocking(move || {
         session::open(&PathBuf::from(path), &password).map(|vault| (vault, password))
     })
     .await
-    .map_err(|_| Failure {
-        kind: FailureKind::Other,
-        message: "unlocking stopped before it finished".to_owned(),
-    })??;
+    .map_err(|_| Failure { kind: FailureKind::Other, message: "unlocking stopped before it finished".to_owned() })??;
     let status = app.state::<Session>().hold(vault, password)?;
     crate::quick::make(&app);
     Ok(status)
@@ -187,18 +168,10 @@ pub async fn history(session: State<'_, Session>, id: i64) -> Result<Vec<Version
 /// Brings back an earlier version of an item, or the one `field` of it, and
 /// says whether anything changed.
 #[tauri::command]
-pub async fn restore(
-    app: AppHandle,
-    id: i64,
-    version: String,
-    field: Option<String>,
-) -> Result<bool, Failure> {
-    worker(app.clone(), move |app| {
-        app.state::<Session>()
-            .restore(id, &version, field.as_deref())
-    })
-    .await
-    .inspect(|_| tell_changed(&app))
+pub async fn restore(app: AppHandle, id: i64, version: String, field: Option<String>) -> Result<bool, Failure> {
+    worker(app.clone(), move |app| app.state::<Session>().restore(id, &version, field.as_deref()))
+        .await
+        .inspect(|_| tell_changed(&app))
 }
 
 /// What the editor can make, kind by kind, and how its generator starts.
@@ -217,19 +190,13 @@ pub fn worth(recipe: Recipe) -> Result<Worth, Failure> {
 /// Adds the item the editor drafted, and says its id.
 #[tauri::command]
 pub async fn add_item(app: AppHandle, draft: Draft) -> Result<i64, Failure> {
-    worker(app.clone(), move |app| app.state::<Session>().add(draft))
-        .await
-        .inspect(|_| tell_changed(&app))
+    worker(app.clone(), move |app| app.state::<Session>().add(draft)).await.inspect(|_| tell_changed(&app))
 }
 
 /// Changes the item `uuid` names, and says whether anything changed.
 #[tauri::command]
 pub async fn edit_item(app: AppHandle, uuid: String, edit: Edit) -> Result<bool, Failure> {
-    worker(app.clone(), move |app| {
-        app.state::<Session>().edit(&uuid, edit)
-    })
-    .await
-    .inspect(|changed| {
+    worker(app.clone(), move |app| app.state::<Session>().edit(&uuid, edit)).await.inspect(|changed| {
         if *changed {
             tell_changed(&app);
         }
@@ -240,9 +207,7 @@ pub async fn edit_item(app: AppHandle, uuid: String, edit: Edit) -> Result<bool,
 /// still there.
 #[tauri::command]
 pub async fn delete_item(app: AppHandle, uuid: String) -> Result<bool, Failure> {
-    worker(app.clone(), move |app| app.state::<Session>().delete(&uuid))
-        .await
-        .inspect(|_| tell_changed(&app))
+    worker(app.clone(), move |app| app.state::<Session>().delete(&uuid)).await.inspect(|_| tell_changed(&app))
 }
 
 /// One secret field of an item, because someone asked to see it; of an earlier
@@ -258,9 +223,7 @@ pub async fn reveal(
     // Into the page it goes: from here on it is a string in a webview, which
     // no one can wipe. That is the cost of showing a secret, and why one is
     // shown only on request.
-    Ok(Revealed {
-        value: value.as_str().to_owned(),
-    })
+    Ok(Revealed { value: value.as_str().to_owned() })
 }
 
 /// Puts one field of an item on the clipboard, never through the page, and
@@ -269,35 +232,21 @@ pub async fn reveal(
 /// `field` names the field; without one it is what `sefy get` takes. From an
 /// earlier version, when one is named.
 #[tauri::command]
-pub async fn copy(
-    app: AppHandle,
-    id: i64,
-    field: Option<String>,
-    version: Option<String>,
-) -> Result<Copied, Failure> {
-    let (value, what) =
-        app.state::<Session>()
-            .value_of(id, version.as_deref(), field.as_deref(), now())?;
+pub async fn copy(app: AppHandle, id: i64, field: Option<String>, version: Option<String>) -> Result<Copied, Failure> {
+    let (value, what) = app.state::<Session>().value_of(id, version.as_deref(), field.as_deref(), now())?;
     let seconds = app.state::<Session>().policy()?.clipboard_seconds;
     tauri::async_runtime::spawn_blocking(move || {
-        app.state::<Clip>()
-            .put(value, std::time::Duration::from_secs(seconds))
+        app.state::<Clip>().put(value, std::time::Duration::from_secs(seconds))
     })
     .await
-    .map_err(|_| Failure {
-        kind: FailureKind::Other,
-        message: "copying stopped before it finished".to_owned(),
-    })??;
+    .map_err(|_| Failure { kind: FailureKind::Other, message: "copying stopped before it finished".to_owned() })??;
     Ok(Copied { what, seconds })
 }
 
 /// How long a copy stays on the clipboard, how long the vault stays unlocked
 /// with nobody using it, what those can be set to, and the quick search shortcut.
 #[tauri::command]
-pub async fn policy(
-    session: State<'_, Session>,
-    shortcut: State<'_, Shortcut>,
-) -> Result<Policy, Failure> {
+pub async fn policy(session: State<'_, Session>, shortcut: State<'_, Shortcut>) -> Result<Policy, Failure> {
     let policy = session.policy()?;
     Ok(Policy {
         clipboard_seconds: policy.clipboard_seconds,
@@ -311,16 +260,9 @@ pub async fn policy(
 /// Sets how long a copy stays on the clipboard and how long the vault stays
 /// unlocked, in the vault, to values on offer.
 #[tauri::command]
-pub async fn set_policy(
-    app: AppHandle,
-    lock_after_seconds: u64,
-    clipboard_seconds: u64,
-) -> Result<(), Failure> {
+pub async fn set_policy(app: AppHandle, lock_after_seconds: u64, clipboard_seconds: u64) -> Result<(), Failure> {
     worker(app.clone(), move |app| {
-        app.state::<Session>().set_policy(sefy_core::Policy {
-            lock_after_seconds,
-            clipboard_seconds,
-        })
+        app.state::<Session>().set_policy(sefy_core::Policy { lock_after_seconds, clipboard_seconds })
     })
     .await
     .inspect(|()| tell_changed(&app))
@@ -332,35 +274,22 @@ pub async fn set_policy(
 pub async fn strength(password: String) -> PasswordStrength {
     let password = Zeroizing::new(password);
     let estimate = sefy_core::estimate(&password, &[]);
-    PasswordStrength {
-        score: estimate.score,
-        warning: estimate.warning,
-    }
+    PasswordStrength { score: estimate.score, warning: estimate.warning }
 }
 
 /// Changes the master password, which takes knowing the current one. An agent
 /// holding the old password has nothing left to answer with, and is locked.
 #[tauri::command]
-pub async fn change_password(
-    app: AppHandle,
-    current: String,
-    new: String,
-) -> Result<PasswordChanged, Failure> {
+pub async fn change_password(app: AppHandle, current: String, new: String) -> Result<PasswordChanged, Failure> {
     let current = Zeroizing::new(current);
     let new = Zeroizing::new(new);
-    let change = worker(app.clone(), move |app| {
-        app.state::<Session>()
-            .change_password(current.as_bytes(), new.as_bytes())
-    })
-    .await?;
+    let change =
+        worker(app.clone(), move |app| app.state::<Session>().change_password(current.as_bytes(), new.as_bytes()))
+            .await?;
     tell_changed(&app);
     Ok(PasswordChanged {
         resealed: change.resealed,
-        left: change
-            .left
-            .iter()
-            .map(|path| path.display().to_string())
-            .collect(),
+        left: change.left.iter().map(|path| path.display().to_string()).collect(),
         agent_locked: lock_the_agent(),
     })
 }
@@ -378,14 +307,8 @@ pub async fn wipe_preview(session: State<'_, Session>) -> Result<WipePreview, Fa
     let path = PathBuf::from(&status.path);
     Ok(WipePreview {
         name: status.name,
-        directory: path
-            .parent()
-            .map(|parent| parent.display().to_string())
-            .unwrap_or_default(),
-        parts: sefy_core::wipe::parts(&path)
-            .iter()
-            .map(WipePart::of)
-            .collect(),
+        directory: path.parent().map(|parent| parent.display().to_string()).unwrap_or_default(),
+        parts: sefy_core::wipe::parts(&path).iter().map(WipePart::of).collect(),
         remote: status.last_sync.map(|stamp| stamp.transport),
     })
 }
@@ -400,20 +323,14 @@ pub async fn wipe_preview(session: State<'_, Session>) -> Result<WipePreview, Fa
 pub async fn wipe(app: AppHandle, password: String, name: String) -> Result<WipeOutcome, Failure> {
     let password = Zeroizing::new(password);
     worker(app, move |app| {
-        let vault = app
-            .state::<Session>()
-            .open_to_wipe(password.as_bytes(), &name)?;
+        let vault = app.state::<Session>().open_to_wipe(password.as_bytes(), &name)?;
         lock_everything(&app);
         lock_the_agent();
         let wiped = vault.wipe();
         Ok(WipeOutcome {
             destroyed: wiped.destroyed.len(),
             vanished: wiped.vanished.len(),
-            failed: wiped
-                .failed
-                .iter()
-                .map(|(_, error)| error.to_string())
-                .collect(),
+            failed: wiped.failed.iter().map(|(_, error)| error.to_string()).collect(),
             remote: wiped.last_sync.map(|stamp| stamp.transport),
         })
     })
@@ -425,10 +342,7 @@ pub async fn wipe(app: AppHandle, password: String, name: String) -> Result<Wipe
 #[tauri::command]
 pub async fn transports() -> Result<Transports, Failure> {
     tauri::async_runtime::spawn_blocking(|| Transports {
-        found: sefy_core::plugin::discover()
-            .iter()
-            .map(Transport::of)
-            .collect(),
+        found: sefy_core::plugin::discover().iter().map(Transport::of).collect(),
         directory: sefy_core::plugin::plugin_directory().map(|path| path.display().to_string()),
         remote: sefy_core::sync::remote_name(),
     })
@@ -438,20 +352,14 @@ pub async fn transports() -> Result<Transports, Failure> {
 
 /// The transport called `name`, or why not.
 fn transport_called(name: &str) -> Result<sefy_core::Plugin, Failure> {
-    sefy_core::plugin::find(sefy_core::plugin::discover(), name).ok_or_else(|| Failure {
-        kind: FailureKind::Other,
-        message: format!("no transport called {name:?}"),
-    })
+    sefy_core::plugin::find(sefy_core::plugin::discover(), name)
+        .ok_or_else(|| Failure { kind: FailureKind::Other, message: format!("no transport called {name:?}") })
 }
 
 /// Pull, then push, through the transport called `transport`. With a password,
 /// the copy at the remote is opened with that.
 #[tauri::command]
-pub async fn sync_now(
-    app: AppHandle,
-    transport: String,
-    remote_password: Option<String>,
-) -> Result<Transfer, Failure> {
+pub async fn sync_now(app: AppHandle, transport: String, remote_password: Option<String>) -> Result<Transfer, Failure> {
     let remote_password = remote_password.map(Zeroizing::new);
     transfer(app, move |app| {
         let plugin = transport_called(&transport)?;
@@ -508,16 +416,11 @@ async fn worker<T: Send + 'static>(
     app: AppHandle,
     work: impl FnOnce(AppHandle) -> Result<T, Failure> + Send + 'static,
 ) -> Result<T, Failure> {
-    tauri::async_runtime::spawn_blocking(move || work(app))
-        .await
-        .map_err(|_| stopped())?
+    tauri::async_runtime::spawn_blocking(move || work(app)).await.map_err(|_| stopped())?
 }
 
 fn stopped() -> Failure {
-    Failure {
-        kind: FailureKind::Other,
-        message: "that stopped before it finished".to_owned(),
-    }
+    Failure { kind: FailureKind::Other, message: "that stopped before it finished".to_owned() }
 }
 
 /// What the page shows has moved on: it asks again.
@@ -534,8 +437,5 @@ pub fn dismiss(app: AppHandle) {
 /// Unix seconds now. A clock before 1970 is a clock that cannot make a
 /// one-time code either, and reads as 0.
 fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_secs())
-        .unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_secs()).unwrap_or(0)
 }

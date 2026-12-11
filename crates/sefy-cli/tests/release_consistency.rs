@@ -53,12 +53,7 @@ fn manifest_field(file: &str, section: &str, key: &str) -> String {
         if name.trim() != key {
             continue;
         }
-        return value
-            .trim()
-            .trim_end_matches(',')
-            .trim()
-            .trim_matches('"')
-            .to_string();
+        return value.trim().trim_end_matches(',').trim().trim_matches('"').to_string();
     }
     panic!("`{key}` not found in the {section} block of {file}");
 }
@@ -72,14 +67,10 @@ fn workspace_version() -> String {
 fn json_field(file: &str, key: &str) -> String {
     let text = read(file);
     let needle = format!("\"{key}\"");
-    let start = text
-        .find(&needle)
-        .unwrap_or_else(|| panic!("`{key}` not found in {file}"));
+    let start = text.find(&needle).unwrap_or_else(|| panic!("`{key}` not found in {file}"));
     let after = &text[start + needle.len()..];
     let after = after.trim_start().trim_start_matches(':').trim_start();
-    let after = after
-        .strip_prefix('"')
-        .unwrap_or_else(|| panic!("`{key}` in {file} is not a string"));
+    let after = after.strip_prefix('"').unwrap_or_else(|| panic!("`{key}` in {file} is not a string"));
     after[..after.find('"').expect("unterminated string")].to_string()
 }
 
@@ -110,8 +101,7 @@ fn npm_wrapper_downloads_the_matching_binary() {
 
 #[test]
 fn the_product_is_described_the_same_way_everywhere() {
-    let crate_description =
-        manifest_field("crates/sefy-cli/Cargo.toml", "[package]", "description");
+    let crate_description = manifest_field("crates/sefy-cli/Cargo.toml", "[package]", "description");
     let npm_description = json_field("npm/package.json", "description");
 
     assert_eq!(
@@ -148,8 +138,7 @@ fn readme_links_resolve_off_github() {
                 let end = if marker == "](" { ')' } else { '"' };
                 let target = &target[..target.find(end).unwrap_or(target.len())];
 
-                let relative =
-                    !target.starts_with("http") && !target.starts_with('#') && !target.is_empty();
+                let relative = !target.starts_with("http") && !target.starts_with('#') && !target.is_empty();
                 assert!(
                     !relative,
                     "README line {}: relative {kind} `{target}` breaks on crates.io and npm; \
@@ -238,10 +227,7 @@ fn readme_only_shows_commands_that_exist() {
         .map(str::to_string)
         .collect();
 
-    assert!(
-        !known.is_empty(),
-        "could not parse subcommands out of --help"
-    );
+    assert!(!known.is_empty(), "could not parse subcommands out of --help");
 
     // Only lines typed at a prompt inside a fenced block count. Matching bare
     // "sefy " anywhere would read prose like "sefy is a secret store" as a
@@ -315,10 +301,7 @@ fn workspace_members() -> Vec<String> {
         }
     }
 
-    assert!(
-        members.len() >= 4,
-        "found {members:?}; the manifest's `members` list is not being read"
-    );
+    assert!(members.len() >= 4, "found {members:?}; the manifest's `members` list is not being read");
     for member in &members {
         assert!(
             repo_root().join(member).join("Cargo.toml").is_file(),
@@ -330,9 +313,7 @@ fn workspace_members() -> Vec<String> {
 
 /// Whether a member's manifest says `publish = false`.
 fn unpublished(member: &str) -> bool {
-    read(format!("{member}/Cargo.toml"))
-        .lines()
-        .any(|line| line.trim().replace(' ', "") == "publish=false")
+    read(format!("{member}/Cargo.toml")).lines().any(|line| line.trim().replace(' ', "") == "publish=false")
 }
 
 /// Whether a member is the desktop app: a Tauri crate, recognised by the
@@ -358,10 +339,7 @@ fn every_binary_the_workspace_builds_reaches_the_release() {
         .filter(|member| !is_desktop_app(member))
         .collect();
 
-    assert!(
-        binaries.len() >= 2,
-        "expected the CLI and at least one transport, found {binaries:?}"
-    );
+    assert!(binaries.len() >= 2, "expected the CLI and at least one transport, found {binaries:?}");
 
     for member in binaries {
         // Three names that need not agree: the directory, the package cargo
@@ -373,14 +351,8 @@ fn every_binary_the_workspace_builds_reaches_the_release() {
             workflow.contains(&format!("-p {package}")),
             "release.yml does not build {package}; the release would ship without it"
         );
-        assert!(
-            workflow.contains(&format!("{binary}.exe")),
-            "release.yml does not package {binary}.exe for Windows"
-        );
-        assert!(
-            workflow.contains(&format!("release/{binary}\"")),
-            "release.yml does not package {binary} for Unix"
-        );
+        assert!(workflow.contains(&format!("{binary}.exe")), "release.yml does not package {binary}.exe for Windows");
+        assert!(workflow.contains(&format!("release/{binary}\"")), "release.yml does not package {binary} for Unix");
     }
 }
 
@@ -392,19 +364,9 @@ fn the_desktop_app_is_one_crate_and_never_a_published_one() {
     // by - into the bundles the next check holds it to. A second Tauri crate,
     // or this one losing `publish = false`, is a decision about how sefy
     // ships and fails here until it is made.
-    let apps: Vec<String> = workspace_members()
-        .into_iter()
-        .filter(|member| is_desktop_app(member))
-        .collect();
-    assert_eq!(
-        apps,
-        ["gui/src-tauri"],
-        "the desktop apps the workspace builds"
-    );
-    assert!(
-        unpublished("gui/src-tauri"),
-        "gui/src-tauri/Cargo.toml must say `publish = false`"
-    );
+    let apps: Vec<String> = workspace_members().into_iter().filter(|member| is_desktop_app(member)).collect();
+    assert_eq!(apps, ["gui/src-tauri"], "the desktop apps the workspace builds");
+    assert!(unpublished("gui/src-tauri"), "gui/src-tauri/Cargo.toml must say `publish = false`");
 }
 
 /// A string field of the desktop app's `tauri.conf.json`, read the naive way
@@ -412,9 +374,7 @@ fn the_desktop_app_is_one_crate_and_never_a_published_one() {
 fn tauri_field(key: &str) -> String {
     let conf = read("gui/src-tauri/tauri.conf.json");
     let marker = format!("\"{key}\": \"");
-    let at = conf
-        .find(&marker)
-        .unwrap_or_else(|| panic!("tauri.conf.json has no {key}"));
+    let at = conf.find(&marker).unwrap_or_else(|| panic!("tauri.conf.json has no {key}"));
     let rest = &conf[at + marker.len()..];
     rest[..rest.find('"').expect("the value is closed")].to_owned()
 }
@@ -436,50 +396,29 @@ fn the_desktop_app_reaches_the_release_and_both_installers() {
         manifest_field("gui/src-tauri/Cargo.toml", "[[bin]]", "name"),
         "the bundle should carry the binary the crate builds, under its own name"
     );
-    assert_ne!(
-        binary, "sefy",
-        "the window would take the command line's name"
-    );
+    assert_ne!(binary, "sefy", "the window would take the command line's name");
 
     let windows = format!("{product}_${{version}}_x64-setup.exe");
     let linux = format!("{product}_${{version}}_amd64.AppImage");
     let macos = format!("{product}_${{version}}_aarch64.app.tar.gz");
 
     let release = read(".github/workflows/release.yml");
-    assert!(
-        release.contains("tauri build"),
-        "release.yml never builds the desktop app"
-    );
+    assert!(release.contains("tauri build"), "release.yml never builds the desktop app");
     for name in [&windows, &linux, &macos] {
-        assert!(
-            release.contains(name.as_str()),
-            "release.yml does not put {name} on the release"
-        );
+        assert!(release.contains(name.as_str()), "release.yml does not put {name} on the release");
     }
 
     let ci = read(".github/workflows/ci.yml");
-    assert!(
-        ci.contains("tauri build"),
-        "ci.yml never builds the bundles, so packaging breaks first on the tag"
-    );
+    assert!(ci.contains("tauri build"), "ci.yml never builds the bundles, so packaging breaks first on the tag");
 
     let powershell = read("tools/install.ps1");
-    assert!(
-        powershell.contains(&windows),
-        "install.ps1 does not fetch {windows}"
-    );
-    assert!(
-        powershell.contains(&format!("{binary}.exe")),
-        "install.ps1 does not check the {binary}.exe it installed"
-    );
+    assert!(powershell.contains(&windows), "install.ps1 does not fetch {windows}");
+    assert!(powershell.contains(&format!("{binary}.exe")), "install.ps1 does not check the {binary}.exe it installed");
 
     // The installer spells the variable in capitals, as shell scripts do.
     let shell = read("tools/install.sh").replace("${VERSION}", "${version}");
     for name in [&linux, &macos] {
-        assert!(
-            shell.contains(name.as_str()),
-            "install.sh does not fetch {name}"
-        );
+        assert!(shell.contains(name.as_str()), "install.sh does not fetch {name}");
     }
 }
 
@@ -512,19 +451,10 @@ fn the_installers_place_the_transports_the_release_carries() {
     // the CLI leaves it in the temporary directory it deletes on the way out.
     // The failure is quiet: sefy installs, `sefy sync` says no transport is
     // installed, and nothing points at the installer as the reason.
-    for (file, marker) in [
-        ("tools/install.sh", "sefy-plugin-*"),
-        ("tools/install.ps1", "sefy-plugin-*.exe"),
-    ] {
+    for (file, marker) in [("tools/install.sh", "sefy-plugin-*"), ("tools/install.ps1", "sefy-plugin-*.exe")] {
         let text = read(file);
-        assert!(
-            text.contains(marker),
-            "{file} never looks for {marker}, so a transport in the archive is discarded"
-        );
-        assert!(
-            text.contains("plugins"),
-            "{file} does not install anything into sefy's plugins directory"
-        );
+        assert!(text.contains(marker), "{file} never looks for {marker}, so a transport in the archive is discarded");
+        assert!(text.contains("plugins"), "{file} does not install anything into sefy's plugins directory");
     }
 }
 
@@ -586,23 +516,11 @@ fn the_windows_installer_does_not_flatten_the_user_path() {
     // and the broadcast is what lets a terminal opened right after the install
     // find sefy at all.
     for (needle, why) in [
-        (
-            "DoNotExpandEnvironmentNames",
-            "reads PATH expanded, so unexpanded entries are written back resolved",
-        ),
-        (
-            "ExpandString",
-            "does not write PATH back as REG_EXPAND_SZ, changing the value's type",
-        ),
-        (
-            "SendMessageTimeout",
-            "does not broadcast WM_SETTINGCHANGE, so the new PATH waits for a sign-out",
-        ),
+        ("DoNotExpandEnvironmentNames", "reads PATH expanded, so unexpanded entries are written back resolved"),
+        ("ExpandString", "does not write PATH back as REG_EXPAND_SZ, changing the value's type"),
+        ("SendMessageTimeout", "does not broadcast WM_SETTINGCHANGE, so the new PATH waits for a sign-out"),
     ] {
-        assert!(
-            installer.contains(needle),
-            "install.ps1 {why} (no `{needle}`)"
-        );
+        assert!(installer.contains(needle), "install.ps1 {why} (no `{needle}`)");
     }
 }
 
@@ -618,12 +536,7 @@ fn nothing_outside_a_transport_knows_which_transport_it_is() {
     // transport starts asking for exceptions.
     // The desktop app too, both halves: a window that knew which transport it
     // was showing would be the same leak with buttons on it.
-    for area in [
-        "crates/sefy-core/src",
-        "crates/sefy-cli/src",
-        "gui/src-tauri/src",
-        "gui/src",
-    ] {
+    for area in ["crates/sefy-core/src", "crates/sefy-cli/src", "gui/src-tauri/src", "gui/src"] {
         for file in source_files(&repo_root().join(area)) {
             let text = fs::read_to_string(&file).unwrap();
             for (number, line) in text.lines().enumerate() {
@@ -642,11 +555,8 @@ fn nothing_outside_a_transport_knows_which_transport_it_is() {
                 // database, `SshKey`/`sshKey` in types and Bitwarden's JSON,
                 // `ssh_key` as a field holding one, and `SSH key` where the
                 // window names the kind to a person.
-                let without_the_kind = code
-                    .replace("ssh-key", "")
-                    .replace("sshkey", "")
-                    .replace("ssh_key", "")
-                    .replace("ssh key", "");
+                let without_the_kind =
+                    code.replace("ssh-key", "").replace("sshkey", "").replace("ssh_key", "").replace("ssh key", "");
                 let mentions_ssh = without_the_kind.contains("ssh");
                 assert!(
                     !mentions_ssh,
@@ -670,16 +580,16 @@ fn nothing_outside_a_transport_knows_which_transport_it_is() {
 /// Every Rust and TypeScript source file under a directory, recursively.
 fn source_files(directory: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    let entries = fs::read_dir(directory)
-        .unwrap_or_else(|e| panic!("cannot read {}: {e}", directory.display()));
+    let entries = fs::read_dir(directory).unwrap_or_else(|e| panic!("cannot read {}: {e}", directory.display()));
 
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
         if path.is_dir() {
             found.extend(source_files(&path));
-        } else if path.extension().is_some_and(|extension| {
-            ["rs", "ts", "tsx"].contains(&extension.to_str().unwrap_or(""))
-        }) {
+        } else if path
+            .extension()
+            .is_some_and(|extension| ["rs", "ts", "tsx"].contains(&extension.to_str().unwrap_or("")))
+        {
             found.push(path);
         }
     }
@@ -716,18 +626,12 @@ fn every_command_has_a_reference_page() {
         .map(str::to_string)
         .collect();
 
-    assert!(
-        commands.len() > 10,
-        "could not parse the command list out of --help: {commands:?}"
-    );
+    assert!(commands.len() > 10, "could not parse the command list out of --help: {commands:?}");
 
     let reference = repo_root().join("docs/src/content/docs/reference");
     for command in &commands {
         let page = reference.join(format!("{command}.md"));
-        assert!(
-            page.is_file(),
-            "`sefy {command}` has no page at docs/src/content/docs/reference/{command}.md"
-        );
+        assert!(page.is_file(), "`sefy {command}` has no page at docs/src/content/docs/reference/{command}.md");
     }
 
     // And the other way, so a page for a command that was renamed or removed

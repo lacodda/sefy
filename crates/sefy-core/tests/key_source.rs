@@ -46,12 +46,7 @@ impl KeySource for Source {
 }
 
 fn note(title: &str) -> NewItem {
-    NewItem::new(
-        title,
-        Payload::Note {
-            text: "synthetic".into(),
-        },
-    )
+    NewItem::new(title, Payload::Note { text: "synthetic".into() })
 }
 
 fn vault_in(directory: &Path) -> PathBuf {
@@ -63,12 +58,7 @@ fn vault_in(directory: &Path) -> PathBuf {
 }
 
 fn titles(vault: &Vault) -> Vec<String> {
-    vault
-        .list()
-        .unwrap()
-        .into_iter()
-        .map(|item| item.title)
-        .collect()
+    vault.list().unwrap().into_iter().map(|item| item.title).collect()
 }
 
 #[test]
@@ -112,10 +102,7 @@ fn a_source_with_another_password_opens_nothing_and_looks_like_a_wrong_password(
     let directory = tempfile::tempdir().unwrap();
     let path = vault_in(directory.path());
 
-    assert!(matches!(
-        Vault::open_through(&path, Source::holding(b"another")),
-        Err(Error::WrongPasswordOrNotAVault)
-    ));
+    assert!(matches!(Vault::open_through(&path, Source::holding(b"another")), Err(Error::WrongPasswordOrNotAVault)));
 }
 
 #[test]
@@ -125,10 +112,7 @@ fn a_source_with_nothing_opens_nothing_and_says_so() {
     let source = Source::holding(PASSWORD);
     source.set(None);
 
-    assert!(matches!(
-        Vault::open_through(&path, source),
-        Err(Error::KeysGone)
-    ));
+    assert!(matches!(Vault::open_through(&path, source), Err(Error::KeysGone)));
 }
 
 #[test]
@@ -148,11 +132,7 @@ fn a_source_that_changed_its_password_does_not_get_to_seal_the_vault() {
     source.set(Some(b"another"));
 
     assert!(matches!(vault.save(), Err(Error::KeysChanged)));
-    assert_eq!(
-        std::fs::read(&path).unwrap(),
-        before,
-        "the file was touched"
-    );
+    assert_eq!(std::fs::read(&path).unwrap(), before, "the file was touched");
     assert_eq!(titles(&Vault::open(&path, PASSWORD).unwrap()), ["first"]);
 }
 
@@ -178,10 +158,7 @@ fn changing_the_password_takes_having_it() {
     let path = vault_in(directory.path());
     let mut vault = Vault::open_through(&path, Source::holding(PASSWORD)).unwrap();
 
-    assert!(matches!(
-        vault.change_password(b"new"),
-        Err(Error::PasswordNeeded)
-    ));
+    assert!(matches!(vault.change_password(b"new"), Err(Error::PasswordNeeded)));
     // Refused before anything moved.
     assert_eq!(titles(&Vault::open(&path, PASSWORD).unwrap()), ["first"]);
 }
@@ -221,11 +198,6 @@ fn a_vault_held_through_a_source_catches_up_with_the_file() {
     mine.save().unwrap();
 
     let reopened = Vault::open(&path, PASSWORD).unwrap();
-    let titles: Vec<String> = reopened
-        .list()
-        .unwrap()
-        .into_iter()
-        .map(|item| item.title)
-        .collect();
+    let titles: Vec<String> = reopened.list().unwrap().into_iter().map(|item| item.title).collect();
     assert_eq!(titles.len(), 3, "{titles:?}");
 }

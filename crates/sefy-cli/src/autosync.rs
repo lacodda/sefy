@@ -35,11 +35,7 @@ pub struct AutoSync {
 impl AutoSync {
     /// Syncing after writes as the command line or the environment asked.
     pub fn new(switch: Option<Switch>, master: &Master) -> Self {
-        Self {
-            on: Self::is_wanted(switch),
-            master: master.clone(),
-            synced_at: 0,
-        }
+        Self { on: Self::is_wanted(switch), master: master.clone(), synced_at: 0 }
     }
 
     /// Syncing after writes, off: for transfers, which are syncs already.
@@ -94,10 +90,7 @@ impl AutoSync {
 
         let mut lines = vec![format!("synced {name:?} through {}", plugin.name())];
         if report.pulled.merged.changed() || report.pulled.merged.unsupported > 0 {
-            lines.extend(commands::merge_lines(
-                &report.pulled.merged,
-                commands::NOTHING_CAME_BACK,
-            ));
+            lines.extend(commands::merge_lines(&report.pulled.merged, commands::NOTHING_CAME_BACK));
         }
         Ok(lines)
     }
@@ -106,7 +99,5 @@ impl AutoSync {
 /// A transfer setting from the environment, as `sefy sync` reads it: an
 /// empty variable is no setting at all.
 fn remote_setting(variable: &str) -> Option<String> {
-    std::env::var(variable)
-        .ok()
-        .filter(|value| !value.is_empty())
+    std::env::var(variable).ok().filter(|value| !value.is_empty())
 }

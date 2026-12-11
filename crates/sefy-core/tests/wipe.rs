@@ -10,14 +10,7 @@ const PASSWORD: &[u8] = b"correct horse battery staple";
 
 fn vault_with_a_secret(path: &Path) -> Vault {
     let mut vault = Vault::create(path, PASSWORD).unwrap();
-    vault
-        .add(NewItem::new(
-            "shed",
-            Payload::Note {
-                text: "combination 4815".to_owned(),
-            },
-        ))
-        .unwrap();
+    vault.add(NewItem::new("shed", Payload::Note { text: "combination 4815".to_owned() })).unwrap();
     vault.save().unwrap();
     vault
 }
@@ -42,15 +35,10 @@ fn a_wipe_leaves_nothing_of_the_vault_that_opens() {
     copies::keep(&path).unwrap();
     let unfinished = directory.path().join("notes.bak.sefy-tmp");
     fs::copy(&path, &unfinished).unwrap();
-    let witnesses: Vec<PathBuf> = [
-        path.clone(),
-        copies::path(&path, 1),
-        copies::path(&path, 2),
-        unfinished.clone(),
-    ]
-    .iter()
-    .map(|part| witness(part))
-    .collect();
+    let witnesses: Vec<PathBuf> = [path.clone(), copies::path(&path, 1), copies::path(&path, 2), unfinished.clone()]
+        .iter()
+        .map(|part| witness(part))
+        .collect();
     for seen in &witnesses {
         assert!(Vault::open(seen, PASSWORD).is_ok(), "{}", seen.display());
     }
@@ -59,24 +47,13 @@ fn a_wipe_leaves_nothing_of_the_vault_that_opens() {
 
     assert!(wiped.complete(), "{:?}", wiped.failed);
     let roles: Vec<Role> = wiped.destroyed.iter().map(|part| part.role).collect();
-    assert_eq!(
-        roles,
-        vec![Role::Vault, Role::Copy(1), Role::Copy(2), Role::Unfinished]
-    );
-    for part in [
-        &path,
-        &copies::path(&path, 1),
-        &copies::path(&path, 2),
-        &unfinished,
-    ] {
+    assert_eq!(roles, vec![Role::Vault, Role::Copy(1), Role::Copy(2), Role::Unfinished]);
+    for part in [&path, &copies::path(&path, 1), &copies::path(&path, 2), &unfinished] {
         assert!(!part.exists(), "{} is still there", part.display());
     }
     for seen in &witnesses {
         assert!(
-            matches!(
-                Vault::open(seen, PASSWORD),
-                Err(Error::WrongPasswordOrNotAVault)
-            ),
+            matches!(Vault::open(seen, PASSWORD), Err(Error::WrongPasswordOrNotAVault)),
             "{} still opens",
             seen.display()
         );
@@ -129,10 +106,8 @@ fn files_beside_the_vault_that_are_not_sefys_are_left_alone() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("notes.bak");
     let vault = vault_with_a_secret(&path);
-    let neighbours: Vec<PathBuf> = ["notes.bak.4", "notes.bak.old", "notes.txt"]
-        .iter()
-        .map(|name| directory.path().join(name))
-        .collect();
+    let neighbours: Vec<PathBuf> =
+        ["notes.bak.4", "notes.bak.old", "notes.txt"].iter().map(|name| directory.path().join(name)).collect();
     for neighbour in &neighbours {
         fs::write(neighbour, "mine").unwrap();
     }

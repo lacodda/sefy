@@ -39,11 +39,7 @@ fn socket_in(directory: &Path) -> String {
     } else {
         // A level down, for the agent to make. A temporary directory is one
         // others may enter, and an agent refuses to listen in those.
-        directory
-            .join("sockets")
-            .join(format!("s{number}"))
-            .display()
-            .to_string()
+        directory.join("sockets").join(format!("s{number}")).display().to_string()
     }
 }
 
@@ -53,17 +49,9 @@ impl Fixture {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("notes.bak");
         let socket = socket_in(directory.path());
-        let fixture = Self {
-            directory,
-            path,
-            socket,
-        };
+        let fixture = Self { directory, path, socket };
         fixture.with_password().arg("init").assert().success();
-        fixture
-            .with_password()
-            .args(["add", "note", "hello", "--text", "world"])
-            .assert()
-            .success();
+        fixture.with_password().args(["add", "note", "hello", "--text", "world"]).assert().success();
         fixture
     }
 
@@ -82,22 +70,13 @@ impl Fixture {
     /// The same, with the password in the environment.
     fn with_password(&self) -> Command {
         let mut command = self.sefy();
-        command
-            .env("SEFY_TEST_PASSWORD", MASTER)
-            .args(["--password-env", "SEFY_TEST_PASSWORD"]);
+        command.env("SEFY_TEST_PASSWORD", MASTER).args(["--password-env", "SEFY_TEST_PASSWORD"]);
         command
     }
 
     /// Starts an agent, and returns its process id.
     fn agent(&self, ttl: &str) -> u32 {
-        let output = self
-            .with_password()
-            .args(["agent", "--ttl", ttl])
-            .assert()
-            .success()
-            .get_output()
-            .stdout
-            .clone();
+        let output = self.with_password().args(["agent", "--ttl", ttl]).assert().success().get_output().stdout.clone();
         let output = String::from_utf8(output).unwrap();
         let (_, rest) = output.split_once("agent pid ").expect(&output);
         rest.split(')').next().unwrap().parse().unwrap()
@@ -160,58 +139,25 @@ fn an_agent_keeps_the_vault_unlocked_until_it_is_locked() {
     let pid = fixture.agent("10m");
 
     // Reading.
-    fixture
-        .sefy()
-        .args(["get", "hello", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("world"));
+    fixture.sefy().args(["get", "hello", "--stdout"]).assert().success().stdout(contains("world"));
 
     // Writing, each time under a salt of its own (ADR-0001), to a file the
     // password alone opens.
     let before = fixture.salt();
-    fixture
-        .sefy()
-        .args(["add", "note", "second", "--text", "two"])
-        .assert()
-        .success();
+    fixture.sefy().args(["add", "note", "second", "--text", "two"]).assert().success();
     let after = fixture.salt();
     assert_ne!(before, after, "a write kept the salt");
-    fixture
-        .sefy()
-        .args(["add", "note", "third", "--text", "three"])
-        .assert()
-        .success();
+    fixture.sefy().args(["add", "note", "third", "--text", "three"]).assert().success();
     assert_ne!(after, fixture.salt(), "a write kept the salt");
-    fixture
-        .with_password()
-        .args(["get", "third", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("three"));
+    fixture.with_password().args(["get", "third", "--stdout"]).assert().success().stdout(contains("three"));
 
     // Locking ends the process, and the next command needs the password again.
-    fixture
-        .sefy()
-        .arg("lock")
-        .assert()
-        .success()
-        .stdout(contains("locked the agent"));
+    fixture.sefy().arg("lock").assert().success().stdout(contains("locked the agent"));
     wait_until_gone(pid);
-    fixture
-        .sefy()
-        .args(["get", "hello", "--stdout"])
-        .assert()
-        .failure()
-        .stderr(contains("cannot ask for a password"));
+    fixture.sefy().args(["get", "hello", "--stdout"]).assert().failure().stderr(contains("cannot ask for a password"));
 
     // Nothing left to lock, which is not an error.
-    fixture
-        .sefy()
-        .arg("lock")
-        .assert()
-        .success()
-        .stdout(contains("nothing was unlocked"));
+    fixture.sefy().arg("lock").assert().success().stdout(contains("nothing was unlocked"));
 }
 
 #[test]
@@ -223,12 +169,7 @@ fn the_process_goes_when_its_time_is_up_with_nobody_asking_it_anything() {
     assert!(is_running(pid));
     wait_until_gone(pid);
 
-    fixture
-        .sefy()
-        .args(["get", "hello", "--stdout"])
-        .assert()
-        .failure()
-        .stderr(contains("cannot ask for a password"));
+    fixture.sefy().args(["get", "hello", "--stdout"]).assert().failure().stderr(contains("cannot ask for a password"));
 }
 
 #[test]
@@ -237,11 +178,7 @@ fn using_the_vault_keeps_it_unlocked_past_the_idle_time() {
     let pid = fixture.agent("5s");
     for _ in 0..4 {
         std::thread::sleep(Duration::from_secs(2));
-        fixture
-            .sefy()
-            .args(["get", "hello", "--stdout"])
-            .assert()
-            .success();
+        fixture.sefy().args(["get", "hello", "--stdout"]).assert().success();
     }
     assert!(is_running(pid));
     wait_until_gone(pid);
@@ -257,29 +194,16 @@ fn a_wrong_password_starts_nothing() {
         .assert()
         .failure()
         .stderr(contains("wrong password"));
-    fixture
-        .sefy()
-        .arg("lock")
-        .assert()
-        .success()
-        .stdout(contains("nothing was unlocked"));
+    fixture.sefy().arg("lock").assert().success().stdout(contains("nothing was unlocked"));
 }
 
 #[test]
 fn a_time_is_a_time_and_has_a_limit() {
     let fixture = Fixture::new();
     for wrong in ["0", "0m", "soon", "5d", "13h", "99999999999999h"] {
-        fixture
-            .with_password()
-            .args(["agent", "--ttl", wrong])
-            .assert()
-            .failure();
+        fixture.with_password().args(["agent", "--ttl", wrong]).assert().failure();
     }
-    fixture
-        .sefy()
-        .arg("lock")
-        .assert()
-        .stdout(contains("nothing was unlocked"));
+    fixture.sefy().arg("lock").assert().stdout(contains("nothing was unlocked"));
 }
 
 #[test]
@@ -287,12 +211,7 @@ fn running_it_again_asks_for_nothing_and_starts_nothing() {
     // It goes in a shell's profile, which every shell runs.
     let fixture = Fixture::new();
     let pid = fixture.agent("10m");
-    fixture
-        .sefy()
-        .arg("agent")
-        .assert()
-        .success()
-        .stdout(contains("already unlocked by the agent"));
+    fixture.sefy().arg("agent").assert().success().stdout(contains("already unlocked by the agent"));
     assert!(is_running(pid));
 }
 
@@ -314,17 +233,9 @@ fn an_agent_holds_one_password_and_another_vault_goes_on_asking() {
         .success();
 
     // The key does not fit, and that is not a wrong password: it asks.
-    on_other()
-        .args(["ls"])
-        .assert()
-        .failure()
-        .stderr(contains("cannot ask for a password"));
+    on_other().args(["ls"]).assert().failure().stderr(contains("cannot ask for a password"));
     // Its status says what is going on rather than just "locked".
-    on_other()
-        .arg("status")
-        .assert()
-        .success()
-        .stdout(contains("locked (what is running holds another vault"));
+    on_other().arg("status").assert().success().stdout(contains("locked (what is running holds another vault"));
     // A second agent is refused, not started: it could not listen.
     on_other()
         .env("SEFY_OTHER_PASSWORD", OTHER)
@@ -373,9 +284,12 @@ fn status_never_asks_and_says_what_it_can() {
     // Unlocked: the whole of it, how, and for how much longer. Asked with the
     // password as well: an agent is running either way.
     fixture.agent("10m");
-    fixture.sefy().arg("status").assert().success().stdout(
-        contains("lock     unlocked by the agent, locks in 9m").and(contains("items    1 item")),
-    );
+    fixture
+        .sefy()
+        .arg("status")
+        .assert()
+        .success()
+        .stdout(contains("lock     unlocked by the agent, locks in 9m").and(contains("items    1 item")));
     fixture
         .with_password()
         .arg("status")
@@ -446,11 +360,7 @@ fn changing_the_password_takes_it_typed_and_retires_the_agent() {
 #[test]
 fn the_doctor_says_who_holds_the_password() {
     let fixture = Fixture::new();
-    fixture
-        .with_password()
-        .arg("doctor")
-        .assert()
-        .stdout(contains("nothing is holding the password"));
+    fixture.with_password().arg("doctor").assert().stdout(contains("nothing is holding the password"));
 
     fixture.agent("10m");
     fixture.sefy().arg("doctor").assert().stdout(
@@ -479,12 +389,7 @@ fn add_waiting_on_input(fixture: &Fixture) -> std::process::Child {
 }
 
 fn finish(mut child: std::process::Child) -> std::process::Output {
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(b"the note\n")
-        .unwrap();
+    child.stdin.take().unwrap().write_all(b"the note\n").unwrap();
     child.wait_with_output().unwrap()
 }
 
@@ -537,12 +442,7 @@ fn an_agent_on_another_password_does_not_get_to_seal_this_vault() {
     assert!(!output.status.success(), "{stderr}");
     assert!(stderr.contains("not the password this vault"), "{stderr}");
     assert_eq!(std::fs::read(&fixture.path).unwrap(), before);
-    fixture
-        .with_password()
-        .arg("ls")
-        .assert()
-        .success()
-        .stdout(contains("written late").not());
+    fixture.with_password().arg("ls").assert().success().stdout(contains("written late").not());
 }
 
 #[test]
@@ -559,18 +459,8 @@ fn what_the_agent_starts_is_not_offered_to_anyone_typing() {
 #[test]
 fn the_process_given_no_password_does_not_listen() {
     let fixture = Fixture::new();
-    fixture
-        .sefy()
-        .args(["agent", "--serve"])
-        .write_stdin("")
-        .assert()
-        .failure()
-        .stdout(contains("failed"));
-    fixture
-        .sefy()
-        .arg("lock")
-        .assert()
-        .stdout(contains("nothing was unlocked"));
+    fixture.sefy().args(["agent", "--serve"]).write_stdin("").assert().failure().stdout(contains("failed"));
+    fixture.sefy().arg("lock").assert().stdout(contains("nothing was unlocked"));
 }
 
 #[cfg(target_os = "linux")]
@@ -581,11 +471,7 @@ fn other_programs_of_this_user_cannot_read_the_agent() {
     let pid = fixture.agent("10m");
     for file in ["environ", "mem"] {
         let opened = std::fs::File::open(format!("/proc/{pid}/{file}"));
-        assert_eq!(
-            opened.map(|_| ()).unwrap_err().kind(),
-            std::io::ErrorKind::PermissionDenied,
-            "{file}"
-        );
+        assert_eq!(opened.map(|_| ()).unwrap_err().kind(), std::io::ErrorKind::PermissionDenied, "{file}");
     }
 }
 
@@ -601,10 +487,7 @@ fn an_agent_will_not_listen_in_a_directory_others_can_enter() {
 
     fixture
         .with_password()
-        .env(
-            "SEFY_AGENT_SOCKET",
-            open_to_all.join("socket").display().to_string(),
-        )
+        .env("SEFY_AGENT_SOCKET", open_to_all.join("socket").display().to_string())
         .arg("agent")
         .assert()
         .failure()
@@ -616,19 +499,12 @@ fn an_agent_will_not_listen_in_a_directory_others_can_enter() {
 fn a_socket_a_crash_left_behind_is_not_in_the_way() {
     let fixture = Fixture::new();
     let pid = fixture.agent("10m");
-    std::process::Command::new("kill")
-        .args(["-9", &pid.to_string()])
-        .status()
-        .unwrap();
+    std::process::Command::new("kill").args(["-9", &pid.to_string()]).status().unwrap();
     wait_until_gone(pid);
     assert!(Path::new(&format!("{}-agent", fixture.socket)).exists());
 
     fixture.agent("10m");
-    fixture
-        .sefy()
-        .args(["get", "hello", "--stdout"])
-        .assert()
-        .success();
+    fixture.sefy().args(["get", "hello", "--stdout"]).assert().success();
 }
 
 #[cfg(unix)]
@@ -648,20 +524,10 @@ fn locking_leaves_no_socket_on_disk() {
 fn an_agent_goes_by_what_the_vault_says_unless_told_otherwise() {
     let fixture = Fixture::new();
     let mut vault = sefy_core::Vault::open(&fixture.path, MASTER.as_bytes()).unwrap();
-    vault
-        .set_policy(sefy_core::Policy {
-            lock_after_seconds: 300,
-            clipboard_seconds: 45,
-        })
-        .unwrap();
+    vault.set_policy(sefy_core::Policy { lock_after_seconds: 300, clipboard_seconds: 45 }).unwrap();
     vault.save().unwrap();
 
-    fixture
-        .with_password()
-        .arg("agent")
-        .assert()
-        .success()
-        .stdout(contains("unlocked for 5m of nobody using it"));
+    fixture.with_password().arg("agent").assert().success().stdout(contains("unlocked for 5m of nobody using it"));
     fixture.sefy().arg("lock").assert().success();
 
     fixture
@@ -675,10 +541,5 @@ fn an_agent_goes_by_what_the_vault_says_unless_told_otherwise() {
 #[test]
 fn a_command_on_a_vault_with_nothing_set_goes_by_the_defaults() {
     let fixture = Fixture::new();
-    fixture
-        .with_password()
-        .arg("agent")
-        .assert()
-        .success()
-        .stdout(contains("unlocked for 15m of nobody using it"));
+    fixture.with_password().arg("agent").assert().success().stdout(contains("unlocked for 15m of nobody using it"));
 }

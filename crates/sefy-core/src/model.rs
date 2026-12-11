@@ -104,16 +104,7 @@ impl ItemKind {
 
     /// Every kind this build knows how to create.
     pub fn known() -> [Self; 8] {
-        [
-            Self::Note,
-            Self::Login,
-            Self::Card,
-            Self::SshKey,
-            Self::Wifi,
-            Self::ApiToken,
-            Self::Bank,
-            Self::File,
-        ]
+        [Self::Note, Self::Login, Self::Card, Self::SshKey, Self::Wifi, Self::ApiToken, Self::Bank, Self::File]
     }
 }
 
@@ -186,21 +177,8 @@ pub struct FieldSpec {
 }
 
 impl FieldSpec {
-    const fn new(
-        name: &'static str,
-        description: &'static str,
-        secret: bool,
-        fill: bool,
-        audit: AuditAs,
-    ) -> Self {
-        Self {
-            name,
-            description,
-            secret,
-            fill,
-            audit,
-            multiline: false,
-        }
+    const fn new(name: &'static str, description: &'static str, secret: bool, fill: bool, audit: AuditAs) -> Self {
+        Self { name, description, secret, fill, audit, multiline: false }
     }
 
     /// The same field, holding several lines.
@@ -244,19 +222,13 @@ impl AuditAs {
     /// do - a `password` added to a bank record is still a password - provided
     /// it is secret: a public value is nothing to audit, whatever its name.
     pub fn of(kind: &ItemKind, field: &Field) -> Self {
-        if let Some(spec) = kind
-            .template()
-            .and_then(|template| template.field(&field.name))
-        {
+        if let Some(spec) = kind.template().and_then(|template| template.field(&field.name)) {
             return spec.audit;
         }
         if !field.secret {
             return Self::Nothing;
         }
-        TEMPLATES
-            .iter()
-            .find_map(|template| template.field(&field.name))
-            .map_or(Self::Nothing, |spec| spec.audit)
+        TEMPLATES.iter().find_map(|template| template.field(&field.name)).map_or(Self::Nothing, |spec| spec.audit)
     }
 }
 
@@ -268,13 +240,7 @@ impl AuditAs {
 /// A field that is new takes the secrecy its kind's template gives the name, so
 /// a `totp` set on a login is hidden without anyone saying so. One rule for
 /// every front end that edits: `sefy edit --set` and the window's editor.
-pub fn set_field(
-    kind: &ItemKind,
-    fields: &mut Vec<Field>,
-    name: &str,
-    value: String,
-    secret: Option<bool>,
-) {
+pub fn set_field(kind: &ItemKind, fields: &mut Vec<Field>, name: &str, value: String, secret: Option<bool>) {
     if let Some(field) = fields.iter_mut().find(|field| field.name == name) {
         field.value = value;
         if let Some(secret) = secret {
@@ -282,16 +248,9 @@ pub fn set_field(
         }
         return;
     }
-    let secret = secret.unwrap_or_else(|| {
-        kind.template()
-            .and_then(|template| template.field(name))
-            .is_some_and(|field| field.secret)
-    });
-    fields.push(Field {
-        name: name.to_owned(),
-        value,
-        secret,
-    });
+    let secret = secret
+        .unwrap_or_else(|| kind.template().and_then(|template| template.field(name)).is_some_and(|field| field.secret));
+    fields.push(Field { name: name.to_owned(), value, secret });
 }
 
 /// Checks a value on its way into a field, for the fields whose value has a
@@ -327,99 +286,35 @@ static TEMPLATES: &[Template] = &[
     Template {
         kind: ItemKind::Login,
         fields: &[
-            FieldSpec::new(
-                "login",
-                "username, email, or whatever the service calls it",
-                PUBLIC,
-                FILL,
-                UNCHECKED,
-            ),
+            FieldSpec::new("login", "username, email, or whatever the service calls it", PUBLIC, FILL, UNCHECKED),
             FieldSpec::new("password", "the secret itself", SECRET, FILL, CHOSEN),
             FieldSpec::new("url", "where the account lives", PUBLIC, KEEP, UNCHECKED),
             // Filled as the code it makes at that moment, never as itself.
-            FieldSpec::new(
-                crate::otp::FIELD,
-                "key for one-time passwords",
-                SECRET,
-                FILL,
-                ISSUED,
-            ),
-            FieldSpec::new(
-                "notes",
-                "anything else worth remembering",
-                PUBLIC,
-                KEEP,
-                UNCHECKED,
-            )
-            .lines(),
+            FieldSpec::new(crate::otp::FIELD, "key for one-time passwords", SECRET, FILL, ISSUED),
+            FieldSpec::new("notes", "anything else worth remembering", PUBLIC, KEEP, UNCHECKED).lines(),
         ],
     },
     Template {
         kind: ItemKind::Card,
         fields: &[
             FieldSpec::new("number", "the card number", SECRET, FILL, ISSUED),
-            FieldSpec::new(
-                "holder",
-                "name embossed on the card",
-                PUBLIC,
-                FILL,
-                UNCHECKED,
-            ),
+            FieldSpec::new("holder", "name embossed on the card", PUBLIC, FILL, UNCHECKED),
             // Filled as printed, 03/29, which is what a payment form asks for.
-            FieldSpec::new(
-                crate::expiry::FIELD,
-                "the month it runs out, as printed: 03/29",
-                PUBLIC,
-                FILL,
-                UNCHECKED,
-            ),
-            FieldSpec::new(
-                "cvv",
-                "verification code on the back",
-                SECRET,
-                FILL,
-                UNCHECKED,
-            ),
+            FieldSpec::new(crate::expiry::FIELD, "the month it runs out, as printed: 03/29", PUBLIC, FILL, UNCHECKED),
+            FieldSpec::new("cvv", "verification code on the back", SECRET, FILL, UNCHECKED),
             // Typed at a terminal, never into a form.
             FieldSpec::new("pin", "the PIN", SECRET, KEEP, UNCHECKED),
-            FieldSpec::new(
-                "notes",
-                "bank, account, anything else",
-                PUBLIC,
-                KEEP,
-                UNCHECKED,
-            )
-            .lines(),
+            FieldSpec::new("notes", "bank, account, anything else", PUBLIC, KEEP, UNCHECKED).lines(),
         ],
     },
     Template {
         kind: ItemKind::SshKey,
         fields: &[
-            FieldSpec::new(
-                "private-key",
-                "the private key, as it appears in the file",
-                SECRET,
-                KEEP,
-                ISSUED,
-            )
-            .lines(),
-            FieldSpec::new(
-                "passphrase",
-                "passphrase protecting the private key",
-                SECRET,
-                FILL,
-                CHOSEN,
-            ),
+            FieldSpec::new("private-key", "the private key, as it appears in the file", SECRET, KEEP, ISSUED).lines(),
+            FieldSpec::new("passphrase", "passphrase protecting the private key", SECRET, FILL, CHOSEN),
             FieldSpec::new("public-key", "the public key", PUBLIC, KEEP, UNCHECKED).lines(),
             FieldSpec::new("host", "where the key is used", PUBLIC, KEEP, UNCHECKED),
-            FieldSpec::new(
-                "notes",
-                "anything else worth remembering",
-                PUBLIC,
-                KEEP,
-                UNCHECKED,
-            )
-            .lines(),
+            FieldSpec::new("notes", "anything else worth remembering", PUBLIC, KEEP, UNCHECKED).lines(),
         ],
     },
     Template {
@@ -435,27 +330,9 @@ static TEMPLATES: &[Template] = &[
         kind: ItemKind::ApiToken,
         fields: &[
             FieldSpec::new("token", "the token itself", SECRET, FILL, ISSUED),
-            FieldSpec::new(
-                "url",
-                "where it is issued and revoked",
-                PUBLIC,
-                KEEP,
-                UNCHECKED,
-            ),
-            FieldSpec::new(
-                "scopes",
-                "what it is allowed to do",
-                PUBLIC,
-                KEEP,
-                UNCHECKED,
-            ),
-            FieldSpec::new(
-                crate::expiry::FIELD,
-                "the last day it works: 2027-01-31",
-                PUBLIC,
-                KEEP,
-                UNCHECKED,
-            ),
+            FieldSpec::new("url", "where it is issued and revoked", PUBLIC, KEEP, UNCHECKED),
+            FieldSpec::new("scopes", "what it is allowed to do", PUBLIC, KEEP, UNCHECKED),
+            FieldSpec::new(crate::expiry::FIELD, "the last day it works: 2027-01-31", PUBLIC, KEEP, UNCHECKED),
             FieldSpec::new("notes", "what uses it", PUBLIC, KEEP, UNCHECKED).lines(),
         ],
     },
@@ -463,29 +340,10 @@ static TEMPLATES: &[Template] = &[
         kind: ItemKind::Bank,
         fields: &[
             FieldSpec::new("account", "account number or IBAN", SECRET, FILL, ISSUED),
-            FieldSpec::new(
-                "holder",
-                "whose name the account is in",
-                PUBLIC,
-                FILL,
-                UNCHECKED,
-            ),
+            FieldSpec::new("holder", "whose name the account is in", PUBLIC, FILL, UNCHECKED),
             FieldSpec::new("bank", "the bank", PUBLIC, FILL, UNCHECKED),
-            FieldSpec::new(
-                "routing",
-                "SWIFT/BIC, routing or sort code",
-                PUBLIC,
-                FILL,
-                UNCHECKED,
-            ),
-            FieldSpec::new(
-                "notes",
-                "branch, contact, anything else",
-                PUBLIC,
-                KEEP,
-                UNCHECKED,
-            )
-            .lines(),
+            FieldSpec::new("routing", "SWIFT/BIC, routing or sort code", PUBLIC, FILL, UNCHECKED),
+            FieldSpec::new("notes", "branch, contact, anything else", PUBLIC, KEEP, UNCHECKED).lines(),
         ],
     },
 ];
@@ -509,20 +367,12 @@ pub struct Field {
 impl Field {
     /// A field holding something anyone may see.
     pub fn public(name: impl Into<String>, value: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            value: value.into(),
-            secret: false,
-        }
+        Self { name: name.into(), value: value.into(), secret: false }
     }
 
     /// A field holding a secret.
     pub fn secret(name: impl Into<String>, value: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            value: value.into(),
-            secret: true,
-        }
+        Self { name: name.into(), value: value.into(), secret: true }
     }
 }
 
@@ -562,10 +412,7 @@ pub enum Payload {
 impl Payload {
     /// A record of `kind` made of `fields`.
     pub fn fields(kind: ItemKind, fields: impl IntoIterator<Item = Field>) -> Self {
-        Self::Fields {
-            kind,
-            fields: fields.into_iter().collect(),
-        }
+        Self::Fields { kind, fields: fields.into_iter().collect() }
     }
 
     /// Kind matching this payload.
@@ -648,11 +495,7 @@ pub struct NewItem {
 impl NewItem {
     /// Builds an item with a title and a payload, no tags.
     pub fn new(title: impl Into<String>, payload: Payload) -> Self {
-        Self {
-            title: title.into(),
-            payload,
-            tags: Vec::new(),
-        }
+        Self { title: title.into(), payload, tags: Vec::new() }
     }
 
     /// Attaches tags to the item under construction.
@@ -746,11 +589,7 @@ mod tests {
         assert!(ItemKind::Bank.template().is_some());
         assert!(ItemKind::Note.template().is_none());
         assert!(ItemKind::File.template().is_none());
-        assert!(
-            ItemKind::Unknown("passport".to_owned())
-                .template()
-                .is_none()
-        );
+        assert!(ItemKind::Unknown("passport".to_owned()).template().is_none());
     }
 
     #[test]
@@ -758,12 +597,7 @@ mod tests {
         for template in TEMPLATES {
             let mut seen: Vec<&str> = Vec::new();
             for field in template.fields {
-                assert!(
-                    !seen.contains(&field.name),
-                    "{} names {} twice",
-                    template.kind,
-                    field.name
-                );
+                assert!(!seen.contains(&field.name), "{} names {} twice", template.kind, field.name);
                 seen.push(field.name);
             }
         }
@@ -771,33 +605,9 @@ mod tests {
 
     #[test]
     fn the_default_field_is_the_first_secret_one() {
-        assert_eq!(
-            ItemKind::Login
-                .template()
-                .unwrap()
-                .default_field()
-                .unwrap()
-                .name,
-            "password"
-        );
-        assert_eq!(
-            ItemKind::Card
-                .template()
-                .unwrap()
-                .default_field()
-                .unwrap()
-                .name,
-            "number"
-        );
-        assert_eq!(
-            ItemKind::SshKey
-                .template()
-                .unwrap()
-                .default_field()
-                .unwrap()
-                .name,
-            "private-key"
-        );
+        assert_eq!(ItemKind::Login.template().unwrap().default_field().unwrap().name, "password");
+        assert_eq!(ItemKind::Card.template().unwrap().default_field().unwrap().name, "number");
+        assert_eq!(ItemKind::SshKey.template().unwrap().default_field().unwrap().name, "private-key");
     }
 
     #[test]
@@ -808,11 +618,7 @@ mod tests {
         }
         // And every row describes a kind this build knows.
         for template in TEMPLATES {
-            assert!(
-                ItemKind::known().contains(&template.kind),
-                "{}",
-                template.kind
-            );
+            assert!(ItemKind::known().contains(&template.kind), "{}", template.kind);
         }
     }
 
@@ -833,11 +639,7 @@ mod tests {
             for field in template.fields {
                 for other in TEMPLATES {
                     if let Some(same) = other.field(field.name) {
-                        assert_eq!(
-                            same.audit, field.audit,
-                            "{} in {} and {}",
-                            field.name, template.kind, other.kind
-                        );
+                        assert_eq!(same.audit, field.audit, "{} in {} and {}", field.name, template.kind, other.kind);
                     }
                 }
             }
@@ -858,29 +660,14 @@ mod tests {
     #[test]
     fn a_field_outside_the_template_is_audited_as_its_name_is_elsewhere() {
         let bank = ItemKind::Bank;
-        assert_eq!(
-            AuditAs::of(&bank, &Field::secret("password", "p")),
-            AuditAs::Password
-        );
-        assert_eq!(
-            AuditAs::of(&bank, &Field::secret("token", "t")),
-            AuditAs::Unique
-        );
+        assert_eq!(AuditAs::of(&bank, &Field::secret("password", "p")), AuditAs::Password);
+        assert_eq!(AuditAs::of(&bank, &Field::secret("token", "t")), AuditAs::Unique);
         // Public, it is not a secret to audit, whatever it is called.
-        assert_eq!(
-            AuditAs::of(&bank, &Field::public("password", "p")),
-            AuditAs::Nothing
-        );
+        assert_eq!(AuditAs::of(&bank, &Field::public("password", "p")), AuditAs::Nothing);
         // A name no template has.
-        assert_eq!(
-            AuditAs::of(&bank, &Field::secret("recovery", "r")),
-            AuditAs::Nothing
-        );
+        assert_eq!(AuditAs::of(&bank, &Field::secret("recovery", "r")), AuditAs::Nothing);
         // Its own template answers first.
-        assert_eq!(
-            AuditAs::of(&ItemKind::Card, &Field::secret("pin", "1234")),
-            AuditAs::Nothing
-        );
+        assert_eq!(AuditAs::of(&ItemKind::Card, &Field::secret("pin", "1234")), AuditAs::Nothing);
     }
 
     #[test]
@@ -898,13 +685,7 @@ mod tests {
             Field::secret("password", "old"),
             Field::public("url", "https://example.com"),
         ];
-        set_field(
-            &ItemKind::Login,
-            &mut fields,
-            "password",
-            "new".into(),
-            None,
-        );
+        set_field(&ItemKind::Login, &mut fields, "password", "new".into(), None);
         assert_eq!(fields[1], Field::secret("password", "new"));
         assert_eq!(fields.len(), 3);
 
@@ -935,11 +716,7 @@ mod tests {
         for template in TEMPLATES {
             for field in template.fields {
                 let expected = matches!(field.name, "notes" | "private-key" | "public-key");
-                assert_eq!(
-                    field.multiline, expected,
-                    "{} of {}",
-                    field.name, template.kind
-                );
+                assert_eq!(field.multiline, expected, "{} of {}", field.name, template.kind);
             }
         }
     }
@@ -958,11 +735,7 @@ mod tests {
             .collect();
         assert_eq!(
             generated,
-            [
-                ("login".to_owned(), "password"),
-                ("ssh-key".to_owned(), "passphrase"),
-                ("wifi".to_owned(), "password"),
-            ]
+            [("login".to_owned(), "password"), ("ssh-key".to_owned(), "passphrase"), ("wifi".to_owned(), "password"),]
         );
         for template in TEMPLATES {
             for field in template.fields.iter().filter(|field| field.generated()) {
@@ -973,24 +746,13 @@ mod tests {
 
     #[test]
     fn a_login_fills_in_the_order_a_sign_in_form_asks() {
-        let order: Vec<&str> = ItemKind::Login
-            .template()
-            .unwrap()
-            .fill_order()
-            .map(|field| field.name)
-            .collect();
+        let order: Vec<&str> = ItemKind::Login.template().unwrap().fill_order().map(|field| field.name).collect();
         assert_eq!(order, ["login", "password", crate::otp::FIELD]);
     }
 
     #[test]
     fn a_field_is_looked_up_by_name() {
-        let payload = Payload::fields(
-            ItemKind::Login,
-            [
-                Field::public("login", "ada"),
-                Field::secret("password", "s"),
-            ],
-        );
+        let payload = Payload::fields(ItemKind::Login, [Field::public("login", "ada"), Field::secret("password", "s")]);
         assert_eq!(payload.field("login").unwrap().value, "ada");
         assert!(payload.field("password").unwrap().secret);
         assert!(payload.field("url").is_none());

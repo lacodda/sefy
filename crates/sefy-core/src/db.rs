@@ -7,9 +7,7 @@
 use crate::error::{Error, Result};
 use crate::expiry;
 use crate::history::{self, Version};
-use crate::model::{
-    Field, Item, ItemKind, ItemSummary, LEGACY_LOGIN_NAME, NewItem, Payload, Query,
-};
+use crate::model::{Field, Item, ItemKind, ItemSummary, LEGACY_LOGIN_NAME, NewItem, Payload, Query};
 use rusqlite::backup::Backup;
 use rusqlite::{Connection, MAIN_DB, OptionalExtension, params};
 use std::ffi::c_int;
@@ -46,12 +44,7 @@ impl Stamp {
     /// A version not seen before: `seq` in its line, written at `made_at` on
     /// `device`.
     pub fn new(seq: i64, made_at: i64, device: Option<&str>) -> Result<Self> {
-        Ok(Self {
-            uuid: new_uuid()?,
-            seq,
-            made_at,
-            device: device.map(str::to_owned),
-        })
+        Ok(Self { uuid: new_uuid()?, seq, made_at, device: device.map(str::to_owned) })
     }
 }
 
@@ -132,12 +125,8 @@ fn migrate(connection: &Connection) -> Result<()> {
 ///
 /// Nullable, because an older build inserts rows without them; the pass in
 /// [`assign_missing_versions`] fills them on the next open.
-const VERSION_COLUMNS: [(&str, &str); 4] = [
-    ("version", "TEXT"),
-    ("version_seq", "INTEGER"),
-    ("version_at", "INTEGER"),
-    ("version_device", "TEXT"),
-];
+const VERSION_COLUMNS: [(&str, &str); 4] =
+    [("version", "TEXT"), ("version_seq", "INTEGER"), ("version_at", "INTEGER"), ("version_device", "TEXT")];
 
 /// Adds history: every item's earlier contents, and a name for its current
 /// ones.
@@ -154,9 +143,8 @@ const VERSION_COLUMNS: [(&str, &str); 4] = [
 /// table rather than of the code.
 fn migrate_to_v5(connection: &Connection) -> Result<()> {
     for (column, kind) in VERSION_COLUMNS {
-        let already_there = connection
-            .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = ?1")?
-            .exists(params![column])?;
+        let already_there =
+            connection.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = ?1")?.exists(params![column])?;
         if !already_there {
             connection.execute_batch(&format!("ALTER TABLE items ADD COLUMN {column} {kind}"))?;
         }
@@ -255,14 +243,7 @@ pub fn stamp_of(connection: &Connection, id: i64) -> Result<Stamp> {
         .query_row(
             "SELECT version, version_seq, version_at, version_device FROM items WHERE id = ?1",
             params![id],
-            |row| {
-                Ok(Stamp {
-                    uuid: row.get(0)?,
-                    seq: row.get(1)?,
-                    made_at: row.get(2)?,
-                    device: row.get(3)?,
-                })
-            },
+            |row| Ok(Stamp { uuid: row.get(0)?, seq: row.get(1)?, made_at: row.get(2)?, device: row.get(3)? }),
         )
         .optional()?
         .ok_or(Error::ItemNotFound(id))
@@ -294,15 +275,7 @@ pub fn past_versions(connection: &Connection, id: i64) -> Result<Vec<Version>> {
 
     rows.into_iter()
         .map(|(uuid, seq, made_at, device, conflict, payload)| {
-            Ok(Version {
-                uuid,
-                seq,
-                made_at,
-                device,
-                conflict,
-                current: false,
-                payload: history::decode(&payload)?,
-            })
+            Ok(Version { uuid, seq, made_at, device, conflict, current: false, payload: history::decode(&payload)? })
         })
         .collect()
 }
@@ -326,11 +299,8 @@ pub fn history(connection: &Connection, id: i64) -> Result<Vec<Version>> {
 
 /// How many earlier versions of an item's contents are kept.
 pub fn count_past_versions(connection: &Connection, id: i64) -> Result<usize> {
-    let count: i64 = connection.query_row(
-        "SELECT COUNT(*) FROM versions WHERE item_id = ?1",
-        params![id],
-        |row| row.get(0),
-    )?;
+    let count: i64 =
+        connection.query_row("SELECT COUNT(*) FROM versions WHERE item_id = ?1", params![id], |row| row.get(0))?;
     Ok(count as usize)
 }
 
@@ -345,11 +315,9 @@ pub fn count_past_versions(connection: &Connection, id: i64) -> Result<usize> {
 /// away over a clash of names.
 pub fn keep_version(connection: &Connection, id: i64, version: &Version) -> Result<bool> {
     let kept: Option<zeroize::Zeroizing<String>> = connection
-        .query_row(
-            "SELECT payload FROM versions WHERE uuid = ?1",
-            params![version.uuid],
-            |row| row.get::<_, String>(0).map(zeroize::Zeroizing::new),
-        )
+        .query_row("SELECT payload FROM versions WHERE uuid = ?1", params![version.uuid], |row| {
+            row.get::<_, String>(0).map(zeroize::Zeroizing::new)
+        })
         .optional()?;
 
     let taken = match kept {
@@ -370,24 +338,12 @@ pub fn keep_version(connection: &Connection, id: i64, version: &Version) -> Resu
         None => false,
     };
 
-    let uuid = if taken {
-        new_uuid()?
-    } else {
-        version.uuid.clone()
-    };
+    let uuid = if taken { new_uuid()? } else { version.uuid.clone() };
     let payload = history::encode(&version.payload)?;
     connection.execute(
         "INSERT INTO versions (item_id, uuid, seq, made_at, device, conflict, payload)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![
-            id,
-            uuid,
-            version.seq,
-            version.made_at,
-            version.device,
-            version.conflict,
-            payload.as_str()
-        ],
+        params![id, uuid, version.seq, version.made_at, version.device, version.conflict, payload.as_str()],
     )?;
     Ok(true)
 }
@@ -413,11 +369,9 @@ pub fn replace_contents(
     // kept version here; the newcomer then takes an identity of its own rather
     // than making one name mean two things.
     let kept_under_that_name: Option<zeroize::Zeroizing<String>> = connection
-        .query_row(
-            "SELECT payload FROM versions WHERE uuid = ?1",
-            params![stamp.uuid],
-            |row| row.get::<_, String>(0).map(zeroize::Zeroizing::new),
-        )
+        .query_row("SELECT payload FROM versions WHERE uuid = ?1", params![stamp.uuid], |row| {
+            row.get::<_, String>(0).map(zeroize::Zeroizing::new)
+        })
         .optional()?;
     let uuid = match kept_under_that_name {
         Some(json) if !history::decode(&json).is_ok_and(|kept| &kept == payload) => new_uuid()?,
@@ -430,14 +384,7 @@ pub fn replace_contents(
         "UPDATE items SET kind = ?2, version = ?3, version_seq = ?4, version_at = ?5,
                           version_device = ?6
              WHERE id = ?1",
-        params![
-            id,
-            payload.kind().as_str(),
-            uuid,
-            stamp.seq,
-            stamp.made_at,
-            stamp.device
-        ],
+        params![id, payload.kind().as_str(), uuid, stamp.seq, stamp.made_at, stamp.device],
     )?;
 
     keep_version(
@@ -458,18 +405,10 @@ pub fn replace_contents(
 
 /// Replaces an item's title and tags, and when it last changed, leaving its
 /// contents and their version alone.
-pub fn set_labels(
-    connection: &mut Connection,
-    id: i64,
-    title: &str,
-    tags: &[String],
-    updated_at: i64,
-) -> Result<()> {
+pub fn set_labels(connection: &mut Connection, id: i64, title: &str, tags: &[String], updated_at: i64) -> Result<()> {
     let transaction = connection.transaction()?;
-    transaction.execute(
-        "UPDATE items SET title = ?2, updated_at = ?3 WHERE id = ?1",
-        params![id, title, updated_at],
-    )?;
+    transaction
+        .execute("UPDATE items SET title = ?2, updated_at = ?3 WHERE id = ?1", params![id, title, updated_at])?;
     set_tags(&transaction, id, tags)?;
     transaction.commit()?;
     Ok(())
@@ -477,10 +416,7 @@ pub fn set_labels(
 
 /// Sets when an item last changed, without changing anything else.
 pub fn set_updated_at(connection: &Connection, id: i64, updated_at: i64) -> Result<()> {
-    connection.execute(
-        "UPDATE items SET updated_at = ?2 WHERE id = ?1",
-        params![id, updated_at],
-    )?;
+    connection.execute("UPDATE items SET updated_at = ?2 WHERE id = ?1", params![id, updated_at])?;
     Ok(())
 }
 
@@ -490,9 +426,8 @@ pub fn set_updated_at(connection: &Connection, id: i64, updated_at: i64) -> Resu
 /// carries different ids on two machines while unrelated items collide. Merging
 /// and re-importing both need to recognise an item, which is what this is for.
 fn migrate_to_v2(connection: &Connection) -> Result<()> {
-    let already_there = connection
-        .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'uuid'")?
-        .exists([])?;
+    let already_there =
+        connection.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'uuid'")?.exists([])?;
     if !already_there {
         connection.execute_batch("ALTER TABLE items ADD COLUMN uuid TEXT")?;
     }
@@ -518,10 +453,7 @@ fn assign_missing_uuids(connection: &Connection) -> Result<()> {
         .collect::<std::result::Result<_, _>>()?;
 
     for id in missing {
-        connection.execute(
-            "UPDATE items SET uuid = ?1 WHERE id = ?2",
-            params![new_uuid()?, id],
-        )?;
+        connection.execute("UPDATE items SET uuid = ?1 WHERE id = ?2", params![new_uuid()?, id])?;
     }
     Ok(())
 }
@@ -577,20 +509,13 @@ fn migrate_to_v4(connection: &Connection) -> Result<()> {
 /// A vault written by an older build has no such table at all, which is a
 /// missing value rather than an error: `status` says "never" and moves on.
 pub fn meta_get(connection: &Connection, key: &str) -> Result<Option<String>> {
-    let table_exists = connection
-        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'")?
-        .exists([])?;
+    let table_exists =
+        connection.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'")?.exists([])?;
     if !table_exists {
         return Ok(None);
     }
 
-    Ok(connection
-        .query_row(
-            "SELECT value FROM meta WHERE key = ?1",
-            params![key],
-            |row| row.get(0),
-        )
-        .optional()?)
+    Ok(connection.query_row("SELECT value FROM meta WHERE key = ?1", params![key], |row| row.get(0)).optional()?)
 }
 
 /// Writes a `meta` value, replacing whatever was under that key.
@@ -608,14 +533,7 @@ pub fn meta_set(connection: &Connection, key: &str, value: &str) -> Result<()> {
 }
 
 /// One row of the pre-0.7.0 `credentials` table.
-type LegacyCredential = (
-    i64,
-    String,
-    String,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-);
+type LegacyCredential = (i64, String, String, Option<String>, Option<String>, Option<String>);
 
 /// Turns every remaining `credentials` row into fields, then empties the table.
 ///
@@ -633,9 +551,8 @@ type LegacyCredential = (
 /// migration once", never "every row has been brought along" — the lesson the
 /// uuid migration taught in 0.2.0.
 fn move_credentials_into_fields(connection: &Connection) -> Result<()> {
-    let table_exists = connection
-        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credentials'")?
-        .exists([])?;
+    let table_exists =
+        connection.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credentials'")?.exists([])?;
     if !table_exists {
         return Ok(());
     }
@@ -645,23 +562,11 @@ fn move_credentials_into_fields(connection: &Connection) -> Result<()> {
             "SELECT item_id, login, password, url, totp, notes FROM credentials
                  WHERE item_id NOT IN (SELECT item_id FROM fields)",
         )?
-        .query_map([], |row| {
-            Ok((
-                row.get(0)?,
-                row.get(1)?,
-                row.get(2)?,
-                row.get(3)?,
-                row.get(4)?,
-                row.get(5)?,
-            ))
-        })?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?, row.get(5)?)))?
         .collect::<std::result::Result<_, _>>()?;
 
     for (item_id, login, password, url, totp, notes) in leftovers {
-        let mut fields = vec![
-            Field::public("login", login),
-            Field::secret("password", password),
-        ];
+        let mut fields = vec![Field::public("login", login), Field::secret("password", password)];
         // An absent optional stays absent: writing it as an empty field would
         // turn "this login has no URL" into "its URL is the empty string".
         if let Some(url) = url {
@@ -678,10 +583,8 @@ fn move_credentials_into_fields(connection: &Connection) -> Result<()> {
 
     // The kind is renamed alongside, so the vault says `login` everywhere and
     // an item does not read as one kind in its row and another in its fields.
-    connection.execute(
-        "UPDATE items SET kind = ?1 WHERE kind = ?2",
-        params![ItemKind::Login.as_str(), LEGACY_LOGIN_NAME],
-    )?;
+    connection
+        .execute("UPDATE items SET kind = ?1 WHERE kind = ?2", params![ItemKind::Login.as_str(), LEGACY_LOGIN_NAME])?;
 
     // Emptied only once the contents are safely in `fields`. A crash between
     // the two leaves the vault holding both copies, which the next open
@@ -702,14 +605,7 @@ pub fn new_uuid() -> Result<String> {
 /// Sixteen bytes in the usual hyphenated UUID form.
 pub(crate) fn hyphenated(bytes: &[u8; 16]) -> String {
     let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!(
-        "{}-{}-{}-{}-{}",
-        &hex[0..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..32]
-    )
+    format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
 }
 
 fn migrate_to_v1(connection: &Connection) -> Result<()> {
@@ -763,12 +659,7 @@ fn migrate_to_v1(connection: &Connection) -> Result<()> {
 /// Inserts an item and returns its identifier.
 ///
 /// Its contents are the first version in its line, written now on `device`.
-pub fn insert_item(
-    connection: &mut Connection,
-    item: NewItem,
-    now: i64,
-    device: Option<&str>,
-) -> Result<i64> {
+pub fn insert_item(connection: &mut Connection, item: NewItem, now: i64, device: Option<&str>) -> Result<i64> {
     let stamp = Stamp::new(1, now, device)?;
     insert_item_with_uuid(connection, item, &new_uuid()?, now, now, &stamp)
 }
@@ -817,22 +708,13 @@ pub fn insert_item_with_uuid(
 
 /// Finds the item carrying this identity, if the vault holds one.
 pub fn find_by_uuid(connection: &Connection, uuid: &str) -> Result<Option<i64>> {
-    Ok(connection
-        .query_row(
-            "SELECT id FROM items WHERE uuid = ?1",
-            params![uuid],
-            |row| row.get(0),
-        )
-        .optional()?)
+    Ok(connection.query_row("SELECT id FROM items WHERE uuid = ?1", params![uuid], |row| row.get(0)).optional()?)
 }
 
 fn insert_payload(connection: &Connection, id: i64, payload: &Payload) -> Result<()> {
     match payload {
         Payload::Note { text } => {
-            connection.execute(
-                "INSERT INTO notes (item_id, text) VALUES (?1, ?2)",
-                params![id, text],
-            )?;
+            connection.execute("INSERT INTO notes (item_id, text) VALUES (?1, ?2)", params![id, text])?;
         }
         Payload::Fields { fields, .. } => write_fields(connection, id, fields)?,
         Payload::File { filename, bytes } => {
@@ -846,10 +728,7 @@ fn insert_payload(connection: &Connection, id: i64, payload: &Payload) -> Result
         // merely cannot read into one that is genuinely empty — destroying data
         // in the name of tolerating it.
         Payload::Unknown { kind } => {
-            return Err(Error::UnknownItemKind {
-                id,
-                kind: kind.clone(),
-            });
+            return Err(Error::UnknownItemKind { id, kind: kind.clone() });
         }
     }
     Ok(())
@@ -872,17 +751,10 @@ fn write_fields(connection: &Connection, id: i64, fields: &[Field]) -> Result<()
 }
 
 fn read_fields(connection: &Connection, id: i64) -> Result<Vec<Field>> {
-    let mut statement = connection.prepare(
-        "SELECT name, value, secret FROM fields WHERE item_id = ?1 ORDER BY position, name",
-    )?;
+    let mut statement =
+        connection.prepare("SELECT name, value, secret FROM fields WHERE item_id = ?1 ORDER BY position, name")?;
     let fields = statement
-        .query_map(params![id], |row| {
-            Ok(Field {
-                name: row.get(0)?,
-                value: row.get(1)?,
-                secret: row.get(2)?,
-            })
-        })?
+        .query_map(params![id], |row| Ok(Field { name: row.get(0)?, value: row.get(1)?, secret: row.get(2)? }))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(fields)
 }
@@ -894,9 +766,8 @@ fn delete_payload(connection: &Connection, id: i64) -> Result<()> {
     // The pre-v3 table is emptied for this item too: leaving the old row behind
     // would let the migration pass resurrect the contents that were just
     // replaced, the next time this vault is opened.
-    let has_credentials = connection
-        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credentials'")?
-        .exists([])?;
+    let has_credentials =
+        connection.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'credentials'")?.exists([])?;
     if has_credentials {
         connection.execute("DELETE FROM credentials WHERE item_id = ?1", params![id])?;
     }
@@ -906,18 +777,10 @@ fn delete_payload(connection: &Connection, id: i64) -> Result<()> {
 fn set_tags(connection: &Connection, id: i64, tags: &[String]) -> Result<()> {
     connection.execute("DELETE FROM item_tags WHERE item_id = ?1", params![id])?;
     for tag in normalize_tags(tags) {
-        connection.execute(
-            "INSERT OR IGNORE INTO tags (name) VALUES (?1)",
-            params![tag],
-        )?;
+        connection.execute("INSERT OR IGNORE INTO tags (name) VALUES (?1)", params![tag])?;
         let tag_id: i64 =
-            connection.query_row("SELECT id FROM tags WHERE name = ?1", params![tag], |row| {
-                row.get(0)
-            })?;
-        connection.execute(
-            "INSERT OR IGNORE INTO item_tags (item_id, tag_id) VALUES (?1, ?2)",
-            params![id, tag_id],
-        )?;
+            connection.query_row("SELECT id FROM tags WHERE name = ?1", params![tag], |row| row.get(0))?;
+        connection.execute("INSERT OR IGNORE INTO item_tags (item_id, tag_id) VALUES (?1, ?2)", params![id, tag_id])?;
     }
     prune_tags(connection)?;
     Ok(())
@@ -928,10 +791,7 @@ fn set_tags(connection: &Connection, id: i64, tags: &[String]) -> Result<()> {
 /// Tags exist to group items; one left behind by an edit or a deletion would
 /// otherwise linger in `sefy tags` forever.
 fn prune_tags(connection: &Connection) -> Result<()> {
-    connection.execute(
-        "DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM item_tags)",
-        [],
-    )?;
+    connection.execute("DELETE FROM tags WHERE id NOT IN (SELECT tag_id FROM item_tags)", [])?;
     Ok(())
 }
 
@@ -966,18 +826,12 @@ pub fn update_item(
 ) -> Result<()> {
     let transaction = connection.transaction()?;
 
-    let existing_kind: Option<String> = transaction
-        .query_row("SELECT kind FROM items WHERE id = ?1", params![id], |row| {
-            row.get(0)
-        })
-        .optional()?;
+    let existing_kind: Option<String> =
+        transaction.query_row("SELECT kind FROM items WHERE id = ?1", params![id], |row| row.get(0)).optional()?;
     let existing_kind = existing_kind.ok_or(Error::ItemNotFound(id))?;
 
     if let Some(title) = title {
-        transaction.execute(
-            "UPDATE items SET title = ?2 WHERE id = ?1",
-            params![id, title],
-        )?;
+        transaction.execute("UPDATE items SET title = ?2 WHERE id = ?1", params![id, title])?;
     }
 
     if let Some(payload) = payload {
@@ -987,20 +841,13 @@ pub fn update_item(
         // Compared as parsed kinds, so a row still saying `credential` matches
         // the `login` it is read as.
         if kind != ItemKind::parse(&existing_kind) {
-            return Err(Error::ItemKindMismatch {
-                id,
-                actual: existing_kind,
-                expected: kind.as_str().to_owned(),
-            });
+            return Err(Error::ItemKindMismatch { id, actual: existing_kind, expected: kind.as_str().to_owned() });
         }
         // Refused before the comparison below, which would find two unknown
         // payloads of one kind equal and quietly do nothing: a caller asking
         // to write contents this build cannot hold has to hear that it cannot.
         if let Payload::Unknown { kind } = &payload {
-            return Err(Error::UnknownItemKind {
-                id,
-                kind: kind.clone(),
-            });
+            return Err(Error::UnknownItemKind { id, kind: kind.clone() });
         }
         if payload != get_item(&transaction, id)?.payload {
             let stamp = Stamp::new(next_seq(&transaction, id)?, now, device)?;
@@ -1012,10 +859,7 @@ pub fn update_item(
         set_tags(&transaction, id, &tags)?;
     }
 
-    transaction.execute(
-        "UPDATE items SET updated_at = ?2 WHERE id = ?1",
-        params![id, now],
-    )?;
+    transaction.execute("UPDATE items SET updated_at = ?2 WHERE id = ?1", params![id, now])?;
     transaction.commit()?;
     Ok(())
 }
@@ -1035,36 +879,20 @@ pub fn get_item(connection: &Connection, id: i64) -> Result<Item> {
     let summary = get_summary(connection, id)?;
     let payload = match summary.kind {
         ItemKind::Note => {
-            let text = connection.query_row(
-                "SELECT text FROM notes WHERE item_id = ?1",
-                params![id],
-                |row| row.get(0),
-            )?;
+            let text =
+                connection.query_row("SELECT text FROM notes WHERE item_id = ?1", params![id], |row| row.get(0))?;
             Payload::Note { text }
         }
-        ItemKind::Login
-        | ItemKind::Card
-        | ItemKind::SshKey
-        | ItemKind::Wifi
-        | ItemKind::ApiToken
-        | ItemKind::Bank => {
+        ItemKind::Login | ItemKind::Card | ItemKind::SshKey | ItemKind::Wifi | ItemKind::ApiToken | ItemKind::Bank => {
             let mut fields = read_fields(connection, id)?;
             expiry::upgrade_legacy(&summary.kind, &mut fields);
-            Payload::Fields {
-                kind: summary.kind.clone(),
-                fields,
-            }
+            Payload::Fields { kind: summary.kind.clone(), fields }
         }
-        ItemKind::File => connection.query_row(
-            "SELECT filename, bytes FROM files WHERE item_id = ?1",
-            params![id],
-            |row| {
-                Ok(Payload::File {
-                    filename: row.get(0)?,
-                    bytes: row.get(1)?,
-                })
-            },
-        )?,
+        ItemKind::File => {
+            connection.query_row("SELECT filename, bytes FROM files WHERE item_id = ?1", params![id], |row| {
+                Ok(Payload::File { filename: row.get(0)?, bytes: row.get(1)? })
+            })?
+        }
         // Written by a newer sefy: the row exists, and so does whatever table
         // holds its contents, but this build knows neither the table nor the
         // shape. The item is reported as itself rather than as an error.
@@ -1111,9 +939,8 @@ fn tags_of(connection: &Connection, id: i64) -> Result<Vec<String>> {
          WHERE it.item_id = ?1
          ORDER BY t.name",
     )?;
-    let tags = statement
-        .query_map(params![id], |row| row.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let tags =
+        statement.query_map(params![id], |row| row.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(tags)
 }
 
@@ -1134,21 +961,13 @@ pub fn search(connection: &Connection, query: &Query) -> Result<Vec<ItemSummary>
             // rows until it is opened for writing, and `ls --kind login` has
             // to find those too.
             arguments.push(Box::new(LEGACY_LOGIN_NAME.to_owned()));
-            sql.push_str(&format!(
-                " AND i.kind IN (?{placeholder}, ?{})",
-                arguments.len()
-            ));
+            sql.push_str(&format!(" AND i.kind IN (?{placeholder}, ?{})", arguments.len()));
         } else {
             sql.push_str(&format!(" AND i.kind = ?{placeholder}"));
         }
     }
 
-    if let Some(text) = query
-        .text
-        .as_deref()
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-    {
+    if let Some(text) = query.text.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
         // Attachment bytes are deliberately left out: a blob match would say
         // nothing useful and would mean scanning every file in the vault. So
         // are secret field values — a password is not something to find an item
@@ -1179,20 +998,15 @@ pub fn search(connection: &Connection, query: &Query) -> Result<Vec<ItemSummary>
 
     let mut statement = connection.prepare(&sql)?;
     let bindings: Vec<&dyn rusqlite::ToSql> = arguments.iter().map(AsRef::as_ref).collect();
-    let ids = statement
-        .query_map(bindings.as_slice(), |row| row.get::<_, i64>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let ids =
+        statement.query_map(bindings.as_slice(), |row| row.get::<_, i64>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
 
-    ids.into_iter()
-        .map(|id| get_summary(connection, id))
-        .collect()
+    ids.into_iter().map(|id| get_summary(connection, id)).collect()
 }
 
 /// Escapes the wildcards SQL `LIKE` would otherwise interpret.
 fn escape_like(text: &str) -> String {
-    text.replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
+    text.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_")
 }
 
 /// Lists every tag in the vault with how many items carry it.
@@ -1204,9 +1018,7 @@ pub fn list_tags(connection: &Connection) -> Result<Vec<(String, i64)>> {
          ORDER BY t.name",
     )?;
     let tags = statement
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-        })?
+        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(tags)
 }
@@ -1230,9 +1042,7 @@ pub fn count_by_kind(connection: &Connection) -> Result<Vec<(String, usize)>> {
          ORDER BY COUNT(*) DESC, kind",
     )?;
     let counts = statement
-        .query_map([], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as usize))
-        })?
+        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)? as usize)))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(counts)
 }
@@ -1252,13 +1062,7 @@ mod tests {
 
     #[test]
     fn normalize_tags_trims_and_deduplicates() {
-        let tags = vec![
-            " bank ".to_owned(),
-            "bank".to_owned(),
-            String::new(),
-            "  ".to_owned(),
-            "mail".to_owned(),
-        ];
+        let tags = vec![" bank ".to_owned(), "bank".to_owned(), String::new(), "  ".to_owned(), "mail".to_owned()];
         assert_eq!(normalize_tags(&tags), vec!["bank", "mail"]);
     }
 
@@ -1270,18 +1074,9 @@ mod tests {
     #[test]
     fn dump_and_load_preserve_items() {
         let mut connection = create().unwrap();
-        let id = insert_item(
-            &mut connection,
-            NewItem::new(
-                "note",
-                Payload::Note {
-                    text: "text".to_owned(),
-                },
-            ),
-            10,
-            None,
-        )
-        .unwrap();
+        let id =
+            insert_item(&mut connection, NewItem::new("note", Payload::Note { text: "text".to_owned() }), 10, None)
+                .unwrap();
 
         let bytes = dump(&mut connection).unwrap();
         let reloaded = load(&bytes).unwrap();
@@ -1331,10 +1126,7 @@ mod tests {
                 "card",
                 Payload::fields(
                     ItemKind::Card,
-                    [
-                        Field::secret("number", "4111"),
-                        Field::public(crate::expiry::LEGACY_CARD_NAME, "01/29"),
-                    ],
+                    [Field::secret("number", "4111"), Field::public(crate::expiry::LEGACY_CARD_NAME, "01/29")],
                 ),
             ),
             10,
@@ -1354,29 +1146,14 @@ mod tests {
             &mut connection,
             NewItem::new(
                 "mail",
-                Payload::fields(
-                    ItemKind::Login,
-                    [
-                        Field::public("login", "ada"),
-                        Field::secret("password", "hunter2"),
-                    ],
-                ),
+                Payload::fields(ItemKind::Login, [Field::public("login", "ada"), Field::secret("password", "hunter2")]),
             ),
             10,
             None,
         )
         .unwrap();
 
-        assert_eq!(
-            search(&connection, &Query::all().text("ada"))
-                .unwrap()
-                .len(),
-            1
-        );
-        assert!(
-            search(&connection, &Query::all().text("hunter2"))
-                .unwrap()
-                .is_empty()
-        );
+        assert_eq!(search(&connection, &Query::all().text("ada")).unwrap().len(), 1);
+        assert!(search(&connection, &Query::all().text("hunter2")).unwrap().is_empty());
     }
 }

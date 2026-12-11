@@ -33,11 +33,7 @@ fn socket_base(_: &std::path::Path) -> String {
 fn socket_base(directory: &std::path::Path) -> String {
     // A level down, for the agent to make. A temporary directory is one others
     // may enter, and an agent refuses to listen in those.
-    directory
-        .join("sockets")
-        .join("socket")
-        .display()
-        .to_string()
+    directory.join("sockets").join("socket").display().to_string()
 }
 
 #[test]
@@ -58,24 +54,15 @@ fn an_agent_answers_over_the_socket_until_it_locks() {
     // Nobody sits in the other seat, and that is an answer rather than a wait.
     assert_eq!(Client::of(Seat::Window).unwrap().state(), None);
     assert_eq!(Client::of(Seat::Window).unwrap().lock(), None);
-    assert!(matches!(
-        Client::of(Seat::Window).unwrap().key_for(&[1; SALT_LEN]),
-        Err(Error::KeysGone)
-    ));
+    assert!(matches!(Client::of(Seat::Window).unwrap().key_for(&[1; SALT_LEN]), Err(Error::KeysGone)));
 
     // Listening with nothing held: everyone is told there is nothing.
     assert_eq!(client.state(), Some(LockState::Locked));
-    assert!(matches!(
-        client.key_for(&[1; SALT_LEN]),
-        Err(Error::KeysGone)
-    ));
+    assert!(matches!(client.key_for(&[1; SALT_LEN]), Err(Error::KeysGone)));
     assert!(matches!(client.fresh(&[1; SALT_LEN]), Err(Error::KeysGone)));
 
     // A seat holds one.
-    assert!(matches!(
-        agent::serve(Seat::Agent, Keeper::new()),
-        Err(Taken::Occupied)
-    ));
+    assert!(matches!(agent::serve(Seat::Agent, Keeper::new()), Err(Taken::Occupied)));
 
     keeper.give(password(), Duration::from_secs(60));
     let Some(LockState::Unlocked { left, idle }) = client.state() else {
@@ -90,29 +77,15 @@ fn an_agent_answers_over_the_socket_until_it_locks() {
     assert!(client.key_for(&salt).unwrap().same_as(&expected));
     let fresh = client.fresh(&salt).unwrap();
     assert!(fresh.proof.same_as(&expected));
-    assert!(
-        fresh
-            .key
-            .same_as(&DerivedKey::derive(PASSWORD, &fresh.salt).unwrap())
-    );
+    assert!(fresh.key.same_as(&DerivedKey::derive(PASSWORD, &fresh.salt).unwrap()));
 
     // A whole vault through it, and the password opens what it wrote.
     let path = directory.path().join("notes.bak");
     Vault::create(&path, PASSWORD).unwrap();
     let mut vault = Vault::open_through(&path, Arc::new(client.clone())).unwrap();
-    vault
-        .add(NewItem::new(
-            "through the socket",
-            Payload::Note {
-                text: "synthetic".into(),
-            },
-        ))
-        .unwrap();
+    vault.add(NewItem::new("through the socket", Payload::Note { text: "synthetic".into() })).unwrap();
     vault.save().unwrap();
-    assert_eq!(
-        Vault::open(&path, PASSWORD).unwrap().list().unwrap().len(),
-        1
-    );
+    assert_eq!(Vault::open(&path, PASSWORD).unwrap().list().unwrap().len(), 1);
 
     // Many at once: a pipe has instances, and they have to keep up.
     let askers: Vec<_> = (0..16)
@@ -152,36 +125,18 @@ fn an_agent_that_stopped_answering_costs_a_moment() {
     let base = std::env::var(SOCKET_ENV).unwrap();
     let address = format!("{base}-window");
     #[cfg(windows)]
-    let name = address
-        .as_str()
-        .to_ns_name::<interprocess::local_socket::GenericNamespaced>()
-        .unwrap();
+    let name = address.as_str().to_ns_name::<interprocess::local_socket::GenericNamespaced>().unwrap();
     #[cfg(unix)]
-    let name = address
-        .as_str()
-        .to_fs_name::<interprocess::local_socket::GenericFilePath>()
-        .unwrap();
+    let name = address.as_str().to_fs_name::<interprocess::local_socket::GenericFilePath>().unwrap();
     let silent = ListenerOptions::new().name(name).create_sync().unwrap();
 
-    let impatient = Client::of(Seat::Window)
-        .unwrap()
-        .with_patience(Duration::from_millis(300));
+    let impatient = Client::of(Seat::Window).unwrap().with_patience(Duration::from_millis(300));
     let started = Instant::now();
     assert_eq!(impatient.state(), None);
     assert_eq!(impatient.lock(), None);
-    assert!(matches!(
-        impatient.key_for(&[1; SALT_LEN]),
-        Err(Error::KeysGone)
-    ));
-    assert!(matches!(
-        impatient.fresh(&[1; SALT_LEN]),
-        Err(Error::KeysGone)
-    ));
-    assert!(
-        started.elapsed() < Duration::from_secs(20),
-        "it waited {:?}",
-        started.elapsed()
-    );
+    assert!(matches!(impatient.key_for(&[1; SALT_LEN]), Err(Error::KeysGone)));
+    assert!(matches!(impatient.fresh(&[1; SALT_LEN]), Err(Error::KeysGone)));
+    assert!(started.elapsed() < Duration::from_secs(20), "it waited {:?}", started.elapsed());
     drop(silent);
 }
 
@@ -199,9 +154,7 @@ fn wait_until_told(told: &AtomicUsize, times: usize) {
 #[cfg(windows)]
 fn only_the_owner_may_open_the_pipe() {
     let pipe = format!(r"\\.\pipe\{}-agent", std::env::var(SOCKET_ENV).unwrap());
-    let script = format!(
-        "[System.IO.Directory]::GetAccessControl('{pipe}').GetSecurityDescriptorSddlForm('Access')"
-    );
+    let script = format!("[System.IO.Directory]::GetAccessControl('{pipe}').GetSecurityDescriptorSddlForm('Access')");
     let output = std::process::Command::new("powershell")
         .args(["-NoProfile", "-NonInteractive", "-Command", &script])
         .output()

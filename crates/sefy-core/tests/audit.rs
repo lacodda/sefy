@@ -21,17 +21,11 @@ struct Fixture {
 fn fixture() -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("notes.bak");
-    Fixture {
-        _directory: directory,
-        path,
-    }
+    Fixture { _directory: directory, path }
 }
 
 fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64
 }
 
 fn login(title: &str, password: &str) -> NewItem {
@@ -71,10 +65,7 @@ fn a_password_people_would_guess_is_weak_and_a_pin_is_not_audited_at_all() {
         .add(record(
             "home",
             ItemKind::Wifi,
-            vec![
-                Field::public("ssid", "attic"),
-                Field::secret("password", "12345678"),
-            ],
+            vec![Field::public("ssid", "attic"), Field::secret("password", "12345678")],
         ))
         .unwrap();
     vault
@@ -90,11 +81,8 @@ fn a_password_people_would_guess_is_weak_and_a_pin_is_not_audited_at_all() {
         .unwrap();
 
     let report = audit(&vault, now()).unwrap();
-    let weak: Vec<(&str, &str)> = report
-        .weak
-        .iter()
-        .map(|weak| (weak.place.title.as_str(), weak.place.field.as_str()))
-        .collect();
+    let weak: Vec<(&str, &str)> =
+        report.weak.iter().map(|weak| (weak.place.title.as_str(), weak.place.field.as_str())).collect();
     assert_eq!(weak.len(), 2, "{weak:?}");
     assert!(weak.contains(&("forum", "password")));
     assert!(weak.contains(&("home", "password")));
@@ -113,11 +101,7 @@ fn the_line_between_weak_and_not_is_a_score_of_three() {
     vault.add(login("garden", "bluewhale42")).unwrap();
 
     let report = audit(&vault, now()).unwrap();
-    let weak: Vec<&str> = report
-        .weak
-        .iter()
-        .map(|weak| weak.place.title.as_str())
-        .collect();
+    let weak: Vec<&str> = report.weak.iter().map(|weak| weak.place.title.as_str()).collect();
     assert_eq!(weak, ["router"]);
 }
 
@@ -157,24 +141,14 @@ fn one_password_in_several_items_is_one_finding_naming_every_item() {
     vault.add(login("mail", ALSO_STRONG)).unwrap();
     vault.add(login("forum", STRONG)).unwrap();
     vault
-        .add(record(
-            "home",
-            ItemKind::Wifi,
-            vec![
-                Field::public("ssid", "attic"),
-                Field::secret("password", STRONG),
-            ],
-        ))
+        .add(record("home", ItemKind::Wifi, vec![Field::public("ssid", "attic"), Field::secret("password", STRONG)]))
         .unwrap();
     // A password added to a kind that has none is still a password.
     vault
         .add(record(
             "savings",
             ItemKind::Bank,
-            vec![
-                Field::secret("account", "DE00 0000"),
-                Field::secret("password", ALSO_STRONG),
-            ],
+            vec![Field::secret("account", "DE00 0000"), Field::secret("password", ALSO_STRONG)],
         ))
         .unwrap();
     // The same value twice in one item is not reuse between items.
@@ -192,10 +166,7 @@ fn one_password_in_several_items_is_one_finding_naming_every_item() {
 
     let report = audit(&vault, now()).unwrap();
     let groups: Vec<Vec<&str>> = report.reused.iter().map(|group| titles(group)).collect();
-    assert_eq!(
-        groups,
-        [vec!["bank", "forum", "home"], vec!["mail", "savings"]]
-    );
+    assert_eq!(groups, [vec!["bank", "forum", "home"], vec!["mail", "savings"]]);
 }
 
 #[test]
@@ -215,45 +186,21 @@ fn an_issued_secret_in_two_items_is_a_duplicate_and_short_ones_are_left_alone() 
             ))
             .unwrap();
     }
-    vault
-        .add(record(
-            "ci",
-            ItemKind::ApiToken,
-            vec![Field::secret("token", "ghp_synthetic")],
-        ))
-        .unwrap();
+    vault.add(record("ci", ItemKind::ApiToken, vec![Field::secret("token", "ghp_synthetic")])).unwrap();
     vault
         .add(record(
             "deploy",
             ItemKind::Login,
-            vec![
-                Field::public("login", "bot"),
-                Field::secret("token", "ghp_synthetic"),
-            ],
+            vec![Field::public("login", "bot"), Field::secret("token", "ghp_synthetic")],
         ))
         .unwrap();
     // The same digits as a card number, but an account is another thing.
-    vault
-        .add(record(
-            "current",
-            ItemKind::Bank,
-            vec![Field::secret("account", "4111111111111111")],
-        ))
-        .unwrap();
+    vault.add(record("current", ItemKind::Bank, vec![Field::secret("account", "4111111111111111")])).unwrap();
 
     let report = audit(&vault, now()).unwrap();
-    let groups: Vec<(Vec<&str>, &str)> = report
-        .duplicated
-        .iter()
-        .map(|group| (titles(group), group[0].field.as_str()))
-        .collect();
-    assert_eq!(
-        groups,
-        [
-            (vec!["visa", "visa renewed"], "number"),
-            (vec!["ci", "deploy"], "token"),
-        ]
-    );
+    let groups: Vec<(Vec<&str>, &str)> =
+        report.duplicated.iter().map(|group| (titles(group), group[0].field.as_str())).collect();
+    assert_eq!(groups, [(vec!["visa", "visa renewed"], "number"), (vec!["ci", "deploy"], "token"),]);
     assert!(report.reused.is_empty());
 }
 
@@ -262,14 +209,8 @@ fn a_password_is_old_by_when_it_took_its_value_not_by_when_the_item_changed() {
     let fixture = fixture();
     let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
     let long_ago = now() - 500 * DAY;
-    let id = vault
-        .add_existing(
-            login("mail", STRONG),
-            "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7",
-            long_ago,
-            long_ago,
-        )
-        .unwrap();
+    let id =
+        vault.add_existing(login("mail", STRONG), "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7", long_ago, long_ago).unwrap();
     vault.add(login("fresh", ALSO_STRONG)).unwrap();
 
     let report = audit(&vault, now()).unwrap();
@@ -302,11 +243,7 @@ fn a_password_is_old_by_when_it_took_its_value_not_by_when_the_item_changed() {
 }
 
 fn titles_of_old(report: &Report) -> Vec<&str> {
-    let mut titles: Vec<&str> = report
-        .old
-        .iter()
-        .map(|old| old.place.title.as_str())
-        .collect();
+    let mut titles: Vec<&str> = report.old.iter().map(|old| old.place.title.as_str()).collect();
     titles.sort_by_key(|title| *title != "mail");
     titles
 }
@@ -319,10 +256,7 @@ fn records_past_or_near_their_date_are_named_and_the_rest_are_not() {
         record(
             title,
             ItemKind::ApiToken,
-            vec![
-                Field::secret("token", format!("tok-{title}")),
-                Field::public(expiry::FIELD, expires),
-            ],
+            vec![Field::secret("token", format!("tok-{title}")), Field::public(expiry::FIELD, expires)],
         )
     };
     vault.add(token("gone", &days_from_now(-3))).unwrap();
@@ -337,37 +271,20 @@ fn records_past_or_near_their_date_are_named_and_the_rest_are_not() {
         .add(record(
             "old card",
             ItemKind::Card,
-            vec![
-                Field::secret("number", "5500000000000004"),
-                Field::public(expiry::LEGACY_CARD_NAME, "2029"),
-            ],
+            vec![Field::secret("number", "5500000000000004"), Field::public(expiry::LEGACY_CARD_NAME, "2029")],
         ))
         .unwrap();
 
     let report = audit(&vault, now()).unwrap();
-    let names = |dues: &[sefy_core::Due]| -> Vec<String> {
-        dues.iter().map(|due| due.place.title.clone()).collect()
-    };
+    let names = |dues: &[sefy_core::Due]| -> Vec<String> { dues.iter().map(|due| due.place.title.clone()).collect() };
     assert_eq!(names(&report.expired), ["long gone", "gone"]);
     assert_eq!(names(&report.expiring), ["today", "soon", "month"]);
     let unreadable: Vec<(&str, &str, &str)> = report
         .unreadable
         .iter()
-        .map(|odd| {
-            (
-                odd.place.title.as_str(),
-                odd.place.field.as_str(),
-                odd.value.as_str(),
-            )
-        })
+        .map(|odd| (odd.place.title.as_str(), odd.place.field.as_str(), odd.value.as_str()))
         .collect();
-    assert_eq!(
-        unreadable,
-        [
-            ("odd", "expires", "whenever"),
-            ("old card", "expiry", "2029")
-        ]
-    );
+    assert_eq!(unreadable, [("odd", "expires", "whenever"), ("old card", "expiry", "2029")]);
     // Six dates; "whenever" is not one.
     assert_eq!(report.dated, 6);
 }
@@ -377,14 +294,7 @@ fn a_clean_vault_reports_nothing_and_counts_what_it_looked_at() {
     let fixture = fixture();
     let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
     vault.add(login("mail", STRONG)).unwrap();
-    vault
-        .add(NewItem::new(
-            "diary",
-            Payload::Note {
-                text: "password1 expires: yesterday".to_owned(),
-            },
-        ))
-        .unwrap();
+    vault.add(NewItem::new("diary", Payload::Note { text: "password1 expires: yesterday".to_owned() })).unwrap();
 
     let report = audit(&vault, now()).unwrap();
     assert_eq!(report.findings(), 0, "{report:?}");
@@ -400,13 +310,7 @@ fn a_report_names_places_and_never_a_secret() {
     vault.add(login("forum", "password1")).unwrap();
     vault.add(login("shop", "password1")).unwrap();
     for title in ["visa", "visa again"] {
-        vault
-            .add(record(
-                title,
-                ItemKind::Card,
-                vec![Field::secret("number", "4111111111111111")],
-            ))
-            .unwrap();
+        vault.add(record(title, ItemKind::Card, vec![Field::secret("number", "4111111111111111")])).unwrap();
     }
 
     let report = audit(&vault, now() + 800 * DAY).unwrap();

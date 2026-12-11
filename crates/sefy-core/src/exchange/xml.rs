@@ -39,10 +39,7 @@ impl Element {
 
     /// The value of an attribute.
     pub fn attribute(&self, name: &str) -> Option<&str> {
-        self.attributes
-            .iter()
-            .find(|(key, _)| key == name)
-            .map(|(_, value)| value.as_str())
+        self.attributes.iter().find(|(key, _)| key == name).map(|(_, value)| value.as_str())
     }
 }
 
@@ -57,9 +54,7 @@ pub(crate) fn parse(text: &str) -> Result<Element, String> {
     let mut root: Option<Element> = None;
 
     loop {
-        let event = reader
-            .read_event()
-            .map_err(|error| format!("at byte {}: {error}", reader.error_position()))?;
+        let event = reader.read_event().map_err(|error| format!("at byte {}: {error}", reader.error_position()))?;
         match event {
             Event::Start(start) => stack.push(element(&start)?),
             Event::Empty(start) => {
@@ -92,8 +87,8 @@ pub(crate) fn parse(text: &str) -> Result<Element, String> {
                     current.text.push(character);
                 } else {
                     let name = reference.xml10_content();
-                    let resolved = resolve_predefined_entity(&name)
-                        .ok_or_else(|| format!("unknown entity &{name};"))?;
+                    let resolved =
+                        resolve_predefined_entity(&name).ok_or_else(|| format!("unknown entity &{name};"))?;
                     current.text.push_str(resolved);
                 }
             }
@@ -116,24 +111,14 @@ fn element(start: &quick_xml::events::BytesStart<'_>) -> Result<Element, String>
     for attribute in start.attributes() {
         let attribute = attribute.map_err(|error| error.to_string())?;
         let key = attribute.key.as_ref().to_owned();
-        let value = attribute
-            .normalized_value(XmlVersion::Implicit1_0)
-            .map_err(|error| error.to_string())?
-            .into_owned();
+        let value =
+            attribute.normalized_value(XmlVersion::Implicit1_0).map_err(|error| error.to_string())?.into_owned();
         attributes.push((key, value));
     }
-    Ok(Element {
-        name,
-        attributes,
-        ..Element::default()
-    })
+    Ok(Element { name, attributes, ..Element::default() })
 }
 
-fn attach(
-    stack: &mut [Element],
-    root: &mut Option<Element>,
-    element: Element,
-) -> Result<(), String> {
+fn attach(stack: &mut [Element], root: &mut Option<Element>, element: Element) -> Result<(), String> {
     match stack.last_mut() {
         Some(parent) => parent.children.push(element),
         None if root.is_none() => *root = Some(element),

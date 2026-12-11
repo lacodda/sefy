@@ -67,9 +67,7 @@ mod system {
         /// process that put the value there serves it to whoever pastes. The
         /// value is pastable for as long as this handle lives, and no longer.
         pub fn put(&mut self, value: &str) -> Result<()> {
-            marked(&mut self.inner)
-                .text(value.to_owned())
-                .map_err(unwritable)
+            marked(&mut self.inner).text(value.to_owned()).map_err(unwritable)
         }
 
         /// Whether the clipboard can be read, without putting anything on it.
@@ -82,9 +80,7 @@ mod system {
         pub fn check(&mut self) -> Result<()> {
             match self.inner.get_text().map(Zeroizing::new) {
                 Ok(_) | Err(arboard::Error::ContentNotAvailable) => Ok(()),
-                Err(error) => Err(Error::Clipboard(format!(
-                    "the clipboard cannot be read: {error}"
-                ))),
+                Err(error) => Err(Error::Clipboard(format!("the clipboard cannot be read: {error}"))),
             }
         }
 
@@ -114,42 +110,27 @@ mod system {
         /// value is served by this process, so it is served for `seconds`
         /// and then let go.
         pub fn hold(mut self, value: &str, seconds: u64) -> Result<Held> {
-            #[cfg(all(
-                unix,
-                not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
-            ))]
+            #[cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))]
             {
                 use arboard::SetExtLinux;
                 // A zero wait means "leave it there" everywhere else, but here
                 // letting go at once would mean it was never pastable at all,
                 // so it becomes a long hold instead.
                 const FOREVER_IN_PRACTICE: u64 = 8 * 60 * 60;
-                let lifetime = if seconds == 0 {
-                    FOREVER_IN_PRACTICE
-                } else {
-                    seconds
-                };
+                let lifetime = if seconds == 0 { FOREVER_IN_PRACTICE } else { seconds };
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(lifetime);
-                marked(&mut self.inner)
-                    .wait_until(deadline)
-                    .text(value.to_owned())
-                    .map_err(unwritable)?;
+                marked(&mut self.inner).wait_until(deadline).text(value.to_owned()).map_err(unwritable)?;
                 Ok(Held { cleared: true })
             }
 
-            #[cfg(not(all(
-                unix,
-                not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
-            )))]
+            #[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten")))))]
             {
                 self.put(value)?;
                 if seconds == 0 {
                     return Ok(Held { cleared: false });
                 }
                 std::thread::sleep(std::time::Duration::from_secs(seconds));
-                Ok(Held {
-                    cleared: self.take_back(value),
-                })
+                Ok(Held { cleared: self.take_back(value) })
             }
         }
     }
@@ -165,19 +146,14 @@ mod system {
             // two are what the clipboard history and the cloud clipboard
             // themselves read, and a reader that knows only one of them still
             // finds it.
-            set.exclude_from_monitoring()
-                .exclude_from_history()
-                .exclude_from_cloud()
+            set.exclude_from_monitoring().exclude_from_history().exclude_from_cloud()
         };
         #[cfg(target_os = "macos")]
         let set = {
             use arboard::SetExtApple;
             set.exclude_from_history()
         };
-        #[cfg(all(
-            unix,
-            not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
-        ))]
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))]
         let set = {
             use arboard::SetExtLinux;
             set.exclude_from_history()

@@ -142,10 +142,7 @@ mod tests {
         // The numbers are the derivation's own constants; the names are text,
         // and text is what drifts. The variant the derivation runs is read off
         // the same constant it uses, so naming a different one fails here.
-        assert_eq!(
-            SEALING.kdf.to_lowercase(),
-            crate::crypto::ARGON2_ALGORITHM.as_str()
-        );
+        assert_eq!(SEALING.kdf.to_lowercase(), crate::crypto::ARGON2_ALGORITHM.as_str());
         // The X in XChaCha20 is the 24-byte nonce: a cipher described as plain
         // ChaCha20-Poly1305 would have a 12-byte one.
         assert!(SEALING.cipher.starts_with("XChaCha20"));
@@ -162,24 +159,15 @@ mod tests {
         let file = seal_under(&salt, &key, b"SQLite format 3\0rest").unwrap();
 
         assert_eq!(salt_of(&file).unwrap(), salt);
-        assert_eq!(
-            decode(b"pw", &file).unwrap().as_slice(),
-            b"SQLite format 3\0rest"
-        );
-        assert_eq!(
-            open_under(&key, &file).unwrap().as_slice(),
-            b"SQLite format 3\0rest"
-        );
+        assert_eq!(decode(b"pw", &file).unwrap().as_slice(), b"SQLite format 3\0rest");
+        assert_eq!(open_under(&key, &file).unwrap().as_slice(), b"SQLite format 3\0rest");
     }
 
     #[test]
     fn a_key_for_another_salt_opens_nothing() {
         let file = encode(b"pw", b"payload").unwrap();
         let other = DerivedKey::derive(b"pw", &[1u8; SALT_LEN]).unwrap();
-        assert!(matches!(
-            open_under(&other, &file),
-            Err(Error::WrongPasswordOrNotAVault)
-        ));
+        assert!(matches!(open_under(&other, &file), Err(Error::WrongPasswordOrNotAVault)));
     }
 
     #[test]
@@ -192,23 +180,14 @@ mod tests {
     #[test]
     fn wrong_password_is_rejected() {
         let file = encode(b"pw", b"payload").unwrap();
-        assert!(matches!(
-            decode(b"other", &file),
-            Err(Error::WrongPasswordOrNotAVault)
-        ));
+        assert!(matches!(decode(b"other", &file), Err(Error::WrongPasswordOrNotAVault)));
     }
 
     #[test]
     fn truncated_file_is_rejected() {
         let file = encode(b"pw", b"payload").unwrap();
-        assert!(matches!(
-            decode(b"pw", &file[..MIN_FILE_LEN - 1]),
-            Err(Error::TooSmall)
-        ));
-        assert!(matches!(
-            decode(b"pw", &file[..file.len() - 1]),
-            Err(Error::WrongPasswordOrNotAVault)
-        ));
+        assert!(matches!(decode(b"pw", &file[..MIN_FILE_LEN - 1]), Err(Error::TooSmall)));
+        assert!(matches!(decode(b"pw", &file[..file.len() - 1]), Err(Error::WrongPasswordOrNotAVault)));
     }
 
     #[test]
@@ -216,10 +195,7 @@ mod tests {
         let mut file = encode(b"pw", b"payload").unwrap();
         let last = file.len() - 1;
         file[last] ^= 0xff;
-        assert!(matches!(
-            decode(b"pw", &file),
-            Err(Error::WrongPasswordOrNotAVault)
-        ));
+        assert!(matches!(decode(b"pw", &file), Err(Error::WrongPasswordOrNotAVault)));
     }
 
     #[test]
@@ -228,10 +204,7 @@ mod tests {
         // salt and nonce are freshly random every write.
         let first = encode(b"pw", b"payload").unwrap();
         let second = encode(b"pw", b"payload").unwrap();
-        assert_ne!(
-            first[..SALT_LEN + NONCE_LEN],
-            second[..SALT_LEN + NONCE_LEN]
-        );
+        assert_ne!(first[..SALT_LEN + NONCE_LEN], second[..SALT_LEN + NONCE_LEN]);
         assert_ne!(first, second);
     }
 
@@ -239,10 +212,6 @@ mod tests {
     fn plaintext_database_bytes_are_not_visible_in_the_file() {
         let database = b"SQLite format 3\0this must never appear in the open";
         let file = encode(b"pw", database).unwrap();
-        assert!(
-            !file
-                .windows(database.len())
-                .any(|window| window == database.as_slice())
-        );
+        assert!(!file.windows(database.len()).any(|window| window == database.as_slice()));
     }
 }

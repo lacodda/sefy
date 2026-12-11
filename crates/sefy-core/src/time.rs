@@ -45,12 +45,7 @@ pub fn format_rfc3339(at: i64) -> String {
     // one too late.
     let (year, month, day) = civil_from_days(at.div_euclid(86_400));
     let seconds = at.rem_euclid(86_400);
-    format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-        seconds / 3600,
-        (seconds % 3600) / 60,
-        seconds % 60
-    )
+    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z", seconds / 3600, (seconds % 3600) / 60, seconds % 60)
 }
 
 /// Reads an RFC 3339 date and time into Unix seconds.
@@ -86,9 +81,7 @@ pub fn parse_rfc3339(text: &str) -> Option<i64> {
 
     let mut rest = &text[19..];
     if let Some(fraction) = rest.strip_prefix('.') {
-        let end = fraction
-            .find(|c: char| !c.is_ascii_digit())
-            .unwrap_or(fraction.len());
+        let end = fraction.find(|c: char| !c.is_ascii_digit()).unwrap_or(fraction.len());
         if end == 0 {
             return None;
         }
@@ -151,31 +144,17 @@ mod tests {
         let end = days_from_civil(2400, 12, 31);
         for days in start..=end {
             let (year, month, day) = civil_from_days(days);
-            assert_eq!(
-                days_from_civil(year, month, day),
-                days,
-                "{year}-{month}-{day}"
-            );
+            assert_eq!(days_from_civil(year, month, day), days, "{year}-{month}-{day}");
         }
         assert_eq!(days_from_civil(1970, 1, 1), 0);
     }
 
     #[test]
     fn a_date_reads_back_as_it_was_written() {
-        for at in [
-            0,
-            1_709_164_800,
-            1_709_251_199,
-            951_782_400,
-            -1,
-            4_102_444_800,
-        ] {
+        for at in [0, 1_709_164_800, 1_709_251_199, 951_782_400, -1, 4_102_444_800] {
             assert_eq!(parse_rfc3339(&format_rfc3339(at)), Some(at), "{at}");
         }
-        assert_eq!(
-            format_rfc3339(1_709_164_800 + 13 * 3600 + 45 * 60 + 7),
-            "2024-02-29T13:45:07Z"
-        );
+        assert_eq!(format_rfc3339(1_709_164_800 + 13 * 3600 + 45 * 60 + 7), "2024-02-29T13:45:07Z");
     }
 
     #[test]

@@ -41,8 +41,7 @@ pub fn edit(initial: &str) -> Result<String> {
         bail!("{editor} exited with {status}; nothing was changed");
     }
 
-    let edited = std::fs::read_to_string(&path)
-        .with_context(|| format!("cannot read {} back", path.display()))?;
+    let edited = std::fs::read_to_string(&path).with_context(|| format!("cannot read {} back", path.display()))?;
     shred(&path);
 
     Ok(edited.trim_end_matches(['\n', '\r']).to_owned())
@@ -77,11 +76,7 @@ fn spawn(editor: &str, path: &Path) -> Result<std::process::ExitStatus> {
     let mut parts = editor.split_whitespace();
     let program = parts.next().unwrap_or(editor);
 
-    Command::new(program)
-        .args(parts)
-        .arg(path)
-        .status()
-        .with_context(|| format!("cannot run {program}"))
+    Command::new(program).args(parts).arg(path).status().with_context(|| format!("cannot run {program}"))
 }
 
 /// Overwrites a draft before deleting it, the way a wipe destroys a vault.

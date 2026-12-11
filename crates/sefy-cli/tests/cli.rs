@@ -21,10 +21,7 @@ impl Fixture {
     fn empty() -> Self {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("notes.bak");
-        Self {
-            _directory: directory,
-            path,
-        }
+        Self { _directory: directory, path }
     }
 
     /// A directory holding a freshly created vault.
@@ -73,20 +70,10 @@ fn add_note(fixture: &Fixture, title: &str, text: &str, tags: &[&str]) {
 fn init_creates_a_vault_and_refuses_to_overwrite_one() {
     let fixture = Fixture::empty();
 
-    fixture
-        .sefy()
-        .arg("init")
-        .assert()
-        .success()
-        .stdout(contains("created"));
+    fixture.sefy().arg("init").assert().success().stdout(contains("created"));
     assert!(fixture.path.exists());
 
-    fixture
-        .sefy()
-        .arg("init")
-        .assert()
-        .failure()
-        .stderr(contains("already exists"));
+    fixture.sefy().arg("init").assert().failure().stderr(contains("already exists"));
 }
 
 #[test]
@@ -120,19 +107,9 @@ fn a_note_survives_a_round_trip_through_the_file() {
     let fixture = Fixture::with_vault();
     add_note(&fixture, "bank", "vault code 4815", &["money", "home"]);
 
-    fixture
-        .sefy()
-        .args(["get", "bank", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("vault code 4815"));
+    fixture.sefy().args(["get", "bank", "--stdout"]).assert().success().stdout(contains("vault code 4815"));
 
-    fixture
-        .sefy()
-        .args(["show", "bank"])
-        .assert()
-        .success()
-        .stdout(contains("home, money"));
+    fixture.sefy().args(["show", "bank"]).assert().success().stdout(contains("home, money"));
 }
 
 #[test]
@@ -156,19 +133,9 @@ fn a_credential_stores_its_password_and_hides_it_in_show() {
         .assert()
         .success();
 
-    fixture
-        .sefy()
-        .args(["get", "mail", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("hunter2"));
+    fixture.sefy().args(["get", "mail", "--stdout"]).assert().success().stdout(contains("hunter2"));
 
-    fixture
-        .sefy()
-        .args(["get", "mail", "--field", "login", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("someone"));
+    fixture.sefy().args(["get", "mail", "--field", "login", "--stdout"]).assert().success().stdout(contains("someone"));
 
     // `show` prints the surroundings of a secret, never the secret.
     fixture
@@ -203,33 +170,15 @@ fn a_file_comes_back_byte_for_byte() {
     let bytes: Vec<u8> = (0..=255u8).cycle().take(100_000).collect();
     std::fs::write(&source, &bytes).unwrap();
 
-    fixture
-        .sefy()
-        .args(["add", "file"])
-        .arg(&source)
-        .assert()
-        .success();
+    fixture.sefy().args(["add", "file"]).arg(&source).assert().success();
 
     let restored = fixture.directory().join("restored.bin");
-    fixture
-        .sefy()
-        .args(["extract", "keyfile"])
-        .arg("-o")
-        .arg(&restored)
-        .assert()
-        .success();
+    fixture.sefy().args(["extract", "keyfile"]).arg("-o").arg(&restored).assert().success();
 
     assert_eq!(std::fs::read(&restored).unwrap(), bytes);
 
     // A second extract must not silently clobber what is already there.
-    fixture
-        .sefy()
-        .args(["extract", "keyfile"])
-        .arg("-o")
-        .arg(&restored)
-        .assert()
-        .failure()
-        .stderr(contains("--force"));
+    fixture.sefy().args(["extract", "keyfile"]).arg("-o").arg(&restored).assert().failure().stderr(contains("--force"));
 }
 
 #[test]
@@ -237,19 +186,9 @@ fn getting_a_file_points_at_extract_instead() {
     let fixture = Fixture::with_vault();
     let source = fixture.directory().join("keyfile.bin");
     std::fs::write(&source, b"bytes").unwrap();
-    fixture
-        .sefy()
-        .args(["add", "file"])
-        .arg(&source)
-        .assert()
-        .success();
+    fixture.sefy().args(["add", "file"]).arg(&source).assert().success();
 
-    fixture
-        .sefy()
-        .args(["get", "keyfile"])
-        .assert()
-        .failure()
-        .stderr(contains("sefy extract"));
+    fixture.sefy().args(["get", "keyfile"]).assert().failure().stderr(contains("sefy extract"));
 }
 
 #[test]
@@ -275,12 +214,7 @@ fn an_exact_title_beats_a_substring() {
     add_note(&fixture, "mail", "exact one", &[]);
     add_note(&fixture, "mailing list", "the other", &[]);
 
-    fixture
-        .sefy()
-        .args(["get", "mail", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("exact one"));
+    fixture.sefy().args(["get", "mail", "--stdout"]).assert().success().stdout(contains("exact one"));
 }
 
 #[test]
@@ -288,12 +222,7 @@ fn a_reference_matching_nothing_says_so() {
     let fixture = Fixture::with_vault();
     add_note(&fixture, "bank", "text", &[]);
 
-    fixture
-        .sefy()
-        .args(["get", "nowhere"])
-        .assert()
-        .failure()
-        .stderr(contains("nothing matches"));
+    fixture.sefy().args(["get", "nowhere"]).assert().failure().stderr(contains("nothing matches"));
 }
 
 #[test]
@@ -302,13 +231,7 @@ fn ls_and_find_narrow_by_kind_and_tag() {
     add_note(&fixture, "bank pin", "4815", &["money"]);
     add_note(&fixture, "grocery list", "milk", &["home"]);
 
-    fixture
-        .sefy()
-        .args(["ls"])
-        .assert()
-        .success()
-        .stdout(contains("bank pin"))
-        .stdout(contains("grocery list"));
+    fixture.sefy().args(["ls"]).assert().success().stdout(contains("bank pin")).stdout(contains("grocery list"));
 
     fixture
         .sefy()
@@ -326,12 +249,7 @@ fn ls_and_find_narrow_by_kind_and_tag() {
         .stdout(contains("grocery list"))
         .stdout(contains("bank pin").not());
 
-    fixture
-        .sefy()
-        .args(["find", "bank", "--kind", "login"])
-        .assert()
-        .success()
-        .stdout(contains("no items"));
+    fixture.sefy().args(["find", "bank", "--kind", "login"]).assert().success().stdout(contains("no items"));
 }
 
 #[test]
@@ -339,33 +257,11 @@ fn edit_changes_what_it_is_asked_to_and_nothing_else() {
     let fixture = Fixture::with_vault();
     add_note(&fixture, "old title", "the text", &["stale"]);
 
-    fixture
-        .sefy()
-        .args([
-            "edit",
-            "old title",
-            "--title",
-            "new title",
-            "--tag",
-            "fresh",
-        ])
-        .assert()
-        .success();
+    fixture.sefy().args(["edit", "old title", "--title", "new title", "--tag", "fresh"]).assert().success();
 
-    fixture
-        .sefy()
-        .args(["get", "new title", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("the text"));
+    fixture.sefy().args(["get", "new title", "--stdout"]).assert().success().stdout(contains("the text"));
 
-    fixture
-        .sefy()
-        .args(["tags"])
-        .assert()
-        .success()
-        .stdout(contains("fresh"))
-        .stdout(contains("stale").not());
+    fixture.sefy().args(["tags"]).assert().success().stdout(contains("fresh")).stdout(contains("stale").not());
 }
 
 #[test]
@@ -373,19 +269,9 @@ fn edit_rejects_flags_meant_for_another_kind() {
     let fixture = Fixture::with_vault();
     add_note(&fixture, "a note", "text", &[]);
 
-    fixture
-        .sefy()
-        .args(["edit", "a note", "--set", "login=someone"])
-        .assert()
-        .failure()
-        .stderr(contains("note"));
+    fixture.sefy().args(["edit", "a note", "--set", "login=someone"]).assert().failure().stderr(contains("note"));
 
-    fixture
-        .sefy()
-        .args(["edit", "a note"])
-        .assert()
-        .failure()
-        .stderr(contains("nothing to change"));
+    fixture.sefy().args(["edit", "a note"]).assert().failure().stderr(contains("nothing to change"));
 }
 
 #[test]
@@ -393,19 +279,9 @@ fn rm_takes_the_item_out_of_the_file() {
     let fixture = Fixture::with_vault();
     add_note(&fixture, "temporary", "text", &[]);
 
-    fixture
-        .sefy()
-        .args(["rm", "temporary", "-y"])
-        .assert()
-        .success()
-        .stdout(contains("removed"));
+    fixture.sefy().args(["rm", "temporary", "-y"]).assert().success().stdout(contains("removed"));
 
-    fixture
-        .sefy()
-        .args(["ls"])
-        .assert()
-        .success()
-        .stdout(contains("no items"));
+    fixture.sefy().args(["ls"]).assert().success().stdout(contains("no items"));
 }
 
 #[test]
@@ -413,21 +289,10 @@ fn rm_without_a_terminal_refuses_rather_than_assuming_yes() {
     let fixture = Fixture::with_vault();
     add_note(&fixture, "precious", "text", &[]);
 
-    fixture
-        .sefy()
-        .args(["rm", "precious"])
-        .write_stdin("")
-        .assert()
-        .failure()
-        .stderr(contains("--yes"));
+    fixture.sefy().args(["rm", "precious"]).write_stdin("").assert().failure().stderr(contains("--yes"));
 
     // Still there.
-    fixture
-        .sefy()
-        .args(["get", "precious", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("text"));
+    fixture.sefy().args(["get", "precious", "--stdout"]).assert().success().stdout(contains("text"));
 }
 
 #[test]
@@ -476,12 +341,7 @@ fn wipe_has_no_way_to_say_yes_in_advance() {
     let fixture = Fixture::with_vault();
 
     for yes in ["--yes", "-y", "--force"] {
-        fixture
-            .sefy()
-            .args(["wipe", yes])
-            .assert()
-            .code(2)
-            .stderr(contains("unexpected argument"));
+        fixture.sefy().args(["wipe", yes]).assert().code(2).stderr(contains("unexpected argument"));
     }
     assert!(fixture.path.exists());
 }
@@ -499,12 +359,7 @@ fn change_password_takes_a_separate_variable_for_the_new_one() {
         .success();
 
     // The old password no longer opens it.
-    fixture
-        .sefy()
-        .arg("ls")
-        .assert()
-        .failure()
-        .stderr(contains("wrong password"));
+    fixture.sefy().arg("ls").assert().failure().stderr(contains("wrong password"));
 
     Command::cargo_bin("sefy")
         .unwrap()
@@ -519,19 +374,12 @@ fn change_password_takes_a_separate_variable_for_the_new_one() {
 #[test]
 fn secrets_do_not_appear_in_the_file_on_disk() {
     let fixture = Fixture::with_vault();
-    add_note(
-        &fixture,
-        "thing",
-        "xyzzy-plugh-secret",
-        &["a-distinctive-tag"],
-    );
+    add_note(&fixture, "thing", "xyzzy-plugh-secret", &["a-distinctive-tag"]);
 
     let bytes = std::fs::read(&fixture.path).unwrap();
     for needle in ["xyzzy-plugh-secret", "a-distinctive-tag", "SQLite format 3"] {
         assert!(
-            !bytes
-                .windows(needle.len())
-                .any(|window| window == needle.as_bytes()),
+            !bytes.windows(needle.len()).any(|window| window == needle.as_bytes()),
             "{needle:?} leaked into the vault file"
         );
     }
@@ -544,10 +392,8 @@ fn working_with_a_vault_leaves_no_other_files_behind() {
     add_note(&fixture, "two", "second", &[]);
     fixture.sefy().args(["rm", "one", "-y"]).assert().success();
 
-    let entries: Vec<_> = std::fs::read_dir(fixture.directory())
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name())
-        .collect();
+    let entries: Vec<_> =
+        std::fs::read_dir(fixture.directory()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
     assert_eq!(entries, vec![fixture.path.file_name().unwrap().to_owned()]);
 }
 
@@ -580,47 +426,18 @@ fn an_export_survives_a_round_trip_through_the_command_line() {
     source
         .sefy()
         .env("ITEM_PASSWORD", "hunter2")
-        .args([
-            "add",
-            "login",
-            "mail",
-            "--login",
-            "someone",
-            "--item-password-env",
-            "ITEM_PASSWORD",
-        ])
+        .args(["add", "login", "mail", "--login", "someone", "--item-password-env", "ITEM_PASSWORD"])
         .assert()
         .success();
 
     let dump = source.directory().join("dump.json");
-    source
-        .sefy()
-        .args(["export", "--i-know-this-writes-plaintext", "-o"])
-        .arg(&dump)
-        .assert()
-        .success();
+    source.sefy().args(["export", "--i-know-this-writes-plaintext", "-o"]).arg(&dump).assert().success();
 
     let destination = Fixture::with_vault();
-    destination
-        .sefy()
-        .arg("import")
-        .arg(&dump)
-        .assert()
-        .success()
-        .stdout(contains("imported 2 items"));
+    destination.sefy().arg("import").arg(&dump).assert().success().stdout(contains("imported 2 items"));
 
-    destination
-        .sefy()
-        .args(["get", "bank", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("code 4815"));
-    destination
-        .sefy()
-        .args(["get", "mail", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("hunter2"));
+    destination.sefy().args(["get", "bank", "--stdout"]).assert().success().stdout(contains("code 4815"));
+    destination.sefy().args(["get", "mail", "--stdout"]).assert().success().stdout(contains("hunter2"));
 }
 
 #[test]
@@ -678,22 +495,12 @@ fn a_keepass_export_imports_back_with_its_format_named() {
     let file = source.directory().join("export.xml");
     source
         .sefy()
-        .args([
-            "export",
-            "--format",
-            "keepass",
-            "--i-know-this-writes-plaintext",
-            "-o",
-        ])
+        .args(["export", "--format", "keepass", "--i-know-this-writes-plaintext", "-o"])
         .arg(&file)
         .assert()
         .success()
         .stderr(contains("in the clear: 2 items"));
-    assert!(
-        std::fs::read_to_string(&file)
-            .unwrap()
-            .contains("<KeePassFile>")
-    );
+    assert!(std::fs::read_to_string(&file).unwrap().contains("<KeePassFile>"));
 
     let target = Fixture::with_vault();
     target
@@ -702,16 +509,9 @@ fn a_keepass_export_imports_back_with_its_format_named() {
         .arg(&file)
         .assert()
         .success()
-        .stdout(contains(
-            "imported 2 items from a KeePass XML export: 1 note, 1 login",
-        ))
+        .stdout(contains("imported 2 items from a KeePass XML export: 1 note, 1 login"))
         .stdout(contains("still holds all of it in the clear"));
-    target
-        .sefy()
-        .args(["get", "bank", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("code 4815"));
+    target.sefy().args(["get", "bank", "--stdout"]).assert().success().stdout(contains("code 4815"));
 }
 
 #[test]
@@ -730,12 +530,7 @@ fn a_csv_export_says_what_it_left_out_and_refuses_history() {
 
     fixture
         .sefy()
-        .args([
-            "export",
-            "--format",
-            "csv",
-            "--i-know-this-writes-plaintext",
-        ])
+        .args(["export", "--format", "csv", "--i-know-this-writes-plaintext"])
         .assert()
         .success()
         .stdout(contains("name,url,username,password,note,totp"))
@@ -761,9 +556,7 @@ fn an_import_names_every_entry_it_could_not_bring_as_it_was() {
             "not imported:
   \"only a name\" - row 3: nothing in it but a name",
         ))
-        .stdout(contains(
-            "columns left out as the exporting program's own bookkeeping: httpRealm",
-        ))
+        .stdout(contains("columns left out as the exporting program's own bookkeeping: httpRealm"))
         .stdout(contains("still holds").not());
 
     fixture
@@ -782,10 +575,7 @@ fn get_clears_the_clipboard_after_the_timeout() {
 
     // A one-second timeout keeps the test quick; the message has to name the
     // wait before it happens, not after.
-    let assertion = fixture
-        .sefy()
-        .args(["get", "bank", "--clear-after", "1"])
-        .assert();
+    let assertion = fixture.sefy().args(["get", "bank", "--clear-after", "1"]).assert();
 
     // A headless CI runner may have no clipboard at all, which is a legitimate
     // outcome here — what must not happen is a hang or a wrong message.
@@ -830,53 +620,24 @@ fn the_editor_flag_is_refused_on_items_that_are_not_notes() {
     fixture
         .sefy()
         .env("ITEM_PASSWORD", "hunter2")
-        .args([
-            "add",
-            "login",
-            "mail",
-            "--login",
-            "someone",
-            "--item-password-env",
-            "ITEM_PASSWORD",
-        ])
+        .args(["add", "login", "mail", "--login", "someone", "--item-password-env", "ITEM_PASSWORD"])
         .assert()
         .success();
 
-    fixture
-        .sefy()
-        .env("EDITOR", "vi")
-        .args(["edit", "mail", "--editor"])
-        .assert()
-        .failure()
-        .stderr(contains("login"));
+    fixture.sefy().env("EDITOR", "vi").args(["edit", "mail", "--editor"]).assert().failure().stderr(contains("login"));
 }
 
 #[test]
 fn completions_are_generated_for_every_supported_shell() {
     for shell in ["bash", "zsh", "fish", "powershell", "elvish"] {
-        Command::cargo_bin("sefy")
-            .unwrap()
-            .args(["completions", shell])
-            .assert()
-            .success()
-            .stdout(contains("sefy"));
+        Command::cargo_bin("sefy").unwrap().args(["completions", shell]).assert().success().stdout(contains("sefy"));
     }
 }
 
 #[test]
 fn completions_and_help_need_no_vault_and_no_password() {
-    for arguments in [
-        vec!["--help"],
-        vec!["--version"],
-        vec!["completions", "bash"],
-        vec!["plugin", "list"],
-    ] {
-        Command::cargo_bin("sefy")
-            .unwrap()
-            .env_remove("SEFY_VAULT")
-            .args(&arguments)
-            .assert()
-            .success();
+    for arguments in [vec!["--help"], vec!["--version"], vec!["completions", "bash"], vec!["plugin", "list"]] {
+        Command::cargo_bin("sefy").unwrap().env_remove("SEFY_VAULT").args(&arguments).assert().success();
     }
 }
 
@@ -939,26 +700,20 @@ fn sefy_seeing_only(directory: &Path) -> Command {
 
 #[test]
 fn an_installed_plugin_is_listed_with_what_it_can_do() {
-    let directory = plugin_directory(
-        r#"{"protocol_version":1,"name":"demo","version":"1.2.3","operations":["push","pull"]}"#,
-    );
+    let directory =
+        plugin_directory(r#"{"protocol_version":1,"name":"demo","version":"1.2.3","operations":["push","pull"]}"#);
 
     sefy_seeing_only(directory.path())
         .args(["plugin", "list"])
         .assert()
         .success()
-        .stdout(
-            contains("demo")
-                .and(contains("1.2.3"))
-                .and(contains("push")),
-        );
+        .stdout(contains("demo").and(contains("1.2.3")).and(contains("push")));
 }
 
 #[test]
 fn a_plugin_speaking_another_protocol_is_listed_with_the_reason() {
-    let directory = plugin_directory(
-        r#"{"protocol_version":99,"name":"demo","version":"1.2.3","operations":["push"]}"#,
-    );
+    let directory =
+        plugin_directory(r#"{"protocol_version":99,"name":"demo","version":"1.2.3","operations":["push"]}"#);
 
     sefy_seeing_only(directory.path())
         .args(["plugin", "list"])
@@ -966,11 +721,7 @@ fn a_plugin_speaking_another_protocol_is_listed_with_the_reason() {
         .success()
         // Present but refused: a line saying nothing would be indistinguishable
         // from the plugin not being installed at all.
-        .stdout(
-            contains("demo")
-                .and(contains("unusable"))
-                .and(contains("99")),
-        );
+        .stdout(contains("demo").and(contains("unusable")).and(contains("99")));
 }
 
 #[test]
@@ -1013,8 +764,7 @@ fn plugins_inside(data: &Path) -> PathBuf {
 fn transport_directory(remote: &Path) -> tempfile::TempDir {
     let data = tempfile::tempdir().unwrap();
     let directory = plugins_inside(data.path());
-    let manifest =
-        r#"{"protocol_version":1,"name":"file","version":"0.1.0","operations":["push","pull"]}"#;
+    let manifest = r#"{"protocol_version":1,"name":"file","version":"0.1.0","operations":["push","pull"]}"#;
     let remote = remote.display().to_string();
     // Whatever `name` arrives in the request is recorded here, so a test can
     // check what sefy told the transport rather than only what it printed.
@@ -1101,8 +851,7 @@ fn name_the_transport_saw(data: &Path) -> String {
 /// obvious. It describes itself and does nothing else.
 fn second_transport(data: &Path) {
     let directory = plugins_inside(data);
-    let manifest =
-        r#"{"protocol_version":1,"name":"other","version":"0.1.0","operations":["push","pull"]}"#;
+    let manifest = r#"{"protocol_version":1,"name":"other","version":"0.1.0","operations":["push","pull"]}"#;
 
     #[cfg(windows)]
     {
@@ -1110,10 +859,7 @@ fn second_transport(data: &Path) {
         std::fs::write(&manifest_path, manifest).unwrap();
         std::fs::write(
             directory.join("sefy-plugin-other.cmd"),
-            format!(
-                "@echo off\r\nif \"%1\"==\"--manifest\" (type \"{}\")\r\n",
-                manifest_path.display()
-            ),
+            format!("@echo off\r\nif \"%1\"==\"--manifest\" (type \"{}\")\r\n", manifest_path.display()),
         )
         .unwrap();
     }
@@ -1124,9 +870,7 @@ fn second_transport(data: &Path) {
         let path = directory.join("sefy-plugin-other");
         std::fs::write(
             &path,
-            format!(
-                "#!/bin/sh\nif [ \"$1\" = \"--manifest\" ]; then\n  printf '%s' '{manifest}'\nfi\n"
-            ),
+            format!("#!/bin/sh\nif [ \"$1\" = \"--manifest\" ]; then\n  printf '%s' '{manifest}'\nfi\n"),
         )
         .unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -1159,9 +903,7 @@ fn system_path() -> std::ffi::OsString {
     #[cfg(windows)]
     {
         let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        std::ffi::OsString::from(format!(
-            r"{root}\System32;{root};{root}\System32\WindowsPowerShell\v1.0"
-        ))
+        std::ffi::OsString::from(format!(r"{root}\System32;{root};{root}\System32\WindowsPowerShell\v1.0"))
     }
 
     #[cfg(not(windows))]
@@ -1185,17 +927,9 @@ fn a_push_sends_the_file_and_a_pull_brings_the_other_side_back() {
     let transports = transport_directory(&remote);
 
     // The other machine publishes first.
-    sefy_with_transport(&there, transports.path())
-        .arg("push")
-        .assert()
-        .success()
-        .stdout(contains("pushed"));
+    sefy_with_transport(&there, transports.path()).arg("push").assert().success().stdout(contains("pushed"));
 
-    sefy_with_transport(&here, transports.path())
-        .arg("pull")
-        .assert()
-        .success()
-        .stdout(contains("1 added"));
+    sefy_with_transport(&here, transports.path()).arg("pull").assert().success().stdout(contains("1 added"));
 
     sefy_with_transport(&here, transports.path())
         .arg("ls")
@@ -1216,23 +950,13 @@ fn a_sync_leaves_both_sides_holding_everything() {
     let remote = here.directory().join("remote.bin");
     let transports = transport_directory(&remote);
 
-    sefy_with_transport(&there, transports.path())
-        .arg("push")
-        .assert()
-        .success();
+    sefy_with_transport(&there, transports.path()).arg("push").assert().success();
 
-    sefy_with_transport(&here, transports.path())
-        .arg("sync")
-        .assert()
-        .success()
-        .stdout(contains("1 added"));
+    sefy_with_transport(&here, transports.path()).arg("sync").assert().success().stdout(contains("1 added"));
 
     // A sync publishes what it just folded together, so the other machine gets
     // everything with a plain pull.
-    sefy_with_transport(&there, transports.path())
-        .arg("pull")
-        .assert()
-        .success();
+    sefy_with_transport(&there, transports.path()).arg("pull").assert().success();
 
     sefy_with_transport(&there, transports.path())
         .arg("ls")
@@ -1248,16 +972,11 @@ fn what_reaches_the_remote_never_contains_a_secret_in_the_clear() {
     let remote = fixture.directory().join("remote.bin");
     let transports = transport_directory(&remote);
 
-    sefy_with_transport(&fixture, transports.path())
-        .arg("push")
-        .assert()
-        .success();
+    sefy_with_transport(&fixture, transports.path()).arg("push").assert().success();
 
     let carried = std::fs::read(&remote).unwrap();
     assert!(
-        !carried
-            .windows(b"SECRETVALUE".len())
-            .any(|window| window == b"SECRETVALUE"),
+        !carried.windows(b"SECRETVALUE".len()).any(|window| window == b"SECRETVALUE"),
         "the remote copy holds ciphertext"
     );
 }
@@ -1286,17 +1005,10 @@ fn with_several_installed_sefy_asks_which_rather_than_guessing() {
         .assert()
         .failure()
         // Choosing on its own would mean deciding where somebody's vault goes.
-        .stderr(
-            contains("--transport")
-                .and(contains("file"))
-                .and(contains("other")),
-        );
+        .stderr(contains("--transport").and(contains("file")).and(contains("other")));
 
     // Naming one settles it.
-    sefy_with_transport(&fixture, transports.path())
-        .args(["push", "--transport", "file"])
-        .assert()
-        .success();
+    sefy_with_transport(&fixture, transports.path()).args(["push", "--transport", "file"]).assert().success();
 }
 
 #[test]
@@ -1329,10 +1041,7 @@ fn the_remote_name_is_what_the_transport_is_told_to_call_it() {
     assert_eq!(name_the_transport_saw(transports.path()), "work-laptop");
 
     // And without --name, the documented default is what travels.
-    sefy_with_transport(&fixture, transports.path())
-        .arg("push")
-        .assert()
-        .success();
+    sefy_with_transport(&fixture, transports.path()).arg("push").assert().success();
     assert_eq!(name_the_transport_saw(transports.path()), "vault");
 }
 
@@ -1343,12 +1052,7 @@ fn a_pull_under_a_different_remote_password_is_asked_for_separately() {
     // The copy on the other side is a different vault under its own password —
     // the case --remote-password-env exists for.
     let there = Fixture::empty();
-    there
-        .sefy()
-        .env("SEFY_TEST_PASSWORD", "another password")
-        .arg("init")
-        .assert()
-        .success();
+    there.sefy().env("SEFY_TEST_PASSWORD", "another password").arg("init").assert().success();
     let mut add = there.sefy();
     add.env("SEFY_TEST_PASSWORD", "another password")
         .args(["add", "note", "their note", "--text", "from over there"])
@@ -1360,11 +1064,7 @@ fn a_pull_under_a_different_remote_password_is_asked_for_separately() {
     let transports = transport_directory(&remote);
 
     // Without being told, sefy tries this vault's password and says so plainly.
-    sefy_with_transport(&here, transports.path())
-        .arg("pull")
-        .assert()
-        .failure()
-        .stderr(contains("wrong password"));
+    sefy_with_transport(&here, transports.path()).arg("pull").assert().failure().stderr(contains("wrong password"));
 
     sefy_with_transport(&here, transports.path())
         .env("SEFY_REMOTE_PASSWORD", "another password")
@@ -1386,22 +1086,14 @@ fn drifted_with_remote() -> (Fixture, Fixture, PathBuf, tempfile::TempDir) {
 
     let remote = here.directory().join("remote.bin");
     let transports = transport_directory(&remote);
-    sefy_with_transport(&there, transports.path())
-        .arg("push")
-        .assert()
-        .success();
+    sefy_with_transport(&there, transports.path()).arg("push").assert().success();
     (here, there, remote, transports)
 }
 
 /// The titles in a vault file, read with the library rather than the CLI.
 fn titles_in(path: &Path, password: &str) -> Vec<String> {
     let vault = sefy_core::Vault::open(path, password.as_bytes()).unwrap();
-    let mut titles: Vec<String> = vault
-        .list()
-        .unwrap()
-        .into_iter()
-        .map(|item| item.title)
-        .collect();
+    let mut titles: Vec<String> = vault.list().unwrap().into_iter().map(|item| item.title).collect();
     titles.sort();
     titles
 }
@@ -1426,28 +1118,13 @@ fn a_dry_run_sync_names_what_each_side_would_gain_and_changes_nothing() {
     let there_at = output.find("there, once").expect(&output);
     let theirs_at = output.find("add       \"their note\"").expect(&output);
     let mine_at = output.find("add       \"my note\"").expect(&output);
-    assert!(
-        here_at < theirs_at && theirs_at < there_at && there_at < mine_at,
-        "{output}"
-    );
+    assert!(here_at < theirs_at && theirs_at < there_at && there_at < mine_at, "{output}");
     assert!(output.contains("dry run"), "{output}");
 
-    assert_eq!(
-        std::fs::read(&here.path).unwrap(),
-        before,
-        "nothing written here"
-    );
-    assert_eq!(
-        std::fs::read(&remote).unwrap(),
-        remote_before,
-        "nothing sent"
-    );
+    assert_eq!(std::fs::read(&here.path).unwrap(), before, "nothing written here");
+    assert_eq!(std::fs::read(&remote).unwrap(), remote_before, "nothing sent");
     assert!(!sefy_core::copies::path(&here.path, 1).exists());
-    sefy_with_transport(&here, transports.path())
-        .arg("status")
-        .assert()
-        .success()
-        .stdout(contains("synced   never"));
+    sefy_with_transport(&here, transports.path()).arg("status").assert().success().stdout(contains("synced   never"));
 }
 
 #[test]
@@ -1463,12 +1140,7 @@ fn a_dry_run_pull_and_merge_change_nothing_either() {
 
     here.sefy()
         .env("OTHER_PASSWORD", MASTER)
-        .args([
-            "merge",
-            "--dry-run",
-            "--other-password-env",
-            "OTHER_PASSWORD",
-        ])
+        .args(["merge", "--dry-run", "--other-password-env", "OTHER_PASSWORD"])
         .arg(&there.path)
         .assert()
         .success()
@@ -1489,18 +1161,10 @@ fn a_pull_that_brings_something_keeps_the_vault_as_it_was_beside_it() {
 
     let kept = sefy_core::copies::path(&here.path, 1);
     assert_eq!(titles_in(&kept, MASTER), vec!["my note", "shared"]);
-    here.sefy()
-        .arg("status")
-        .assert()
-        .success()
-        .stdout(contains("copies   1 copy beside the vault"));
+    here.sefy().arg("status").assert().success().stdout(contains("copies   1 copy beside the vault"));
 
     // A second pull finds the two in step: no new copy, nothing rotated.
-    sefy_with_transport(&here, transports.path())
-        .arg("pull")
-        .assert()
-        .success()
-        .stdout(contains("kept as").not());
+    sefy_with_transport(&here, transports.path()).arg("pull").assert().success().stdout(contains("kept as").not());
     assert!(!sefy_core::copies::path(&here.path, 2).exists());
 }
 
@@ -1516,23 +1180,12 @@ fn a_change_reaches_the_remote_by_itself_when_auto_sync_is_on() {
         .stderr(contains("synced \"vault\" through file"));
 
     // The remote has both sides now, the new note included.
-    assert_eq!(
-        titles_in(&remote, MASTER),
-        vec!["fresh", "my note", "shared", "their note"]
-    );
+    assert_eq!(titles_in(&remote, MASTER), vec!["fresh", "my note", "shared", "their note"]);
 
     // The flag says it as well as the variable, and `off` overrides it.
     sefy_with_transport(&here, transports.path())
         .env("SEFY_AUTO_SYNC", "on")
-        .args([
-            "--auto-sync",
-            "off",
-            "add",
-            "note",
-            "local",
-            "--text",
-            "stays here",
-        ])
+        .args(["--auto-sync", "off", "add", "note", "local", "--text", "stays here"])
         .assert()
         .success()
         .stderr(contains("synced").not());
@@ -1614,10 +1267,7 @@ fn a_command_that_writes_nothing_syncs_nothing() {
 fn a_password_change_reaches_the_remote_under_the_new_password() {
     let (here, _there, remote, transports) = drifted_with_remote();
     // A copy beside the vault, to see it re-sealed too.
-    sefy_with_transport(&here, transports.path())
-        .arg("pull")
-        .assert()
-        .success();
+    sefy_with_transport(&here, transports.path()).arg("pull").assert().success();
 
     sefy_with_transport(&here, transports.path())
         .env("SEFY_AUTO_SYNC", "on")
@@ -1629,47 +1279,31 @@ fn a_password_change_reaches_the_remote_under_the_new_password() {
         .stderr(contains("synced"));
 
     // The remote was opened with the old password and replaced under the new.
-    assert_eq!(
-        titles_in(&remote, "a different password"),
-        vec!["my note", "shared", "their note"]
-    );
+    assert_eq!(titles_in(&remote, "a different password"), vec!["my note", "shared", "their note"]);
     let kept = sefy_core::copies::path(&here.path, 1);
-    assert_eq!(
-        titles_in(&kept, "a different password"),
-        vec!["my note", "shared"]
-    );
+    assert_eq!(titles_in(&kept, "a different password"), vec!["my note", "shared"]);
 }
 
 #[test]
 fn the_doctor_reports_every_check_and_finds_the_remote_in_step_after_a_sync() {
     let (here, _there, _remote, transports) = drifted_with_remote();
 
-    sefy_with_transport(&here, transports.path())
-        .arg("doctor")
-        .assert()
-        .stdout(
-            contains("ok    vault")
-                .and(contains("2 items"))
-                .and(contains("plugins    file 0.1.0"))
-                .and(contains("a sync would change 1 item here and 1 item there"))
-                .and(contains("skip  auto-sync"))
-                .and(contains("clipboard")),
-        );
+    sefy_with_transport(&here, transports.path()).arg("doctor").assert().stdout(
+        contains("ok    vault")
+            .and(contains("2 items"))
+            .and(contains("plugins    file 0.1.0"))
+            .and(contains("a sync would change 1 item here and 1 item there"))
+            .and(contains("skip  auto-sync"))
+            .and(contains("clipboard")),
+    );
 
-    sefy_with_transport(&here, transports.path())
-        .arg("sync")
-        .assert()
-        .success();
+    sefy_with_transport(&here, transports.path()).arg("sync").assert().success();
 
-    sefy_with_transport(&here, transports.path())
-        .env("SEFY_AUTO_SYNC", "on")
-        .arg("doctor")
-        .assert()
-        .stdout(
-            contains("is in step with this vault")
-                .and(contains("ok    copies     1 copy"))
-                .and(contains("ok    auto-sync  on")),
-        );
+    sefy_with_transport(&here, transports.path()).env("SEFY_AUTO_SYNC", "on").arg("doctor").assert().stdout(
+        contains("is in step with this vault")
+            .and(contains("ok    copies     1 copy"))
+            .and(contains("ok    auto-sync  on")),
+    );
 
     // Ahead here and behind nowhere: only the push would change anything,
     // and that is still not "in step".
@@ -1677,10 +1311,7 @@ fn the_doctor_reports_every_check_and_finds_the_remote_in_step_after_a_sync() {
     sefy_with_transport(&here, transports.path())
         .arg("doctor")
         .assert()
-        .stdout(
-            contains("a sync would change 0 items here and 1 item there")
-                .and(contains("in step").not()),
-        );
+        .stdout(contains("a sync would change 0 items here and 1 item there").and(contains("in step").not()));
 }
 
 #[test]
@@ -1693,11 +1324,7 @@ fn the_doctor_fails_on_a_wrong_password_and_still_checks_the_rest() {
         .arg("doctor")
         .assert()
         .failure()
-        .stdout(
-            contains("fail  vault")
-                .and(contains("wrong password"))
-                .and(contains("plugins    file")),
-        )
+        .stdout(contains("fail  vault").and(contains("wrong password")).and(contains("plugins    file")))
         .stderr(contains("failed"));
 }
 
@@ -1718,35 +1345,23 @@ fn the_doctor_needs_no_vault_to_check_the_machine() {
         .assert()
         // No remote copy exists yet, so the transport check fails, saying why.
         .failure()
-        .stdout(
-            contains("skip  vault")
-                .and(contains("SEFY_VAULT"))
-                .and(contains("fail  transport")),
-        );
+        .stdout(contains("skip  vault").and(contains("SEFY_VAULT")).and(contains("fail  transport")));
 }
 
 #[test]
 fn the_doctor_warns_when_the_remote_copy_is_under_another_password() {
     let here = Fixture::with_vault();
     let there = Fixture::empty();
-    there
-        .sefy()
-        .env("SEFY_TEST_PASSWORD", "another password")
-        .arg("init")
-        .assert()
-        .success();
+    there.sefy().env("SEFY_TEST_PASSWORD", "another password").arg("init").assert().success();
     let remote = here.directory().join("remote.bin");
     std::fs::copy(&there.path, &remote).unwrap();
     let transports = transport_directory(&remote);
 
-    sefy_with_transport(&here, transports.path())
-        .arg("doctor")
-        .assert()
-        .stdout(
-            contains("warn  transport")
-                .and(contains("does not open under this vault's password"))
-                .and(contains("--ask-remote-password")),
-        );
+    sefy_with_transport(&here, transports.path()).arg("doctor").assert().stdout(
+        contains("warn  transport")
+            .and(contains("does not open under this vault's password"))
+            .and(contains("--ask-remote-password")),
+    );
 }
 
 #[test]
@@ -1782,22 +1397,11 @@ fn add_item_of_a_future_kind(fixture: &Fixture, title: &str) {
         )
         .unwrap();
     let id = connection.last_insert_rowid();
-    connection
-        .execute_batch("CREATE TABLE passports (item_id INTEGER NOT NULL, number TEXT NOT NULL)")
-        .unwrap();
-    connection
-        .execute(
-            "INSERT INTO passports (item_id, number) VALUES (?1, '4111')",
-            [id],
-        )
-        .unwrap();
+    connection.execute_batch("CREATE TABLE passports (item_id INTEGER NOT NULL, number TEXT NOT NULL)").unwrap();
+    connection.execute("INSERT INTO passports (item_id, number) VALUES (?1, '4111')", [id]).unwrap();
 
     let dumped = sefy_core::db::dump(&mut connection).unwrap();
-    std::fs::write(
-        &fixture.path,
-        sefy_core::format::encode(MASTER.as_bytes(), &dumped).unwrap(),
-    )
-    .unwrap();
+    std::fs::write(&fixture.path, sefy_core::format::encode(MASTER.as_bytes(), &dumped).unwrap()).unwrap();
 }
 
 #[test]
@@ -1845,17 +1449,8 @@ fn an_item_from_a_newer_sefy_can_still_be_retitled() {
     let fixture = Fixture::with_vault();
     add_item_of_a_future_kind(&fixture, "my passport");
 
-    fixture
-        .sefy()
-        .args(["edit", "my passport", "--title", "travel passport"])
-        .assert()
-        .success();
-    fixture
-        .sefy()
-        .arg("ls")
-        .assert()
-        .success()
-        .stdout(contains("travel passport"));
+    fixture.sefy().args(["edit", "my passport", "--title", "travel passport"]).assert().success();
+    fixture.sefy().arg("ls").assert().success().stdout(contains("travel passport"));
 
     // Rewriting its contents is refused: this build cannot read what is there.
     fixture
@@ -1899,26 +1494,11 @@ fn a_login_round_trips_every_field_it_was_given() {
     add_full_login(&fixture, "mail");
 
     // No --field: the kind's own secret, the password.
-    fixture
-        .sefy()
-        .args(["get", "mail", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("hunter2"));
+    fixture.sefy().args(["get", "mail", "--stdout"]).assert().success().stdout(contains("hunter2"));
 
-    fixture
-        .sefy()
-        .args(["get", "mail", "--field", "login", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("someone"));
+    fixture.sefy().args(["get", "mail", "--field", "login", "--stdout"]).assert().success().stdout(contains("someone"));
 
-    fixture
-        .sefy()
-        .args(["get", "mail", "--field", "totp", "--stdout"])
-        .assert()
-        .success()
-        .stdout("JBSWY3DPEHPK3PXP\n");
+    fixture.sefy().args(["get", "mail", "--field", "totp", "--stdout"]).assert().success().stdout("JBSWY3DPEHPK3PXP\n");
 }
 
 #[test]
@@ -1927,15 +1507,7 @@ fn a_login_option_left_out_produces_no_field_at_all() {
     fixture
         .sefy()
         .env("ITEM_PASSWORD", "hunter2")
-        .args([
-            "add",
-            "login",
-            "bare",
-            "--login",
-            "someone",
-            "--item-password-env",
-            "ITEM_PASSWORD",
-        ])
+        .args(["add", "login", "bare", "--login", "someone", "--item-password-env", "ITEM_PASSWORD"])
         .assert()
         .success();
 
@@ -1979,40 +1551,15 @@ fn a_card_round_trips_and_get_with_no_field_gives_the_number() {
         .success();
 
     // A card has no password field; its own secret is the number.
-    fixture
-        .sefy()
-        .args(["get", "wallet", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("4111111111111111"));
+    fixture.sefy().args(["get", "wallet", "--stdout"]).assert().success().stdout(contains("4111111111111111"));
 
-    fixture
-        .sefy()
-        .args(["get", "wallet", "--field", "cvv", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("123"));
+    fixture.sefy().args(["get", "wallet", "--field", "cvv", "--stdout"]).assert().success().stdout(contains("123"));
 
-    fixture
-        .sefy()
-        .args(["get", "wallet", "--field", "pin", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("4815"));
+    fixture.sefy().args(["get", "wallet", "--field", "pin", "--stdout"]).assert().success().stdout(contains("4815"));
 
     // The month as printed goes in, and the month it names is what is kept.
-    fixture
-        .sefy()
-        .args(["get", "wallet", "--field", "expires", "--stdout"])
-        .assert()
-        .success()
-        .stdout("2030-12\n");
-    fixture
-        .sefy()
-        .args(["show", "wallet"])
-        .assert()
-        .success()
-        .stdout(contains("expires:     2030-12 (in "));
+    fixture.sefy().args(["get", "wallet", "--field", "expires", "--stdout"]).assert().success().stdout("2030-12\n");
+    fixture.sefy().args(["show", "wallet"]).assert().success().stdout(contains("expires:     2030-12 (in "));
 }
 
 #[test]
@@ -2021,15 +1568,7 @@ fn no_cvv_and_no_pin_leave_those_fields_out_of_the_card() {
     fixture
         .sefy()
         .env("CARD_NUMBER", "4111111111111111")
-        .args([
-            "add",
-            "card",
-            "bare card",
-            "--number-env",
-            "CARD_NUMBER",
-            "--no-cvv",
-            "--no-pin",
-        ])
+        .args(["add", "card", "bare card", "--number-env", "CARD_NUMBER", "--no-cvv", "--no-pin"])
         .assert()
         .success();
 
@@ -2048,11 +1587,7 @@ fn an_ssh_key_stores_a_trimmed_public_key_and_the_private_key_comes_back_exact()
     let fixture = Fixture::with_vault();
     let private_path = fixture.directory().join("id_ed25519");
     let public_path = fixture.directory().join("id_ed25519.pub");
-    std::fs::write(
-        &private_path,
-        "-----BEGIN PRIVATE KEY-----\nabc\n-----END-----\n",
-    )
-    .unwrap();
+    std::fs::write(&private_path, "-----BEGIN PRIVATE KEY-----\nabc\n-----END-----\n").unwrap();
     // A trailing newline is exactly what `ssh-keygen` leaves — trimming it is
     // the point of this test, not an accident of the fixture.
     std::fs::write(&public_path, "ssh-ed25519 AAAAC3 comment\n").unwrap();
@@ -2065,21 +1600,14 @@ fn an_ssh_key_stores_a_trimmed_public_key_and_the_private_key_comes_back_exact()
         .assert()
         .success();
 
-    fixture
-        .sefy()
-        .args(["show", "prod server"])
-        .assert()
-        .success()
-        .stdout(contains("ssh-ed25519 AAAAC3 comment"));
+    fixture.sefy().args(["show", "prod server"]).assert().success().stdout(contains("ssh-ed25519 AAAAC3 comment"));
 
     fixture
         .sefy()
         .args(["get", "prod server", "--field", "private-key", "--stdout"])
         .assert()
         .success()
-        .stdout(contains(
-            "-----BEGIN PRIVATE KEY-----\nabc\n-----END-----\n",
-        ));
+        .stdout(contains("-----BEGIN PRIVATE KEY-----\nabc\n-----END-----\n"));
 }
 
 #[test]
@@ -2144,11 +1672,7 @@ fn edit_set_changes_an_existing_fields_value() {
     let fixture = Fixture::with_vault();
     add_full_login(&fixture, "mail");
 
-    fixture
-        .sefy()
-        .args(["edit", "mail", "--set", "login=someone-else"])
-        .assert()
-        .success();
+    fixture.sefy().args(["edit", "mail", "--set", "login=someone-else"]).assert().success();
 
     fixture
         .sefy()
@@ -2171,20 +1695,11 @@ fn edit_set_adds_a_field_the_record_did_not_have_and_it_is_public() {
         .assert()
         .success();
 
-    fixture
-        .sefy()
-        .args(["edit", "box", "--set", "fingerprint=abc"])
-        .assert()
-        .success();
+    fixture.sefy().args(["edit", "box", "--set", "fingerprint=abc"]).assert().success();
 
     // A name the template has no opinion about lands public — visible in
     // `show`, not "<hidden — ...>".
-    fixture
-        .sefy()
-        .args(["show", "box"])
-        .assert()
-        .success()
-        .stdout(contains("fingerprint: abc"));
+    fixture.sefy().args(["show", "box"]).assert().success().stdout(contains("fingerprint: abc"));
 }
 
 #[test]
@@ -2192,11 +1707,7 @@ fn edit_set_on_an_existing_secret_field_keeps_it_secret() {
     let fixture = Fixture::with_vault();
     add_full_login(&fixture, "mail");
 
-    fixture
-        .sefy()
-        .args(["edit", "mail", "--set", "password=newpassword"])
-        .assert()
-        .success();
+    fixture.sefy().args(["edit", "mail", "--set", "password=newpassword"]).assert().success();
 
     // The value on the command line is public by default, but `password`
     // already existed as a secret field — changing its value must not make it
@@ -2209,12 +1720,7 @@ fn edit_set_on_an_existing_secret_field_keeps_it_secret() {
         .stdout(contains("newpassword").not())
         .stdout(contains("<hidden — use sefy get --field password>"));
 
-    fixture
-        .sefy()
-        .args(["get", "mail", "--stdout"])
-        .assert()
-        .success()
-        .stdout(contains("newpassword"));
+    fixture.sefy().args(["get", "mail", "--stdout"]).assert().success().stdout(contains("newpassword"));
 }
 
 #[test]
@@ -2222,18 +1728,9 @@ fn edit_unset_removes_a_field_and_refuses_a_name_that_is_not_there() {
     let fixture = Fixture::with_vault();
     add_full_login(&fixture, "mail");
 
-    fixture
-        .sefy()
-        .args(["edit", "mail", "--unset", "notes"])
-        .assert()
-        .success();
+    fixture.sefy().args(["edit", "mail", "--unset", "notes"]).assert().success();
 
-    fixture
-        .sefy()
-        .args(["show", "mail"])
-        .assert()
-        .success()
-        .stdout(contains("notes:").not());
+    fixture.sefy().args(["show", "mail"]).assert().success().stdout(contains("notes:").not());
 
     fixture
         .sefy()
@@ -2250,15 +1747,7 @@ fn edit_unset_of_every_field_is_refused() {
     fixture
         .sefy()
         .env("ITEM_PASSWORD", "hunter2")
-        .args([
-            "add",
-            "login",
-            "bare",
-            "--login",
-            "someone",
-            "--item-password-env",
-            "ITEM_PASSWORD",
-        ])
+        .args(["add", "login", "bare", "--login", "someone", "--item-password-env", "ITEM_PASSWORD"])
         .assert()
         .success();
 
@@ -2270,12 +1759,7 @@ fn edit_unset_of_every_field_is_refused() {
         .stderr(contains("cannot be left without any field"));
 
     // Refused, so both fields are still there.
-    fixture
-        .sefy()
-        .args(["show", "bare"])
-        .assert()
-        .success()
-        .stdout(contains("login:"));
+    fixture.sefy().args(["show", "bare"]).assert().success().stdout(contains("login:"));
 }
 
 #[test]
@@ -2283,12 +1767,7 @@ fn a_malformed_set_without_an_equals_sign_is_an_error() {
     let fixture = Fixture::with_vault();
     add_full_login(&fixture, "mail");
 
-    fixture
-        .sefy()
-        .args(["edit", "mail", "--set", "loginsomeone"])
-        .assert()
-        .failure()
-        .stderr(contains("NAME=VALUE"));
+    fixture.sefy().args(["edit", "mail", "--set", "loginsomeone"]).assert().failure().stderr(contains("NAME=VALUE"));
 }
 
 #[test]
@@ -2311,15 +1790,7 @@ fn ls_kind_shows_only_that_kind_and_credential_is_an_alias_for_login() {
     fixture
         .sefy()
         .env("CARD_NUMBER", "4111111111111111")
-        .args([
-            "add",
-            "card",
-            "wallet",
-            "--number-env",
-            "CARD_NUMBER",
-            "--no-cvv",
-            "--no-pin",
-        ])
+        .args(["add", "card", "wallet", "--number-env", "CARD_NUMBER", "--no-cvv", "--no-pin"])
         .assert()
         .success();
 
@@ -2347,24 +1818,11 @@ fn add_credential_is_still_accepted_and_produces_a_login() {
     fixture
         .sefy()
         .env("ITEM_PASSWORD", "hunter2")
-        .args([
-            "add",
-            "credential",
-            "legacy",
-            "--login",
-            "someone",
-            "--item-password-env",
-            "ITEM_PASSWORD",
-        ])
+        .args(["add", "credential", "legacy", "--login", "someone", "--item-password-env", "ITEM_PASSWORD"])
         .assert()
         .success();
 
-    fixture
-        .sefy()
-        .args(["show", "legacy"])
-        .assert()
-        .success()
-        .stdout(contains("kind:        login"));
+    fixture.sefy().args(["show", "legacy"]).assert().success().stdout(contains("kind:        login"));
 }
 
 #[test]
@@ -2393,22 +1851,13 @@ fn an_export_still_runs_with_an_item_from_a_newer_sefy_in_the_vault() {
     add_item_of_a_future_kind(&fixture, "my passport");
 
     let output = fixture.directory().join("export.json");
-    fixture
-        .sefy()
-        .args(["export", "--output"])
-        .arg(&output)
-        .arg("--i-know-this-writes-plaintext")
-        .assert()
-        .success();
+    fixture.sefy().args(["export", "--output"]).arg(&output).arg("--i-know-this-writes-plaintext").assert().success();
 
     // "sefy can always get your data out" has to hold even when part of the
     // vault came from a version this one does not understand.
     let written = std::fs::read_to_string(&output).unwrap();
     assert!(written.contains("my passport"), "the item is in the export");
-    assert!(
-        written.contains("contents_not_exported"),
-        "and the export says its contents could not be read"
-    );
+    assert!(written.contains("contents_not_exported"), "and the export says its contents could not be read");
 }
 
 #[test]
@@ -2447,10 +1896,7 @@ fn status_reports_shape_and_never_contents() {
     // right file, often with somebody else in the room - it answers about the
     // vault, never about what is in it.
     for secret in ["vault code 1234", "hunter2", "bank code", "wifi"] {
-        assert!(
-            !printed.contains(secret),
-            "status printed {secret:?}, which is contents:\n{printed}"
-        );
+        assert!(!printed.contains(secret), "status printed {secret:?}, which is contents:\n{printed}");
     }
 }
 
@@ -2480,9 +1926,7 @@ fn settings_are_shown_and_set_to_what_the_desktop_app_offers() {
         .arg("status")
         .assert()
         .success()
-        .stdout(contains(
-            "locks after 1h idle, the clipboard clears after 90s",
-        ));
+        .stdout(contains("locks after 1h idle, the clipboard clears after 90s"));
 
     // A time the app does not list is refused, with the ones it does, and
     // nothing given alongside it is set either.
@@ -2491,9 +1935,7 @@ fn settings_are_shown_and_set_to_what_the_desktop_app_offers() {
         .args(["settings", "--lock-after", "4h", "--clear-after", "60s"])
         .assert()
         .failure()
-        .stderr(
-            contains("--clear-after 1m is not on offer").and(contains("15s, 30s, 45s, 90s, 3m")),
-        );
+        .stderr(contains("--clear-after 1m is not on offer").and(contains("15s, 30s, 45s, 90s, 3m")));
     fixture
         .sefy()
         .args(["settings", "--lock-after", "2h"])
@@ -2520,10 +1962,7 @@ fn status_counts_a_kind_this_build_does_not_know() {
     let printed = String::from_utf8(output.get_output().stdout.clone()).unwrap();
 
     assert!(printed.contains("2 items"), "both are counted: {printed}");
-    assert!(
-        printed.contains("passport"),
-        "the unknown kind is named as stored: {printed}"
-    );
+    assert!(printed.contains("passport"), "the unknown kind is named as stored: {printed}");
 }
 
 #[test]
@@ -2546,12 +1985,7 @@ fn open_refuses_anything_that_is_not_a_web_address() {
             .assert()
             .success();
 
-        fixture
-            .sefy()
-            .args(["open", title])
-            .assert()
-            .failure()
-            .stderr(contains("web address"));
+        fixture.sefy().args(["open", title]).assert().failure().stderr(contains("web address"));
     }
 }
 
@@ -2567,12 +2001,7 @@ fn open_says_what_is_missing_rather_than_opening_nothing() {
         .success();
 
     // A note has no site at all.
-    fixture
-        .sefy()
-        .args(["open", "a note"])
-        .assert()
-        .failure()
-        .stderr(contains("no site to open"));
+    fixture.sefy().args(["open", "a note"]).assert().failure().stderr(contains("no site to open"));
 
     // A login without a url says which field is missing and how to add it.
     fixture
@@ -2593,12 +2022,7 @@ fn the_picker_is_refused_off_a_terminal_rather_than_hanging() {
     let fixture = Fixture::with_vault();
     add_note(&fixture, "something", "text", &[]);
 
-    fixture
-        .sefy()
-        .assert()
-        .failure()
-        .stderr(contains("not a terminal"))
-        .stderr(contains("sefy ls"));
+    fixture.sefy().assert().failure().stderr(contains("not a terminal")).stderr(contains("sefy ls"));
 }
 
 #[test]
@@ -2627,19 +2051,10 @@ fn sefy_without_a_vault() -> Command {
 
 /// What `sefy gen --stdout` printed on stdout, which should be the secret alone.
 fn generated(command: &mut Command) -> String {
-    let output = command
-        .arg("--stdout")
-        .assert()
-        .success()
-        .get_output()
-        .clone();
+    let output = command.arg("--stdout").assert().success().get_output().clone();
     let stdout = String::from_utf8(output.stdout).unwrap();
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(
-        lines.len(),
-        1,
-        "stdout carries more than the secret: {stdout:?}"
-    );
+    assert_eq!(lines.len(), 1, "stdout carries more than the secret: {stdout:?}");
     lines[0].to_owned()
 }
 
@@ -2665,19 +2080,9 @@ fn gen_does_not_touch_a_vault_it_was_not_asked_to_save_into() {
 
 #[test]
 fn gen_follows_the_policy_it_was_given() {
-    let password = generated(sefy_without_a_vault().args([
-        "gen",
-        "--length",
-        "64",
-        "--no-symbols",
-        "--no-uppercase",
-    ]));
+    let password = generated(sefy_without_a_vault().args(["gen", "--length", "64", "--no-symbols", "--no-uppercase"]));
     assert_eq!(password.len(), 64);
-    assert!(
-        password
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
-    );
+    assert!(password.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()));
 }
 
 #[test]
@@ -2685,22 +2090,10 @@ fn gen_makes_a_passphrase_from_the_list_asked_for() {
     let english = generated(sefy_without_a_vault().args(["gen", "--words", "5"]));
     assert_eq!(english.split('-').count(), 5);
 
-    let russian = generated(sefy_without_a_vault().args([
-        "gen",
-        "--words",
-        "4",
-        "--lang",
-        "ru",
-        "--separator",
-        " ",
-    ]));
+    let russian = generated(sefy_without_a_vault().args(["gen", "--words", "4", "--lang", "ru", "--separator", " "]));
     let words: Vec<&str> = russian.split(' ').collect();
     assert_eq!(words.len(), 4);
-    assert!(
-        words
-            .iter()
-            .all(|word| word.chars().all(|c| ('а'..='я').contains(&c)))
-    );
+    assert!(words.iter().all(|word| word.chars().all(|c| ('а'..='я').contains(&c))));
 }
 
 #[test]
@@ -2731,25 +2124,15 @@ fn gen_save_stores_the_very_password_it_hands_over() {
         "web",
     ]));
 
-    fixture
-        .sefy()
-        .args(["get", "forum", "--stdout"])
-        .assert()
-        .success()
-        .stdout(format!("{password}\n"));
-    fixture
-        .sefy()
-        .args(["show", "forum"])
-        .assert()
-        .success()
-        .stdout(
-            contains("kind:")
-                .and(contains("login"))
-                .and(contains("someone@example.com"))
-                .and(contains("https://forum.example.com"))
-                .and(contains("web"))
-                .and(contains(password.as_str()).not()),
-        );
+    fixture.sefy().args(["get", "forum", "--stdout"]).assert().success().stdout(format!("{password}\n"));
+    fixture.sefy().args(["show", "forum"]).assert().success().stdout(
+        contains("kind:")
+            .and(contains("login"))
+            .and(contains("someone@example.com"))
+            .and(contains("https://forum.example.com"))
+            .and(contains("web"))
+            .and(contains(password.as_str()).not()),
+    );
 }
 
 #[test]
@@ -2786,12 +2169,7 @@ fn add_plain_login(fixture: &Fixture, title: &str) {
 /// one after, since a window can close while the command is running.
 fn codes_around_now(key: &str, run: impl FnOnce() -> String) -> (String, [String; 2]) {
     let totp = sefy_core::Totp::parse(key).unwrap();
-    let now = || {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_secs()
-    };
+    let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     let before = totp.code_at(now());
     let output = run();
     let after = totp.code_at(now());
@@ -2819,10 +2197,7 @@ fn otp_set_stores_the_key_and_answers_with_the_first_code() {
     });
     let code = stdout.trim_end();
     assert_eq!(stdout, format!("{code}\n"), "stdout carries the code alone");
-    assert!(
-        expected.contains(&code.to_owned()),
-        "{code} not in {expected:?}"
-    );
+    assert!(expected.contains(&code.to_owned()), "{code} not in {expected:?}");
 
     // The key is on the record, as the key.
     fixture
@@ -2834,14 +2209,7 @@ fn otp_set_stores_the_key_and_answers_with_the_first_code() {
 
     // And a later call makes codes from it without being told again.
     let (stdout, expected) = codes_around_now(OTP_KEY, || {
-        let output = fixture
-            .sefy()
-            .args(["otp", "forge", "--stdout"])
-            .assert()
-            .success()
-            .get_output()
-            .stdout
-            .clone();
+        let output = fixture.sefy().args(["otp", "forge", "--stdout"]).assert().success().get_output().stdout.clone();
         String::from_utf8(output).unwrap()
     });
     assert!(expected.contains(&stdout.trim_end().to_owned()));
@@ -2895,11 +2263,7 @@ fn otp_refuses_what_is_not_a_key_and_leaves_the_record_alone() {
         .stderr(contains("hunter2").not())
         .stdout("");
 
-    fixture
-        .sefy()
-        .args(["get", "forge", "--field", "totp", "--stdout"])
-        .assert()
-        .failure();
+    fixture.sefy().args(["get", "forge", "--field", "totp", "--stdout"]).assert().failure();
 }
 
 #[test]
@@ -2908,10 +2272,7 @@ fn otp_refuses_a_counter_based_key_by_name() {
     add_plain_login(&fixture, "forge");
     fixture
         .sefy()
-        .env(
-            "OTP_KEY",
-            format!("otpauth://hotp/x?secret={OTP_KEY}&counter=3"),
-        )
+        .env("OTP_KEY", format!("otpauth://hotp/x?secret={OTP_KEY}&counter=3"))
         .args(["otp", "forge", "--key-env", "OTP_KEY"])
         .assert()
         .failure()
@@ -2935,12 +2296,7 @@ fn otp_on_a_login_without_a_key_says_how_to_store_one() {
 fn otp_on_a_note_is_refused() {
     let fixture = Fixture::with_vault();
     add_note(&fixture, "diary", "dear diary", &[]);
-    fixture
-        .sefy()
-        .args(["otp", "diary", "--stdout"])
-        .assert()
-        .failure()
-        .stderr(contains("is a note"));
+    fixture.sefy().args(["otp", "diary", "--stdout"]).assert().failure().stderr(contains("is a note"));
 }
 
 #[test]
@@ -3002,12 +2358,7 @@ fn fill_refuses_a_record_with_nothing_to_fill() {
     let fixture = Fixture::with_vault();
     let key = fixture.directory().join("id_test");
     std::fs::write(&key, "-----BEGIN TEST KEY-----\n").unwrap();
-    fixture
-        .sefy()
-        .args(["add", "ssh-key", "box", "--no-passphrase", "--private-key"])
-        .arg(&key)
-        .assert()
-        .success();
+    fixture.sefy().args(["add", "ssh-key", "box", "--no-passphrase", "--private-key"]).arg(&key).assert().success();
 
     fixture
         .sefy()
@@ -3022,12 +2373,7 @@ fn fill_refuses_a_record_with_nothing_to_fill() {
 fn fill_on_a_note_is_refused() {
     let fixture = Fixture::with_vault();
     add_note(&fixture, "diary", "dear diary", &[]);
-    fixture
-        .sefy()
-        .args(["fill", "diary"])
-        .assert()
-        .failure()
-        .stderr(contains("is a note"));
+    fixture.sefy().args(["fill", "diary"]).assert().failure().stderr(contains("is a note"));
 }
 
 // ---------------------------------------------------------------------------
@@ -3039,15 +2385,7 @@ fn a_wifi_network_takes_its_public_fields_on_the_line_and_its_key_from_aside() {
     fixture
         .sefy()
         .env("WIFI_KEY", "correct horse")
-        .args([
-            "add",
-            "wifi",
-            "home",
-            "--set",
-            "security=WPA3",
-            "--set",
-            "ssid=HomeNet",
-        ])
+        .args(["add", "wifi", "home", "--set", "security=WPA3", "--set", "ssid=HomeNet"])
         .args(["--secret-env", "password=WIFI_KEY", "--tag", "house"])
         .assert()
         .success()
@@ -3071,19 +2409,9 @@ fn a_wifi_network_takes_its_public_fields_on_the_line_and_its_key_from_aside() {
     assert!(shown.contains("kind:        wifi"), "{shown}");
 
     // The default field is the network key.
-    fixture
-        .sefy()
-        .args(["get", "home", "--stdout"])
-        .assert()
-        .success()
-        .stdout("correct horse\n");
+    fixture.sefy().args(["get", "home", "--stdout"]).assert().success().stdout("correct horse\n");
 
-    fixture
-        .sefy()
-        .args(["ls", "--kind", "wifi"])
-        .assert()
-        .success()
-        .stdout(contains("home"));
+    fixture.sefy().args(["ls", "--kind", "wifi"]).assert().success().stdout(contains("home"));
 }
 
 #[test]
@@ -3091,13 +2419,7 @@ fn a_secret_field_is_never_taken_on_the_command_line() {
     let fixture = Fixture::with_vault();
     fixture
         .sefy()
-        .args([
-            "add",
-            "wifi",
-            "home",
-            "--set",
-            "password=in the history now",
-        ])
+        .args(["add", "wifi", "home", "--set", "password=in the history now"])
         .assert()
         .failure()
         .stderr(contains("password is secret"))
@@ -3111,13 +2433,7 @@ fn a_secret_field_left_to_the_prompt_needs_a_terminal() {
     let fixture = Fixture::with_vault();
     fixture
         .sefy()
-        .args([
-            "add",
-            "api-token",
-            "ci",
-            "--set",
-            "url=https://example.invalid",
-        ])
+        .args(["add", "api-token", "ci", "--set", "url=https://example.invalid"])
         .assert()
         .failure()
         .stderr(contains("not attached to a terminal"));
@@ -3129,21 +2445,10 @@ fn skip_leaves_a_secret_out_and_names_only_secret_fields() {
     fixture
         .sefy()
         .args(["add", "api-token", "ci", "--skip", "token"])
-        .args([
-            "--set",
-            "url=https://example.invalid",
-            "--set",
-            "scopes=read",
-        ])
+        .args(["--set", "url=https://example.invalid", "--set", "scopes=read"])
         .assert()
         .success();
-    fixture
-        .sefy()
-        .args(["show", "ci"])
-        .assert()
-        .success()
-        .stdout(contains("token:").not())
-        .stdout(contains("scopes:"));
+    fixture.sefy().args(["show", "ci"]).assert().success().stdout(contains("token:").not()).stdout(contains("scopes:"));
 
     fixture
         .sefy()
@@ -3175,12 +2480,7 @@ fn a_bank_account_keeps_extra_fields_and_leaves_an_empty_secret_out() {
         .stdout(contains("Main street"))
         .stdout(contains("online-pin").not())
         .stdout(contains("1234").not());
-    fixture
-        .sefy()
-        .args(["get", "savings", "--stdout"])
-        .assert()
-        .success()
-        .stdout("DE00 1234 5678\n");
+    fixture.sefy().args(["get", "savings", "--stdout"]).assert().success().stdout("DE00 1234 5678\n");
 }
 
 #[test]
@@ -3206,27 +2506,11 @@ fn the_new_kinds_survive_an_export_and_an_import() {
         .assert()
         .success();
     let export = source.directory().join("export.json");
-    source
-        .sefy()
-        .args(["export", "--i-know-this-writes-plaintext", "--output"])
-        .arg(&export)
-        .assert()
-        .success();
+    source.sefy().args(["export", "--i-know-this-writes-plaintext", "--output"]).arg(&export).assert().success();
 
     let target = Fixture::with_vault();
-    target
-        .sefy()
-        .arg("import")
-        .arg(&export)
-        .assert()
-        .success()
-        .stdout(contains("imported 1 item"));
-    target
-        .sefy()
-        .args(["get", "home", "--stdout"])
-        .assert()
-        .success()
-        .stdout("correct horse\n");
+    target.sefy().arg("import").arg(&export).assert().success().stdout(contains("imported 1 item"));
+    target.sefy().args(["get", "home", "--stdout"]).assert().success().stdout("correct horse\n");
 }
 
 /// A vault holding an API token and a login, for `sefy run` to hand out.
@@ -3252,11 +2536,7 @@ fn fixture_for_run() -> Fixture {
 fn print_variables(names: &[&str]) -> Vec<String> {
     #[cfg(windows)]
     {
-        let list = names
-            .iter()
-            .map(|name| format!("'{name}'"))
-            .collect::<Vec<_>>()
-            .join(",");
+        let list = names.iter().map(|name| format!("'{name}'")).collect::<Vec<_>>().join(",");
         vec![
             powershell(),
             "-NoProfile".into(),
@@ -3288,12 +2568,7 @@ fn print_variables(names: &[&str]) -> Vec<String> {
 fn exit_with(status: i32) -> Vec<String> {
     #[cfg(windows)]
     {
-        vec![
-            powershell(),
-            "-NoProfile".into(),
-            "-Command".into(),
-            format!("exit {status}"),
-        ]
+        vec![powershell(), "-NoProfile".into(), "-Command".into(), format!("exit {status}")]
     }
 
     #[cfg(not(windows))]
@@ -3321,12 +2596,7 @@ fn run_hands_the_command_what_was_mapped_and_not_the_master_password() {
         .sefy()
         .args(["run", "-e", "TOKEN=ci", "-e", "DB_USER=db#login"])
         .args(["--env", "DB_PASSWORD=db", "--"])
-        .args(print_variables(&[
-            "TOKEN",
-            "DB_USER",
-            "DB_PASSWORD",
-            "SEFY_TEST_PASSWORD",
-        ]))
+        .args(print_variables(&["TOKEN", "DB_USER", "DB_PASSWORD", "SEFY_TEST_PASSWORD"]))
         .assert()
         .success()
         .get_output()
@@ -3361,18 +2631,8 @@ fn run_replaces_a_variable_the_environment_already_has() {
 fn run_ends_with_the_status_the_command_ended_with() {
     let fixture = fixture_for_run();
 
-    fixture
-        .sefy()
-        .args(["run", "-e", "TOKEN=ci", "--"])
-        .args(exit_with(7))
-        .assert()
-        .code(7);
-    fixture
-        .sefy()
-        .args(["run", "-e", "TOKEN=ci", "--"])
-        .args(exit_with(0))
-        .assert()
-        .success();
+    fixture.sefy().args(["run", "-e", "TOKEN=ci", "--"]).args(exit_with(7)).assert().code(7);
+    fixture.sefy().args(["run", "-e", "TOKEN=ci", "--"]).args(exit_with(0)).assert().success();
 }
 
 #[test]
@@ -3427,12 +2687,7 @@ fn run_refuses_a_mapping_it_would_have_to_guess_about() {
         for mapping in &mappings {
             command.args(["-e", mapping]);
         }
-        command
-            .arg("--")
-            .args(exit_with(0))
-            .assert()
-            .code(125)
-            .stderr(contains(expected));
+        command.arg("--").args(exit_with(0)).assert().code(125).stderr(contains(expected));
     }
 }
 
@@ -3445,11 +2700,7 @@ fn run_finds_a_script_the_way_a_shell_does() {
     let tools = tempfile::tempdir().unwrap();
 
     #[cfg(windows)]
-    std::fs::write(
-        tools.path().join("sefy-test-tool.cmd"),
-        "@echo off\r\necho tool sees %TOKEN%\r\n",
-    )
-    .unwrap();
+    std::fs::write(tools.path().join("sefy-test-tool.cmd"), "@echo off\r\necho tool sees %TOKEN%\r\n").unwrap();
 
     #[cfg(not(windows))]
     {
@@ -3465,9 +2716,7 @@ fn run_finds_a_script_the_way_a_shell_does() {
 
     unless_the_script_is_busy(|| {
         let mut command = fixture.sefy();
-        command
-            .env("PATH", &path)
-            .args(["run", "-e", "TOKEN=ci", "--", "sefy-test-tool"]);
+        command.env("PATH", &path).args(["run", "-e", "TOKEN=ci", "--", "sefy-test-tool"]);
         command
     })
     .success()
@@ -3523,22 +2772,10 @@ mod history {
         fixture
             .sefy()
             .env("ITEM_PASSWORD", "first-secret")
-            .args([
-                "add",
-                "login",
-                "mail",
-                "--login",
-                "ada",
-                "--item-password-env",
-                "ITEM_PASSWORD",
-            ])
+            .args(["add", "login", "mail", "--login", "ada", "--item-password-env", "ITEM_PASSWORD"])
             .assert()
             .success();
-        fixture
-            .sefy()
-            .args(["edit", "mail", "--set", "password=second-secret"])
-            .assert()
-            .success();
+        fixture.sefy().args(["edit", "mail", "--set", "password=second-secret"]).assert().success();
         fixture
     }
 
@@ -3546,34 +2783,21 @@ mod history {
     fn an_edit_keeps_the_text_it_replaced_and_history_lists_both() {
         let fixture = Fixture::with_vault();
         add_note(&fixture, "shed", "combination 4815", &[]);
-        fixture
-            .sefy()
-            .args(["edit", "shed", "--text", "combination 1623"])
-            .assert()
-            .success();
+        fixture.sefy().args(["edit", "shed", "--text", "combination 1623"]).assert().success();
 
-        fixture
-            .sefy()
-            .args(["history", "shed"])
-            .assert()
-            .success()
-            .stdout(
-                contains("2 versions")
-                    .and(contains("created"))
-                    .and(contains("text  (current)"))
-                    .and(contains("sefy restore")),
-            );
+        fixture.sefy().args(["history", "shed"]).assert().success().stdout(
+            contains("2 versions")
+                .and(contains("created"))
+                .and(contains("text  (current)"))
+                .and(contains("sefy restore")),
+        );
 
         fixture
             .sefy()
             .args(["history", "shed", "1"])
             .assert()
             .success()
-            .stdout(
-                contains("- combination 4815")
-                    .and(contains("+ combination 1623"))
-                    .and(contains("sefy restore")),
-            );
+            .stdout(contains("- combination 4815").and(contains("+ combination 1623")).and(contains("sefy restore")));
     }
 
     #[test]
@@ -3582,11 +2806,12 @@ mod history {
 
         for arguments in [["history", "mail", ""], ["history", "mail", "1"]] {
             let arguments: Vec<&str> = arguments.into_iter().filter(|a| !a.is_empty()).collect();
-            fixture.sefy().args(&arguments).assert().success().stdout(
-                contains("first-secret")
-                    .not()
-                    .and(contains("second-secret").not()),
-            );
+            fixture
+                .sefy()
+                .args(&arguments)
+                .assert()
+                .success()
+                .stdout(contains("first-secret").not().and(contains("second-secret").not()));
         }
         fixture
             .sefy()
@@ -3607,31 +2832,17 @@ mod history {
             .success()
             .stdout(contains("restored the password of \"mail\" from version 1"));
 
-        fixture
-            .sefy()
-            .args(["get", "mail", "--stdout"])
-            .assert()
-            .success()
-            .stdout(contains("first-secret"));
+        fixture.sefy().args(["get", "mail", "--stdout"]).assert().success().stdout(contains("first-secret"));
 
         // And the password it replaced is still there to go back to.
-        fixture
-            .sefy()
-            .args(["history", "mail"])
-            .assert()
-            .success()
-            .stdout(contains("3 versions"));
+        fixture.sefy().args(["history", "mail"]).assert().success().stdout(contains("3 versions"));
     }
 
     #[test]
     fn a_note_comes_back_whole() {
         let fixture = Fixture::with_vault();
         add_note(&fixture, "shed", "one", &[]);
-        fixture
-            .sefy()
-            .args(["edit", "shed", "--text", "two"])
-            .assert()
-            .success();
+        fixture.sefy().args(["edit", "shed", "--text", "two"]).assert().success();
 
         fixture
             .sefy()
@@ -3640,17 +2851,8 @@ mod history {
             .failure()
             .stderr(contains("restored whole"));
 
-        fixture
-            .sefy()
-            .args(["restore", "shed", "1"])
-            .assert()
-            .success();
-        fixture
-            .sefy()
-            .args(["get", "shed", "--stdout"])
-            .assert()
-            .success()
-            .stdout(contains("one"));
+        fixture.sefy().args(["restore", "shed", "1"]).assert().success();
+        fixture.sefy().args(["get", "shed", "--stdout"]).assert().success().stdout(contains("one"));
     }
 
     #[test]
@@ -3663,12 +2865,7 @@ mod history {
             .assert()
             .failure()
             .stderr(contains("has 2 versions").and(contains("no version 9")));
-        fixture
-            .sefy()
-            .args(["restore", "mail", "0"])
-            .assert()
-            .failure()
-            .stderr(contains("numbered from 1"));
+        fixture.sefy().args(["restore", "mail", "0"]).assert().failure().stderr(contains("numbered from 1"));
         fixture
             .sefy()
             .args(["restore", "mail", "1", "--field", "pin"])
@@ -3681,42 +2878,18 @@ mod history {
     fn restoring_the_current_version_changes_nothing() {
         let fixture = login_changed_once();
 
-        fixture
-            .sefy()
-            .args(["restore", "mail", "2"])
-            .assert()
-            .success()
-            .stdout(contains("nothing to restore"));
-        fixture
-            .sefy()
-            .args(["history", "mail"])
-            .assert()
-            .success()
-            .stdout(contains("2 versions"));
+        fixture.sefy().args(["restore", "mail", "2"]).assert().success().stdout(contains("nothing to restore"));
+        fixture.sefy().args(["history", "mail"]).assert().success().stdout(contains("2 versions"));
     }
 
     #[test]
     fn show_says_there_is_a_history_to_look_at() {
         let fixture = Fixture::with_vault();
         add_note(&fixture, "shed", "one", &[]);
-        fixture
-            .sefy()
-            .args(["show", "shed"])
-            .assert()
-            .success()
-            .stdout(contains("history:").not());
+        fixture.sefy().args(["show", "shed"]).assert().success().stdout(contains("history:").not());
 
-        fixture
-            .sefy()
-            .args(["edit", "shed", "--text", "two"])
-            .assert()
-            .success();
-        fixture
-            .sefy()
-            .args(["show", "shed"])
-            .assert()
-            .success()
-            .stdout(contains("1 earlier version (sefy history"));
+        fixture.sefy().args(["edit", "shed", "--text", "two"]).assert().success();
+        fixture.sefy().args(["show", "shed"]).assert().success().stdout(contains("1 earlier version (sefy history"));
     }
 
     #[test]
@@ -3726,15 +2899,8 @@ mod history {
         let there = Fixture::empty();
         std::fs::copy(&here.path, &there.path).unwrap();
 
-        here.sefy()
-            .args(["edit", "bank", "--text", "changed here"])
-            .assert()
-            .success();
-        there
-            .sefy()
-            .args(["edit", "bank", "--text", "changed there"])
-            .assert()
-            .success();
+        here.sefy().args(["edit", "bank", "--text", "changed here"]).assert().success();
+        there.sefy().args(["edit", "bank", "--text", "changed there"]).assert().success();
 
         here.sefy()
             .env("OTHER", MASTER)
@@ -3749,11 +2915,7 @@ mod history {
                     .and(contains("conflicted copy").not()),
             );
 
-        here.sefy()
-            .arg("ls")
-            .assert()
-            .success()
-            .stdout(contains("conflicted copy").not());
+        here.sefy().arg("ls").assert().success().stdout(contains("conflicted copy").not());
         here.sefy()
             .args(["history", "bank"])
             .assert()
@@ -3764,11 +2926,7 @@ mod history {
 
 /// The day `days` from today, as an `expires` value.
 fn days_from_today(days: i64) -> String {
-    let today = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64
-        / 86_400;
+    let today = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64 / 86_400;
     let (year, month, day) = sefy_core::time::civil_from_days(today + days);
     format!("{year:04}-{month:02}-{day:02}")
 }
@@ -3788,15 +2946,7 @@ fn add_login(fixture: &Fixture, title: &str, password: &str) {
     fixture
         .sefy()
         .env("ITEM_PASSWORD", password)
-        .args([
-            "add",
-            "login",
-            title,
-            "--login",
-            "ada",
-            "--item-password-env",
-            "ITEM_PASSWORD",
-        ])
+        .args(["add", "login", title, "--login", "ada", "--item-password-env", "ITEM_PASSWORD"])
         .assert()
         .success();
 }
@@ -3811,10 +2961,12 @@ mod audit {
         add_token(&fixture, "ci", "ghp_synthetic", &days_from_today(400));
         add_note(&fixture, "diary", "password1", &[]);
 
-        fixture.sefy().arg("audit").assert().success().stdout(
-            contains("looked at 1 password and 1 date in 3 items")
-                .and(contains("nothing to look at")),
-        );
+        fixture
+            .sefy()
+            .arg("audit")
+            .assert()
+            .success()
+            .stdout(contains("looked at 1 password and 1 date in 3 items").and(contains("nothing to look at")));
     }
 
     #[test]
@@ -3834,10 +2986,7 @@ mod audit {
         // Two weak, one shared, one expired, one coming up.
         assert!(stderr.contains("error: 5 findings"), "{stderr}");
         assert!(stdout.contains("2 passwords are easy to guess"), "{stdout}");
-        assert!(
-            stdout.contains("1 password is shared by more than one item"),
-            "{stdout}"
-        );
+        assert!(stdout.contains("1 password is shared by more than one item"), "{stdout}");
         assert!(stdout.contains("3 days ago"), "{stdout}");
         assert!(stdout.contains("in 5 days"), "{stdout}");
         assert!(!stdout.contains("fine"), "{stdout}");
@@ -3866,43 +3015,17 @@ mod expires {
         fixture
             .sefy()
             .env("TOKEN", "t")
-            .args([
-                "add",
-                "api-token",
-                "odd",
-                "--secret-env",
-                "token=TOKEN",
-                "--set",
-                "expires=next spring",
-            ])
+            .args(["add", "api-token", "odd", "--secret-env", "token=TOKEN", "--set", "expires=next spring"])
             .assert()
             .failure()
             .stderr(contains("\"next spring\" is not a date sefy can read"));
-        fixture
-            .sefy()
-            .arg("ls")
-            .assert()
-            .success()
-            .stdout(contains("no items"));
+        fixture.sefy().arg("ls").assert().success().stdout(contains("no items"));
 
         add_token(&fixture, "ci", "t", "2027-01-31");
         // Any record can say when it stops working, in any of the shapes.
-        fixture
-            .sefy()
-            .args(["edit", "ci", "--set", "expires=03/29"])
-            .assert()
-            .success();
-        fixture
-            .sefy()
-            .args(["get", "ci", "--field", "expires", "--stdout"])
-            .assert()
-            .success()
-            .stdout("2029-03\n");
-        fixture
-            .sefy()
-            .args(["edit", "ci", "--set", "expires=yesterday"])
-            .assert()
-            .failure();
+        fixture.sefy().args(["edit", "ci", "--set", "expires=03/29"]).assert().success();
+        fixture.sefy().args(["get", "ci", "--field", "expires", "--stdout"]).assert().success().stdout("2029-03\n");
+        fixture.sefy().args(["edit", "ci", "--set", "expires=yesterday"]).assert().failure();
     }
 
     #[test]
@@ -3918,30 +3041,15 @@ mod expires {
             .stderr(contains("warning: \"gone\" expired 2 days ago"));
 
         add_token(&fixture, "today", "t", &days_from_today(0));
-        fixture
-            .sefy()
-            .args(["get", "today", "--stdout"])
-            .assert()
-            .success()
-            .stderr(contains("expires today"));
+        fixture.sefy().args(["get", "today", "--stdout"]).assert().success().stderr(contains("expires today"));
 
         // Thirty days is still coming up.
         add_token(&fixture, "month", "t", &days_from_today(30));
-        fixture
-            .sefy()
-            .args(["get", "month", "--stdout"])
-            .assert()
-            .success()
-            .stderr(contains("expires in 30 days"));
+        fixture.sefy().args(["get", "month", "--stdout"]).assert().success().stderr(contains("expires in 30 days"));
 
         // A date further off is nothing to say anything about.
         add_token(&fixture, "far", "t", &days_from_today(31));
-        fixture
-            .sefy()
-            .args(["get", "far", "--stdout"])
-            .assert()
-            .success()
-            .stderr("");
+        fixture.sefy().args(["get", "far", "--stdout"]).assert().success().stderr("");
     }
 
     #[test]
@@ -3976,10 +3084,7 @@ mod expires {
         } else {
             command.args(["sh", "-c", "exit 0"]);
         }
-        command
-            .assert()
-            .success()
-            .stderr(contains("warning: \"gone\" expired yesterday"));
+        command.assert().success().stderr(contains("warning: \"gone\" expired yesterday"));
     }
 }
 
@@ -4003,22 +3108,10 @@ fn with_nobody_reading(fixture: &Fixture) -> std::process::Command {
 #[test]
 fn a_reader_who_went_away_is_not_a_panic() {
     let fixture = Fixture::with_vault();
-    fixture
-        .sefy()
-        .args(["add", "note", "first", "--text", "not real"])
-        .assert()
-        .success();
+    fixture.sefy().args(["add", "note", "first", "--text", "not real"]).assert().success();
 
-    for arguments in [
-        vec!["status"],
-        vec!["ls"],
-        vec!["show", "first"],
-        vec!["completions", "powershell"],
-    ] {
-        let output = with_nobody_reading(&fixture)
-            .args(&arguments)
-            .output()
-            .unwrap();
+    for arguments in [vec!["status"], vec!["ls"], vec!["show", "first"], vec!["completions", "powershell"]] {
+        let output = with_nobody_reading(&fixture).args(&arguments).output().unwrap();
         let said = String::from_utf8_lossy(&output.stderr);
         assert!(!said.contains("panicked"), "{arguments:?}: {said}");
         assert!(output.status.success(), "{arguments:?}: {said}");
@@ -4028,18 +3121,10 @@ fn a_reader_who_went_away_is_not_a_panic() {
 #[test]
 fn a_change_does_not_depend_on_anyone_reading_about_it() {
     let fixture = Fixture::with_vault();
-    let output = with_nobody_reading(&fixture)
-        .args(["add", "note", "kept", "--text", "not real"])
-        .output()
-        .unwrap();
+    let output = with_nobody_reading(&fixture).args(["add", "note", "kept", "--text", "not real"]).output().unwrap();
     assert!(output.status.success());
 
-    fixture
-        .sefy()
-        .args(["show", "kept"])
-        .assert()
-        .success()
-        .stdout(contains("not real"));
+    fixture.sefy().args(["show", "kept"]).assert().success().stdout(contains("not real"));
 }
 
 #[test]
@@ -4094,12 +3179,7 @@ fn what_a_vault_says_is_what_the_command_line_does() {
         .stdout(contains("clears after 45s"));
 
     let mut vault = sefy_core::Vault::open(&fixture.path, MASTER.as_bytes()).unwrap();
-    vault
-        .set_policy(sefy_core::Policy {
-            lock_after_seconds: 300,
-            clipboard_seconds: 90,
-        })
-        .unwrap();
+    vault.set_policy(sefy_core::Policy { lock_after_seconds: 300, clipboard_seconds: 90 }).unwrap();
     vault.save().unwrap();
 
     fixture

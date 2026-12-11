@@ -5,8 +5,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use sefy_core::{
-    Error, Field, Format, ImportReport, ItemKind, NewItem, Outcome, Payload, Target, Vault,
-    exchange, merge,
+    Error, Field, Format, ImportReport, ItemKind, NewItem, Outcome, Payload, Target, Vault, exchange, merge,
 };
 use std::io::Write;
 use std::path::PathBuf;
@@ -21,10 +20,7 @@ struct Fixture {
 fn fixture() -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("notes.bak");
-    Fixture {
-        _directory: directory,
-        path,
-    }
+    Fixture { _directory: directory, path }
 }
 
 fn empty_vault(fixture: &Fixture) -> Vault {
@@ -32,9 +28,7 @@ fn empty_vault(fixture: &Fixture) -> Vault {
 }
 
 fn note(text: &str) -> Payload {
-    Payload::Note {
-        text: text.to_owned(),
-    }
+    Payload::Note { text: text.to_owned() }
 }
 
 fn payload_of(vault: &Vault, title: &str) -> Payload {
@@ -42,9 +36,7 @@ fn payload_of(vault: &Vault, title: &str) -> Payload {
 }
 
 fn field(payload: &Payload, name: &str) -> Option<(String, bool)> {
-    payload
-        .field(name)
-        .map(|field| (field.value.clone(), field.secret))
+    payload.field(name).map(|field| (field.value.clone(), field.secret))
 }
 
 fn notice<'a>(report: &'a ImportReport, title: &str) -> &'a sefy_core::Notice {
@@ -56,27 +48,14 @@ fn notice<'a>(report: &'a ImportReport, title: &str) -> &'a sefy_core::Notice {
 }
 
 fn count(report: &ImportReport, kind: ItemKind) -> usize {
-    report
-        .added
-        .iter()
-        .find(|(added, _)| *added == kind)
-        .map_or(0, |(_, count)| *count)
+    report.added.iter().find(|(added, _)| *added == kind).map_or(0, |(_, count)| *count)
 }
 
 /// A vault holding one item of every kind, two of them edited once.
 fn every_kind(fixture: &Fixture) -> Vault {
     let mut vault = empty_vault(fixture);
-    let bank = vault
-        .add(NewItem::new("bank", note("code 4815")).with_tags(["money", "home"]))
-        .unwrap();
-    vault
-        .update(
-            bank,
-            None,
-            Some(note("code 1623\r\nline two & <three>")),
-            None,
-        )
-        .unwrap();
+    let bank = vault.add(NewItem::new("bank", note("code 4815")).with_tags(["money", "home"])).unwrap();
+    vault.update(bank, None, Some(note("code 1623\r\nline two & <three>")), None).unwrap();
     let mail = vault
         .add(NewItem::new(
             "mail",
@@ -106,10 +85,7 @@ fn every_kind(fixture: &Fixture) -> Vault {
                 [
                     Field::public("login", "ada"),
                     Field::secret("password", "pw"),
-                    Field::secret(
-                        "totp",
-                        "otpauth://totp/Example:ada?secret=JBSWY3DPEHPK3PXP&issuer=Example&digits=8",
-                    ),
+                    Field::secret("totp", "otpauth://totp/Example:ada?secret=JBSWY3DPEHPK3PXP&issuer=Example&digits=8"),
                 ],
             ),
         ))
@@ -134,13 +110,7 @@ fn every_kind(fixture: &Fixture) -> Vault {
     vault
         .add(NewItem::new(
             "home wifi",
-            Payload::fields(
-                ItemKind::Wifi,
-                [
-                    Field::public("ssid", "attic"),
-                    Field::secret("password", "wpa-secret"),
-                ],
-            ),
+            Payload::fields(ItemKind::Wifi, [Field::public("ssid", "attic"), Field::secret("password", "wpa-secret")]),
         ))
         .unwrap();
     vault
@@ -165,12 +135,7 @@ fn contents(vault: &Vault) -> Vec<(String, String, Vec<String>, Payload)> {
         .into_iter()
         .map(|summary| {
             let payload = vault.get(summary.id).unwrap().payload;
-            (
-                summary.title,
-                summary.kind.as_str().to_owned(),
-                summary.tags,
-                payload,
-            )
+            (summary.title, summary.kind.as_str().to_owned(), summary.tags, payload)
         })
         .collect();
     all.sort_by(|a, b| a.0.cmp(&b.0));
@@ -196,9 +161,7 @@ fn a_sefy_export_round_trips_every_kind_with_identity_and_times() {
     assert_eq!(contents(&restored), contents(&vault));
 
     for summary in vault.list().unwrap() {
-        let there = restored
-            .summary(restored.find_by_uuid(&summary.uuid).unwrap().unwrap())
-            .unwrap();
+        let there = restored.summary(restored.find_by_uuid(&summary.uuid).unwrap().unwrap()).unwrap();
         assert_eq!(there.created_at, summary.created_at, "{}", summary.title);
         assert_eq!(there.updated_at, summary.updated_at, "{}", summary.title);
     }
@@ -211,10 +174,7 @@ fn history_leaves_only_when_asked_for_and_arrives_whole() {
 
     let snapshot = exchange::export(&vault, Target::Sefy { history: false }).unwrap();
     assert!(!snapshot.text.contains("\"history\""));
-    assert!(
-        !snapshot.text.contains("\"first\""),
-        "an old password leaked"
-    );
+    assert!(!snapshot.text.contains("\"first\""), "an old password leaked");
 
     let full = exchange::export(&vault, Target::Sefy { history: true }).unwrap();
     assert_eq!(full.report.versions, 2);
@@ -228,10 +188,7 @@ fn history_leaves_only_when_asked_for_and_arrives_whole() {
     let mail = restored.resolve("mail").unwrap().id;
     let history = restored.history(mail).unwrap();
     let original = vault.history(vault.resolve("mail").unwrap().id).unwrap();
-    assert_eq!(
-        history, original,
-        "versions keep their identity, place and contents"
-    );
+    assert_eq!(history, original, "versions keep their identity, place and contents");
 }
 
 #[test]
@@ -249,18 +206,13 @@ fn an_imported_export_merges_back_without_a_false_conflict() {
     exchange::import(&mut imported, &exported.text).unwrap();
 
     let bank = vault.resolve("bank").unwrap().id;
-    vault
-        .update(bank, None, Some(note("changed after the export")), None)
-        .unwrap();
+    vault.update(bank, None, Some(note("changed after the export")), None).unwrap();
     vault.save().unwrap();
 
     let report = merge(&mut imported, &vault).unwrap();
     assert!(report.conflicts.is_empty(), "{:?}", report.conflicts);
     assert_eq!(report.updated.len(), 1);
-    assert_eq!(
-        payload_of(&imported, "bank"),
-        note("changed after the export")
-    );
+    assert_eq!(payload_of(&imported, "bank"), note("changed after the export"));
 }
 
 #[test]
@@ -290,9 +242,7 @@ fn an_import_keeps_the_vault_as_it_was_beside_it_and_a_futile_one_writes_nothing
 
     let report = exchange::import(&mut vault, file).unwrap();
 
-    let kept = report
-        .kept_copy
-        .expect("an import that adds keeps a copy first");
+    let kept = report.kept_copy.expect("an import that adds keeps a copy first");
     assert_eq!(std::fs::read(&kept).unwrap(), before);
 
     // The same file again adds nothing, so it must neither write nor push
@@ -320,10 +270,7 @@ fn an_entry_without_an_identity_is_always_added() {
     let report = exchange::import(&mut vault, legacy).unwrap();
 
     assert_eq!(report.added_total(), 1);
-    assert!(matches!(
-        vault.resolve("bank"),
-        Err(Error::Ambiguous { .. })
-    ));
+    assert!(matches!(vault.resolve("bank"), Err(Error::Ambiguous { .. })));
 }
 
 #[test]
@@ -350,10 +297,7 @@ fn a_malformed_export_is_refused_before_anything_is_inserted() {
             { "title": "broken", "kind": "note" }
         ]
     }"#;
-    assert!(matches!(
-        exchange::import(&mut vault, json),
-        Err(Error::MalformedExport { index: 1, .. })
-    ));
+    assert!(matches!(exchange::import(&mut vault, json), Err(Error::MalformedExport { index: 1, .. })));
     assert!(vault.list().unwrap().is_empty());
 }
 
@@ -371,19 +315,8 @@ fn an_export_from_a_future_version_is_refused() {
 fn a_file_that_is_none_of_the_formats_is_refused_by_name() {
     let fixture = fixture();
     let mut vault = empty_vault(&fixture);
-    for text in [
-        "not json at all",
-        r#"{"items": []}"#,
-        "<html><body/></html>",
-        "date,amount\n2024-01-01,12\n",
-    ] {
-        assert!(
-            matches!(
-                exchange::import(&mut vault, text),
-                Err(Error::UnrecognizedImport)
-            ),
-            "{text}"
-        );
+    for text in ["not json at all", r#"{"items": []}"#, "<html><body/></html>", "date,amount\n2024-01-01,12\n"] {
+        assert!(matches!(exchange::import(&mut vault, text), Err(Error::UnrecognizedImport)), "{text}");
     }
     assert!(vault.list().unwrap().is_empty());
 }
@@ -546,10 +479,7 @@ fn a_keepass_export_comes_in_with_groups_as_tags_and_the_bin_left_behind() {
     assert_eq!(mail.updated_at, 1_709_251_200);
     let shop = vault.resolve("shop").unwrap();
     assert_eq!(shop.tags, ["Internet/Shops"]);
-    assert_eq!(
-        shop.created_at, 1_709_164_800,
-        "a KDBX 4 binary time is read too"
-    );
+    assert_eq!(shop.created_at, 1_709_164_800, "a KDBX 4 binary time is read too");
 
     assert_eq!(payload_of(&vault, "shed"), note("combination 4815"));
 }
@@ -562,10 +492,7 @@ fn a_keepass_entrys_strings_land_in_the_fields_they_mean() {
 
     let mail = payload_of(&vault, "mail");
     assert_eq!(field(&mail, "login"), Some(("someone".to_owned(), false)));
-    assert_eq!(
-        field(&mail, "password"),
-        Some(("now & <then>".to_owned(), true))
-    );
+    assert_eq!(field(&mail, "password"), Some(("now & <then>".to_owned(), true)));
     assert_eq!(
         field(&mail, "notes"),
         Some(("line one\r\nline two".to_owned(), false)),
@@ -574,20 +501,14 @@ fn a_keepass_entrys_strings_land_in_the_fields_they_mean() {
     assert_eq!(field(&mail, "Recovery"), Some(("abc-def".to_owned(), true)));
     assert_eq!(field(&mail, "Hint"), Some(("the usual".to_owned(), false)));
     // KeePass 2's own one-time password parts become one key.
-    assert_eq!(
-        field(&mail, "totp"),
-        Some(("JBSWY3DPEHPK3PXP".to_owned(), true))
-    );
+    assert_eq!(field(&mail, "totp"), Some(("JBSWY3DPEHPK3PXP".to_owned(), true)));
     assert!(mail.field("TimeOtp-Secret-Base32").is_none());
 
     // Parameters a bare key cannot carry make a link instead.
     let shop = payload_of(&vault, "shop");
     let (key, _) = field(&shop, "totp").unwrap();
     assert!(key.starts_with("otpauth://totp/"), "{key}");
-    assert!(
-        key.contains("algorithm=SHA256") && key.contains("digits=8"),
-        "{key}"
-    );
+    assert!(key.contains("algorithm=SHA256") && key.contains("digits=8"), "{key}");
     sefy_core::Totp::parse(&key).unwrap();
 
     // KeePassXC's link is taken as it is.
@@ -621,10 +542,7 @@ fn keepass_attachments_become_files_and_a_lone_one_keeps_its_entry() {
     assert_eq!(scan.uuid, "60616263-6465-6667-6869-6a6b6c6d6e6f");
     assert_eq!(
         payload_of(&vault, "scan"),
-        Payload::File {
-            filename: "passport.pdf".to_owned(),
-            bytes: b"lone attachment".to_vec(),
-        }
+        Payload::File { filename: "passport.pdf".to_owned(), bytes: b"lone attachment".to_vec() }
     );
 
     // A second import recognises the attachments as well as the entries.
@@ -642,22 +560,14 @@ fn a_keepass_entrys_history_arrives_as_its_versions() {
 
     let mail = vault.resolve("mail").unwrap().id;
     let history = vault.history(mail).unwrap();
-    let passwords: Vec<String> = history
-        .iter()
-        .map(|version| version.payload.field("password").unwrap().value.clone())
-        .collect();
+    let passwords: Vec<String> =
+        history.iter().map(|version| version.payload.field("password").unwrap().value.clone()).collect();
     // The renamed snapshot changed no contents, so it is no version; the
     // first of the pair keeps its time, which is when "oldest" was written.
     assert_eq!(passwords, ["oldest", "older", "now & <then>"]);
     assert_eq!(history[0].made_at, 1_704_067_200);
     assert_eq!(history[1].made_at, 1_706_745_600);
-    assert_eq!(
-        history
-            .iter()
-            .map(|version| version.seq)
-            .collect::<Vec<_>>(),
-        [1, 2, 3]
-    );
+    assert_eq!(history.iter().map(|version| version.seq).collect::<Vec<_>>(), [1, 2, 3]);
     // The snapshots knew less than the entry does now, and say so.
     assert!(history[0].payload.field("url").is_none());
 }
@@ -693,35 +603,19 @@ fn an_attachment_the_file_left_out_is_named_and_the_rest_still_arrives() {
     assert_eq!(report.added_total(), 1);
     let server = notice(&report, "server");
     assert_eq!(server.outcome, Outcome::InPart);
-    assert!(
-        server.reason.contains("\"id_ed25519\""),
-        "{}",
-        server.reason
-    );
-    assert!(
-        server.reason.contains("attachment-export"),
-        "{}",
-        server.reason
-    );
+    assert!(server.reason.contains("\"id_ed25519\""), "{}", server.reason);
+    assert!(server.reason.contains("attachment-export"), "{}", server.reason);
     assert_eq!(notice(&report, "scan").outcome, Outcome::NotImported);
-    assert_eq!(
-        field(&payload_of(&vault, "server"), "password").unwrap().0,
-        "pw"
-    );
+    assert_eq!(field(&payload_of(&vault, "server"), "password").unwrap().0, "pw");
 }
 
 #[test]
 fn a_keepass_file_with_values_still_sealed_is_refused_whole() {
     let fixture = fixture();
     let mut vault = empty_vault(&fixture);
-    let sealed = keepass_fixture().replace(
-        "<Value ProtectInMemory=\"True\">abc-def</Value>",
-        "<Value Protected=\"True\">q83vEjRWeJA=</Value>",
-    );
-    assert!(matches!(
-        exchange::import(&mut vault, &sealed),
-        Err(Error::SealedImport { .. })
-    ));
+    let sealed = keepass_fixture()
+        .replace("<Value ProtectInMemory=\"True\">abc-def</Value>", "<Value Protected=\"True\">q83vEjRWeJA=</Value>");
+    assert!(matches!(exchange::import(&mut vault, &sealed), Err(Error::SealedImport { .. })));
     assert!(vault.list().unwrap().is_empty());
 }
 
@@ -742,11 +636,7 @@ fn a_keepass_export_round_trips_every_kind() {
     assert!(report.notices.is_empty(), "{:?}", report.notices);
     assert_eq!(contents(&restored), contents(&vault));
     for summary in vault.list().unwrap() {
-        assert!(
-            restored.find_by_uuid(&summary.uuid).unwrap().is_some(),
-            "{} kept its identity",
-            summary.title
-        );
+        assert!(restored.find_by_uuid(&summary.uuid).unwrap().is_some(), "{} kept its identity", summary.title);
     }
 
     // And back into the vault it came from, nothing doubles.
@@ -788,13 +678,7 @@ fn a_date_goes_to_keepass_as_its_own_expiry_and_comes_back_from_it() {
     let exported = exchange::export(&vault, Target::KeePass { history: false }).unwrap();
     // The card's month runs out at the start of the next one; the other
     // entries have no expiry turned on.
-    assert!(
-        exported
-            .text
-            .contains("<ExpiryTime>2029-04-01T00:00:00Z</ExpiryTime>"),
-        "{}",
-        exported.text.as_str()
-    );
+    assert!(exported.text.contains("<ExpiryTime>2029-04-01T00:00:00Z</ExpiryTime>"), "{}", exported.text.as_str());
     assert_eq!(exported.text.matches("<Expires>True</Expires>").count(), 1);
 
     // An entry KeePass made keeps its expiry in its times and nowhere else.
@@ -802,24 +686,13 @@ fn a_date_goes_to_keepass_as_its_own_expiry_and_comes_back_from_it() {
                    <String><Key>Password</Key><Value>synthetic</Value></String>";
     let destination = fixture();
     let mut vault = empty_vault(&destination);
-    exchange::import(
-        &mut vault,
-        &keepass_entry_expiring(strings, true, "2027-02-01T00:00:00Z"),
-    )
-    .unwrap();
-    assert_eq!(
-        field(&payload_of(&vault, "ci"), "expires"),
-        Some(("2027-01-31".to_owned(), false))
-    );
+    exchange::import(&mut vault, &keepass_entry_expiring(strings, true, "2027-02-01T00:00:00Z")).unwrap();
+    assert_eq!(field(&payload_of(&vault, "ci"), "expires"), Some(("2027-01-31".to_owned(), false)));
 
     // Turned off, the time KeePass still writes means nothing.
     let other = fixture();
     let mut vault = empty_vault(&other);
-    exchange::import(
-        &mut vault,
-        &keepass_entry_expiring(strings, false, "2027-02-01T00:00:00Z"),
-    )
-    .unwrap();
+    exchange::import(&mut vault, &keepass_entry_expiring(strings, false, "2027-02-01T00:00:00Z")).unwrap();
     assert_eq!(field(&payload_of(&vault, "ci"), "expires"), None);
 
     // A string of sefy's own says it more exactly, and wins.
@@ -828,15 +701,8 @@ fn a_date_goes_to_keepass_as_its_own_expiry_and_comes_back_from_it() {
                 <String><Key>expires</Key><Value>2029-03</Value></String>";
     let third = fixture();
     let mut vault = empty_vault(&third);
-    exchange::import(
-        &mut vault,
-        &keepass_entry_expiring(both, true, "2029-04-01T00:00:00Z"),
-    )
-    .unwrap();
-    assert_eq!(
-        field(&payload_of(&vault, "ci"), "expires"),
-        Some(("2029-03".to_owned(), false))
-    );
+    exchange::import(&mut vault, &keepass_entry_expiring(both, true, "2029-04-01T00:00:00Z")).unwrap();
+    assert_eq!(field(&payload_of(&vault, "ci"), "expires"), Some(("2029-03".to_owned(), false)));
     // And the entry's own expiry does not arrive beside it as a second date.
     assert_eq!(field(&payload_of(&vault, "ci"), "expires-2"), None);
 }
@@ -848,15 +714,8 @@ fn a_date_another_tool_wrote_its_own_way_is_stored_the_way_sefy_keeps_one() {
                    <String><Key>expires</Key><Value>05/31</Value></String>";
     let first = fixture();
     let mut vault = empty_vault(&first);
-    exchange::import(
-        &mut vault,
-        &keepass_entry_expiring(strings, false, "2000-01-01T00:00:00Z"),
-    )
-    .unwrap();
-    assert_eq!(
-        field(&payload_of(&vault, "card"), "expires"),
-        Some(("2031-05".to_owned(), false))
-    );
+    exchange::import(&mut vault, &keepass_entry_expiring(strings, false, "2000-01-01T00:00:00Z")).unwrap();
+    assert_eq!(field(&payload_of(&vault, "card"), "expires"), Some(("2031-05".to_owned(), false)));
 
     // One that is not a date is kept as it came, for the audit to name.
     let strings = "<String><Key>Title</Key><Value>odd</Value></String>\
@@ -864,15 +723,8 @@ fn a_date_another_tool_wrote_its_own_way_is_stored_the_way_sefy_keeps_one() {
                    <String><Key>expires</Key><Value>never</Value></String>";
     let other = fixture();
     let mut vault = empty_vault(&other);
-    exchange::import(
-        &mut vault,
-        &keepass_entry_expiring(strings, false, "2000-01-01T00:00:00Z"),
-    )
-    .unwrap();
-    assert_eq!(
-        field(&payload_of(&vault, "odd"), "expires").unwrap().0,
-        "never"
-    );
+    exchange::import(&mut vault, &keepass_entry_expiring(strings, false, "2000-01-01T00:00:00Z")).unwrap();
+    assert_eq!(field(&payload_of(&vault, "odd"), "expires").unwrap().0, "never");
 }
 
 #[test]
@@ -882,10 +734,8 @@ fn a_card_in_a_keepass_export_from_before_reads_with_its_date_under_the_new_name
     let strings = "<String><Key>Title</Key><Value>old card</Value></String>\
                    <String><Key>number</Key><Value>4111111111111111</Value></String>\
                    <String><Key>expiry</Key><Value>01/29</Value></String>";
-    let document = keepass_entry_expiring(strings, false, "2000-01-01T00:00:00Z").replace(
-        "</Entry>",
-        "<CustomData><Item><Key>sefy-kind</Key><Value>card</Value></Item></CustomData></Entry>",
-    );
+    let document = keepass_entry_expiring(strings, false, "2000-01-01T00:00:00Z")
+        .replace("</Entry>", "<CustomData><Item><Key>sefy-kind</Key><Value>card</Value></Item></CustomData></Entry>");
     let fixture = fixture();
     let mut vault = empty_vault(&fixture);
     exchange::import(&mut vault, &document).unwrap();
@@ -947,9 +797,7 @@ fn a_keepass_export_carries_history_when_asked() {
 fn a_value_xml_cannot_carry_stops_a_keepass_export_by_name() {
     let fixture = fixture();
     let mut vault = empty_vault(&fixture);
-    vault
-        .add(NewItem::new("bell", note("ring \u{7} ring")))
-        .unwrap();
+    vault.add(NewItem::new("bell", note("ring \u{7} ring"))).unwrap();
     match exchange::export(&vault, Target::KeePass { history: false }) {
         Err(Error::Unexportable { title, .. }) => assert_eq!(title, "bell"),
         Err(other) => panic!("unexpected error {other}"),
@@ -1084,24 +932,13 @@ fn a_bitwarden_export_maps_every_type_and_names_what_it_could_not() {
     assert_eq!(count(&report, ItemKind::Bank), 1);
 
     assert_eq!(notice(&report, "deleted").outcome, Outcome::NotImported);
-    assert_eq!(
-        notice(&report, "from the future").outcome,
-        Outcome::NotImported
-    );
+    assert_eq!(notice(&report, "from the future").outcome, Outcome::NotImported);
     assert_eq!(notice(&report, "me").outcome, Outcome::Reshaped);
     assert_eq!(notice(&report, "steam").outcome, Outcome::Reshaped);
-    let about_mail: Vec<_> = report
-        .notices
-        .iter()
-        .filter(|notice| notice.title == "mail")
-        .map(|notice| notice.reason.as_str())
-        .collect();
+    let about_mail: Vec<_> =
+        report.notices.iter().filter(|notice| notice.title == "mail").map(|notice| notice.reason.as_str()).collect();
     assert!(about_mail.iter().any(|reason| reason.contains("passkey")));
-    assert!(
-        about_mail
-            .iter()
-            .any(|reason| reason.contains("\"Linked\""))
-    );
+    assert!(about_mail.iter().any(|reason| reason.contains("\"Linked\"")));
 
     let mail = vault.resolve("mail").unwrap();
     assert_eq!(mail.uuid, "6d5e3c2b-1a09-4f8e-9d7c-6b5a4f3e2d1c");
@@ -1111,33 +948,18 @@ fn a_bitwarden_export_maps_every_type_and_names_what_it_could_not() {
     assert_eq!(vault.resolve("server key").unwrap().tags, ["Work/Servers"]);
 
     let mail = payload_of(&vault, "mail");
-    assert_eq!(
-        field(&mail, "url").unwrap().0,
-        "https://mail.example.invalid"
-    );
-    assert_eq!(
-        field(&mail, "url-2").unwrap().0,
-        "https://webmail.example.invalid"
-    );
-    assert_eq!(
-        field(&mail, "totp"),
-        Some(("JBSWY3DPEHPK3PXP".to_owned(), true))
-    );
+    assert_eq!(field(&mail, "url").unwrap().0, "https://mail.example.invalid");
+    assert_eq!(field(&mail, "url-2").unwrap().0, "https://webmail.example.invalid");
+    assert_eq!(field(&mail, "totp"), Some(("JBSWY3DPEHPK3PXP".to_owned(), true)));
     assert_eq!(field(&mail, "notes").unwrap().0, "the main one");
     assert_eq!(field(&mail, "Recovery"), Some(("abc-def".to_owned(), true)));
     assert_eq!(field(&mail, "Plan"), Some(("family".to_owned(), false)));
     assert_eq!(field(&mail, "Verified"), Some(("true".to_owned(), false)));
     assert!(mail.field("Linked").is_none());
 
-    assert_eq!(
-        payload_of(&vault, "shed"),
-        note("combination 4815\nFloor: 2")
-    );
+    assert_eq!(payload_of(&vault, "shed"), note("combination 4815\nFloor: 2"));
     let visa = payload_of(&vault, "visa");
-    assert_eq!(
-        field(&visa, "number"),
-        Some(("4111111111111111".to_owned(), true))
-    );
+    assert_eq!(field(&visa, "number"), Some(("4111111111111111".to_owned(), true)));
     // Bitwarden keeps month and year apart; sefy keeps the month they make.
     assert_eq!(field(&visa, "expires"), Some(("2029-03".to_owned(), false)));
     assert_eq!(field(&visa, "cvv"), Some(("123".to_owned(), true)));
@@ -1157,10 +979,7 @@ fn a_bitwarden_export_maps_every_type_and_names_what_it_could_not() {
     assert_eq!(field(&key, "fingerprint").unwrap().0, "SHA256:synthetic");
 
     let savings = payload_of(&vault, "savings");
-    assert_eq!(
-        field(&savings, "account"),
-        Some(("12345678".to_owned(), true))
-    );
+    assert_eq!(field(&savings, "account"), Some(("12345678".to_owned(), true)));
     assert_eq!(field(&savings, "iban").unwrap().0, "GB00EXMP00000012345678");
     assert_eq!(field(&savings, "routing").unwrap().0, "EXMPGB2L");
     assert_eq!(field(&savings, "pin"), Some(("0000".to_owned(), true)));
@@ -1197,11 +1016,7 @@ fn bitwardens_password_history_becomes_versions_one_change_apart() {
             // Written when the item was created; replaced on 15 January.
             ("first".to_owned(), "old-recovery".to_owned(), 1_704_067_200),
             // A hidden field's old value is that field's, not the password's.
-            (
-                "previous".to_owned(),
-                "old-recovery".to_owned(),
-                1_705_276_800
-            ),
+            ("previous".to_owned(), "old-recovery".to_owned(), 1_705_276_800),
             ("previous".to_owned(), "abc-def".to_owned(), 1_706_745_600),
             ("current".to_owned(), "abc-def".to_owned(), 1_709_337_600),
         ]
@@ -1217,14 +1032,7 @@ fn a_second_import_says_nothing_about_entries_it_skipped() {
     exchange::import(&mut vault, BITWARDEN).unwrap();
     let again = exchange::import(&mut vault, BITWARDEN).unwrap();
     assert_eq!(again.skipped, 7);
-    assert!(
-        again
-            .notices
-            .iter()
-            .all(|notice| notice.outcome == Outcome::NotImported),
-        "{:?}",
-        again.notices
-    );
+    assert!(again.notices.iter().all(|notice| notice.outcome == Outcome::NotImported), "{:?}", again.notices);
     assert_eq!(again.not_imported(), 2, "what was left behind still is");
 }
 
@@ -1238,10 +1046,7 @@ fn an_encrypted_bitwarden_export_is_refused_with_the_way_out() {
         Err(error @ Error::SealedImport { .. }) => {
             assert!(error.to_string().contains(".json"), "{error}")
         }
-        other => panic!(
-            "expected a refusal, got {:?}",
-            other.map(|report| report.format)
-        ),
+        other => panic!("expected a refusal, got {:?}", other.map(|report| report.format)),
     }
 }
 
@@ -1259,15 +1064,9 @@ fn a_chrome_csv_comes_in_as_logins() {
     assert_eq!(count(&report, ItemKind::Login), 2);
 
     let mail = payload_of(&vault, "mail");
-    assert_eq!(
-        field(&mail, "password"),
-        Some(("pa,ss\"word".to_owned(), true))
-    );
+    assert_eq!(field(&mail, "password"), Some(("pa,ss\"word".to_owned(), true)));
     assert_eq!(field(&mail, "notes").unwrap().0, "two\nlines");
-    assert_eq!(
-        field(&mail, "url").unwrap().0,
-        "https://mail.example.invalid/"
-    );
+    assert_eq!(field(&mail, "url").unwrap().0, "https://mail.example.invalid/");
     // A row with no name is called after its site.
     assert!(vault.resolve("shop.example.invalid").is_ok());
 }
@@ -1279,10 +1078,7 @@ fn a_firefox_csv_keeps_its_identities_times_and_names_its_bookkeeping() {
     let csv = "\"url\",\"username\",\"password\",\"httpRealm\",\"formActionOrigin\",\"guid\",\"timeCreated\",\"timeLastUsed\",\"timePasswordChanged\"\n\
                \"https://accounts.example.invalid\",\"ada\",\"pw\",,\"https://accounts.example.invalid\",\"{3f2b8c1e-9a4d-4e6f-8b2a-1c0d9e8f7a6b}\",\"1709164800000\",\"1709251200000\",\"1709200000000\"\n";
     let report = exchange::import(&mut vault, csv).unwrap();
-    assert_eq!(
-        report.columns_left_out,
-        ["httpRealm", "formActionOrigin", "timeLastUsed"]
-    );
+    assert_eq!(report.columns_left_out, ["httpRealm", "formActionOrigin", "timeLastUsed"]);
 
     let summary = vault.resolve("accounts.example.invalid").unwrap();
     assert_eq!(summary.uuid, "3f2b8c1e-9a4d-4e6f-8b2a-1c0d9e8f7a6b");
@@ -1293,10 +1089,7 @@ fn a_firefox_csv_keeps_its_identities_times_and_names_its_bookkeeping() {
     assert!(payload.field("httpRealm").is_none());
 
     let again = exchange::import(&mut vault, csv).unwrap();
-    assert_eq!(
-        again.skipped, 1,
-        "a guid makes a second import recognisable"
-    );
+    assert_eq!(again.skipped, 1, "a guid makes a second import recognisable");
 }
 
 #[test]
@@ -1332,10 +1125,7 @@ fn a_password_managers_csv_brings_notes_folders_and_its_own_columns() {
     assert_eq!(field(&mail, "Recovery"), Some(("abc".to_owned(), true)));
     assert_eq!(field(&mail, "Plan").unwrap().0, "family");
     // A column nobody named is kept, and kept hidden.
-    assert_eq!(
-        field(&mail, "Security question"),
-        Some(("first pet".to_owned(), true))
-    );
+    assert_eq!(field(&mail, "Security question"), Some(("first pet".to_owned(), true)));
     assert_eq!(payload_of(&vault, "shed"), note("combination 4815"));
     assert_eq!(vault.resolve("shed").unwrap().tags, ["Home"]);
 }
@@ -1369,20 +1159,8 @@ fn a_csv_export_writes_logins_and_counts_what_it_cannot() {
     assert_eq!(report.written, 2);
     assert_eq!(report.trimmed, 1, "the recovery field has no column");
     // In the order kinds are listed everywhere else, not the vault's.
-    assert_eq!(
-        report.left_out,
-        [
-            (ItemKind::Note, 1),
-            (ItemKind::Card, 1),
-            (ItemKind::Wifi, 1),
-            (ItemKind::File, 1),
-        ]
-    );
-    assert!(
-        exported
-            .text
-            .starts_with("name,url,username,password,note,totp\n")
-    );
+    assert_eq!(report.left_out, [(ItemKind::Note, 1), (ItemKind::Card, 1), (ItemKind::Wifi, 1), (ItemKind::File, 1),]);
+    assert!(exported.text.starts_with("name,url,username,password,note,totp\n"));
 
     // What a browser reads back is what was written.
     let destination = fixture();
@@ -1393,8 +1171,5 @@ fn a_csv_export_writes_logins_and_counts_what_it_cannot() {
     for name in ["login", "password", "url", "totp", "notes"] {
         assert_eq!(field(&mail, name), field(&original, name), "{name}");
     }
-    assert_eq!(
-        field(&payload_of(&restored, "linked"), "totp"),
-        field(&payload_of(&vault, "linked"), "totp")
-    );
+    assert_eq!(field(&payload_of(&restored, "linked"), "totp"), field(&payload_of(&vault, "linked"), "totp"));
 }

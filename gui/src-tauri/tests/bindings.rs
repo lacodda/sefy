@@ -22,10 +22,7 @@ use ts_rs::{Config, TS};
 
 /// Where the frontend keeps its copy.
 fn generated_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .expect("src-tauri always has a parent")
-        .join("src/ipc/generated")
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("src-tauri always has a parent").join("src/ipc/generated")
 }
 
 /// Every type a command takes or answers with; their dependencies follow on
@@ -68,9 +65,7 @@ fn read_tree(dir: &Path) -> BTreeMap<PathBuf, String> {
     for entry in entries {
         let path = entry.expect("a directory entry reads").path();
         if path.is_file() {
-            let text = std::fs::read_to_string(&path)
-                .expect("a generated file reads")
-                .replace("\r\n", "\n");
+            let text = std::fs::read_to_string(&path).expect("a generated file reads").replace("\r\n", "\n");
             out.insert(path.strip_prefix(dir).unwrap().to_path_buf(), text);
         }
     }
@@ -82,11 +77,7 @@ fn the_committed_bindings_are_the_ones_the_types_make() {
     let fresh = tempfile::tempdir().unwrap();
     export_all(fresh.path()).expect("the types export");
     let made = read_tree(fresh.path());
-    assert!(
-        made.len() >= 3,
-        "the export wrote {} files; it is not reaching the types",
-        made.len()
-    );
+    assert!(made.len() >= 3, "the export wrote {} files; it is not reaching the types", made.len());
 
     let committed_dir = generated_dir();
     if std::env::var_os("SEFY_BLESS").is_some() {
@@ -100,9 +91,7 @@ fn the_committed_bindings_are_the_ones_the_types_make() {
     for (path, text) in &made {
         match committed.get(path) {
             None => differences.push(format!("missing: {}", path.display())),
-            Some(theirs) if theirs != text => {
-                differences.push(format!("changed: {}", path.display()))
-            }
+            Some(theirs) if theirs != text => differences.push(format!("changed: {}", path.display())),
             Some(_) => {}
         }
     }

@@ -57,11 +57,7 @@ pub fn date_time(at: i64) -> String {
     let days = at.div_euclid(86_400);
     let seconds = at.rem_euclid(86_400);
     let (year, month, day) = civil_from_days(days);
-    format!(
-        "{year:04}-{month:02}-{day:02} {:02}:{:02} UTC",
-        seconds / 3600,
-        (seconds % 3600) / 60
-    )
+    format!("{year:04}-{month:02}-{day:02} {:02}:{:02} UTC", seconds / 3600, (seconds % 3600) / 60)
 }
 
 /// `YYYY-MM-DD` for a Unix timestamp: the day, when the hour is beside the
@@ -85,11 +81,7 @@ pub fn days_away(days: i64) -> String {
 /// Where a record stands against the last day it works, `days` from today:
 /// "expires in 5 days", "expires today", "expired yesterday".
 pub fn due(days: i64) -> String {
-    if days < 0 {
-        format!("expired {}", days_away(days))
-    } else {
-        format!("expires {}", days_away(days))
-    }
+    if days < 0 { format!("expired {}", days_away(days)) } else { format!("expires {}", days_away(days)) }
 }
 
 /// A rough distance in the past, in the largest unit that still reads.
@@ -117,11 +109,7 @@ fn ago(seconds: i64) -> String {
 }
 
 fn plural(n: i64, noun: &str) -> String {
-    if n == 1 {
-        format!("1 {noun} ago")
-    } else {
-        format!("{n} {noun}s ago")
-    }
+    if n == 1 { format!("1 {noun} ago") } else { format!("{n} {noun}s ago") }
 }
 
 #[cfg(test)]

@@ -64,39 +64,17 @@ pub fn table(items: &[ItemSummary]) {
         return;
     }
 
-    let id_width = items
-        .iter()
-        .map(|item| item.id.to_string().len())
-        .max()
-        .unwrap_or(2);
-    let title_width = items
-        .iter()
-        .map(|item| item.title.chars().count())
-        .max()
-        .unwrap_or(5)
-        .min(40);
+    let id_width = items.iter().map(|item| item.id.to_string().len()).max().unwrap_or(2);
+    let title_width = items.iter().map(|item| item.title.chars().count()).max().unwrap_or(5).min(40);
 
     // A kind this build does not know is named as it was stored and marked, so
     // a listing shows the item plainly instead of hiding it — and says why
     // `sefy get` will not open it.
-    let kind_width = items
-        .iter()
-        .map(|item| item.kind.as_str().chars().count())
-        .max()
-        .unwrap_or(10)
-        .max(10);
+    let kind_width = items.iter().map(|item| item.kind.as_str().chars().count()).max().unwrap_or(10).max(10);
 
     for item in items {
-        let tags = if item.tags.is_empty() {
-            String::new()
-        } else {
-            format!("  [{}]", item.tags.join(", "))
-        };
-        let unknown = if item.kind.is_known() {
-            ""
-        } else {
-            "  (needs a newer sefy)"
-        };
+        let tags = if item.tags.is_empty() { String::new() } else { format!("  [{}]", item.tags.join(", ")) };
+        let unknown = if item.kind.is_known() { "" } else { "  (needs a newer sefy)" };
         println!(
             "{:>id_width$}  {:<title_width$}  {:<kind_width$}{}{}",
             item.id,
@@ -138,10 +116,7 @@ pub fn count(n: usize, noun: &str) -> String {
 /// be exact.
 pub fn explain(error: Error) -> anyhow::Error {
     match error {
-        Error::Ambiguous {
-            reference,
-            candidates,
-        } => {
+        Error::Ambiguous { reference, candidates } => {
             let mut message = format!("{} items match {reference:?}:\n", candidates.len());
             for item in &candidates {
                 message.push_str(&format!(

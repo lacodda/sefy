@@ -69,29 +69,21 @@ pub fn plugin_directory() -> Option<PathBuf> {
 pub(crate) fn data_directory() -> Option<PathBuf> {
     #[cfg(windows)]
     {
-        std::env::var_os("APPDATA")
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
+        std::env::var_os("APPDATA").filter(|value| !value.is_empty()).map(PathBuf::from)
     }
 
     #[cfg(target_os = "macos")]
     {
         std::env::var_os("HOME")
             .filter(|value| !value.is_empty())
-            .map(|home| {
-                PathBuf::from(home)
-                    .join("Library")
-                    .join("Application Support")
-            })
+            .map(|home| PathBuf::from(home).join("Library").join("Application Support"))
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         // XDG says a relative XDG_DATA_HOME must be ignored, not resolved
         // against the working directory.
-        let from_xdg = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute());
+        let from_xdg = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|path| path.is_absolute());
 
         from_xdg.or_else(|| {
             std::env::var_os("HOME")
@@ -151,21 +143,13 @@ pub fn find(installed: Vec<Plugin>, name: &str) -> Option<Plugin> {
 
 /// Asks a plugin what it is.
 fn describe(path: &Path, name: &str) -> Plugin {
-    let base = Plugin {
-        executable: name.to_owned(),
-        path: path.to_path_buf(),
-        manifest: None,
-        usable: false,
-        reason: None,
-    };
+    let base =
+        Plugin { executable: name.to_owned(), path: path.to_path_buf(), manifest: None, usable: false, reason: None };
 
     let output = match command(path).arg("--manifest").output() {
         Ok(output) => output,
         Err(error) => {
-            return Plugin {
-                reason: Some(format!("could not run it: {error}")),
-                ..base
-            };
+            return Plugin { reason: Some(format!("could not run it: {error}")), ..base };
         }
     };
 
@@ -184,10 +168,7 @@ fn describe(path: &Path, name: &str) -> Plugin {
     let manifest: Manifest = match serde_json::from_slice(&output.stdout) {
         Ok(manifest) => manifest,
         Err(error) => {
-            return Plugin {
-                reason: Some(format!("its manifest could not be read: {error}")),
-                ..base
-            };
+            return Plugin { reason: Some(format!("its manifest could not be read: {error}")), ..base };
         }
     };
 
@@ -203,18 +184,10 @@ fn describe(path: &Path, name: &str) -> Plugin {
     }
 
     if manifest.operations.is_empty() {
-        return Plugin {
-            reason: Some("it declares no operations".into()),
-            manifest: Some(manifest),
-            ..base
-        };
+        return Plugin { reason: Some("it declares no operations".into()), manifest: Some(manifest), ..base };
     }
 
-    Plugin {
-        manifest: Some(manifest),
-        usable: true,
-        ..base
-    }
+    Plugin { manifest: Some(manifest), usable: true, ..base }
 }
 
 /// What a plugin is told when an operation runs.
@@ -254,10 +227,7 @@ pub fn invoke(plugin: &Plugin, request: &Request<'_>) -> Result<Report> {
     if !plugin.usable {
         return Err(Error::PluginUnusable {
             name: plugin.name().to_owned(),
-            reason: plugin
-                .reason
-                .clone()
-                .unwrap_or_else(|| "it is not usable".into()),
+            reason: plugin.reason.clone().unwrap_or_else(|| "it is not usable".into()),
         });
     }
 
@@ -278,22 +248,16 @@ fn run(path: &Path, name: &str, request: &Request<'_>) -> Result<Report> {
         reason: format!("could not build the request: {error}"),
     })?;
 
-    let mut child = command(path)
-        .arg("run")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| Error::PluginFailed {
-            name: name.to_owned(),
-            reason: format!("could not run it: {error}"),
-        })?;
+    let mut child =
+        command(path).arg("run").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(
+            |error| Error::PluginFailed { name: name.to_owned(), reason: format!("could not run it: {error}") },
+        )?;
 
     {
-        let mut stdin = child.stdin.take().ok_or_else(|| Error::PluginFailed {
-            name: name.to_owned(),
-            reason: "could not write to it".into(),
-        })?;
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| Error::PluginFailed { name: name.to_owned(), reason: "could not write to it".into() })?;
         if let Err(error) = stdin.write_all(&payload) {
             // A plugin is allowed to answer without reading its input; if it
             // exits first, the write sees a closed pipe. The verdict still
@@ -308,12 +272,10 @@ fn run(path: &Path, name: &str, request: &Request<'_>) -> Result<Report> {
         }
     }
 
-    let output = child
-        .wait_with_output()
-        .map_err(|error| Error::PluginFailed {
-            name: name.to_owned(),
-            reason: format!("it did not finish: {error}"),
-        })?;
+    let output = child.wait_with_output().map_err(|error| Error::PluginFailed {
+        name: name.to_owned(),
+        reason: format!("it did not finish: {error}"),
+    })?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -336,17 +298,11 @@ fn run(path: &Path, name: &str, request: &Request<'_>) -> Result<Report> {
     let report: Report = serde_json::from_str(stdout.trim()).map_err(|error| {
         // The plugin's own output is not quoted back: a transport may well
         // print a URL with a token in it, and this message can end up in a log.
-        Error::PluginFailed {
-            name: name.to_owned(),
-            reason: format!("its reply could not be read: {error}"),
-        }
+        Error::PluginFailed { name: name.to_owned(), reason: format!("its reply could not be read: {error}") }
     })?;
 
     if let Some(message) = report.error {
-        return Err(Error::PluginFailed {
-            name: name.to_owned(),
-            reason: message,
-        });
+        return Err(Error::PluginFailed { name: name.to_owned(), reason: message });
     }
 
     Ok(report)
@@ -367,12 +323,7 @@ fn executable_name(path: &Path) -> Option<String> {
         let runnable = path
             .extension()
             .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| {
-                matches!(
-                    extension.to_ascii_lowercase().as_str(),
-                    "exe" | "cmd" | "bat"
-                )
-            });
+            .is_some_and(|extension| matches!(extension.to_ascii_lowercase().as_str(), "exe" | "cmd" | "bat"));
         if !runnable {
             return None;
         }
@@ -447,16 +398,10 @@ mod tests {
         }
     }
 
-    const BOTH_WAYS: &str =
-        r#"{"protocol_version":1,"name":"demo","version":"0.1.0","operations":["push","pull"]}"#;
+    const BOTH_WAYS: &str = r#"{"protocol_version":1,"name":"demo","version":"0.1.0","operations":["push","pull"]}"#;
 
     fn demo(directory: &Path) -> Plugin {
-        fake_plugin(
-            directory,
-            "sefy-plugin-demo",
-            BOTH_WAYS,
-            r#"{"message":"moved"}"#,
-        );
+        fake_plugin(directory, "sefy-plugin-demo", BOTH_WAYS, r#"{"message":"moved"}"#);
         discover_in(&[directory.to_path_buf()])
             .into_iter()
             .find(|plugin| plugin.executable == "sefy-plugin-demo")
@@ -464,11 +409,7 @@ mod tests {
     }
 
     fn request<'a>(file: &'a Path, operation: Operation) -> Request<'a> {
-        Request {
-            operation,
-            file,
-            name: "vault",
-        }
+        Request { operation, file, name: "vault" }
     }
 
     #[test]
@@ -525,21 +466,13 @@ mod tests {
             .expect("it must still be listed");
 
         assert!(!plugin.usable);
-        assert!(
-            plugin.reason.as_deref().unwrap_or_default().contains("99"),
-            "the mismatch must be shown, not hidden"
-        );
+        assert!(plugin.reason.as_deref().unwrap_or_default().contains("99"), "the mismatch must be shown, not hidden");
     }
 
     #[test]
     fn a_plugin_with_an_unreadable_manifest_says_why() {
         let directory = tempfile::tempdir().unwrap();
-        fake_plugin(
-            directory.path(),
-            "sefy-plugin-broken",
-            "this is not json",
-            "{}",
-        );
+        fake_plugin(directory.path(), "sefy-plugin-broken", "this is not json", "{}");
 
         let plugin = discover_in(&[directory.path().to_path_buf()])
             .into_iter()
@@ -622,18 +555,9 @@ mod tests {
 
         assert_eq!(json["operation"], "pull");
         assert_eq!(json["name"], "vault");
-        let mut keys: Vec<&str> = json
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
+        let mut keys: Vec<&str> = json.as_object().unwrap().keys().map(String::as_str).collect();
         keys.sort_unstable();
-        assert_eq!(
-            keys,
-            vec!["file", "name", "operation"],
-            "a transport is given the sealed file and nothing else"
-        );
+        assert_eq!(keys, vec!["file", "name", "operation"], "a transport is given the sealed file and nothing else");
     }
 
     #[test]
@@ -645,10 +569,7 @@ mod tests {
             r#"{"protocol_version":1,"name":"oneway","version":"0.1.0","operations":["push"]}"#,
             r#"{"message":"moved"}"#,
         );
-        let plugin = discover_in(&[directory.path().to_path_buf()])
-            .into_iter()
-            .next()
-            .unwrap();
+        let plugin = discover_in(&[directory.path().to_path_buf()]).into_iter().next().unwrap();
         let file = directory.path().join("blob");
 
         let error = invoke(&plugin, &request(&file, Operation::Pull)).unwrap_err();
@@ -669,15 +590,9 @@ mod tests {
             r#"{"protocol_version":99,"name":"future","version":"9.0.0","operations":["push"]}"#,
             r#"{"message":"should never run"}"#,
         );
-        let plugin = discover_in(&[directory.path().to_path_buf()])
-            .into_iter()
-            .next()
-            .unwrap();
+        let plugin = discover_in(&[directory.path().to_path_buf()]).into_iter().next().unwrap();
         assert!(
-            plugin
-                .manifest
-                .as_ref()
-                .is_some_and(|manifest| manifest.operations.contains(&Operation::Push)),
+            plugin.manifest.as_ref().is_some_and(|manifest| manifest.operations.contains(&Operation::Push)),
             "the fixture must reach the usability check, not stop before it"
         );
         let file = directory.path().join("blob");
@@ -691,16 +606,8 @@ mod tests {
     #[test]
     fn a_plugin_reporting_an_error_in_its_reply_fails_the_call() {
         let directory = tempfile::tempdir().unwrap();
-        fake_plugin(
-            directory.path(),
-            "sefy-plugin-sad",
-            BOTH_WAYS,
-            r#"{"error":"no credentials for the remote"}"#,
-        );
-        let plugin = discover_in(&[directory.path().to_path_buf()])
-            .into_iter()
-            .next()
-            .unwrap();
+        fake_plugin(directory.path(), "sefy-plugin-sad", BOTH_WAYS, r#"{"error":"no credentials for the remote"}"#);
+        let plugin = discover_in(&[directory.path().to_path_buf()]).into_iter().next().unwrap();
         let file = directory.path().join("blob");
 
         let error = invoke(&plugin, &request(&file, Operation::Push)).unwrap_err();
@@ -712,10 +619,7 @@ mod tests {
     fn silence_is_success_with_nothing_to_say() {
         let directory = tempfile::tempdir().unwrap();
         fake_plugin(directory.path(), "sefy-plugin-quiet", BOTH_WAYS, "");
-        let plugin = discover_in(&[directory.path().to_path_buf()])
-            .into_iter()
-            .next()
-            .unwrap();
+        let plugin = discover_in(&[directory.path().to_path_buf()]).into_iter().next().unwrap();
         let file = directory.path().join("blob");
 
         let report = invoke(&plugin, &request(&file, Operation::Push)).unwrap();
@@ -775,10 +679,7 @@ mod tests {
             BOTH_WAYS,
             "https://remote.example/upload?token=SECRETVALUE",
         );
-        let plugin = discover_in(&[directory.path().to_path_buf()])
-            .into_iter()
-            .next()
-            .unwrap();
+        let plugin = discover_in(&[directory.path().to_path_buf()]).into_iter().next().unwrap();
         let file = directory.path().join("blob");
 
         let error = invoke(&plugin, &request(&file, Operation::Push)).unwrap_err();

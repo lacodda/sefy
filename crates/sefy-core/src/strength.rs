@@ -36,10 +36,7 @@ pub fn estimate(password: &str, context: &[&str]) -> Strength {
     Strength {
         score: u8::from(entropy.score()),
         guesses_log10: entropy.guesses_log10(),
-        warning: entropy
-            .feedback()
-            .and_then(|feedback| feedback.warning())
-            .map(|warning| warning.to_string()),
+        warning: entropy.feedback().and_then(|feedback| feedback.warning()).map(|warning| warning.to_string()),
     }
 }
 
@@ -82,10 +79,7 @@ mod tests {
     fn a_generated_value_scores_no_higher_than_its_entropy_allows() {
         // Two words from the EFF list: zxcvbn alone rates them at the top.
         let bits = 2.0 * 7776f64.log2();
-        assert_eq!(
-            estimate("fountain-fastness", &[]).score,
-            Strength::MAX_SCORE
-        );
+        assert_eq!(estimate("fountain-fastness", &[]).score, Strength::MAX_SCORE);
 
         let strength = estimate_generated("fountain-fastness", bits, &[]);
         assert_eq!(strength.score, 2, "{strength:?}");

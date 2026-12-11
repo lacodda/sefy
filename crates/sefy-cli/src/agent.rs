@@ -105,16 +105,12 @@ fn start(password: &str, idle: Duration, password_env: Option<&str>) -> Result<u
     let mut child = command.spawn().context("cannot start the agent")?;
     {
         let mut stdin = child.stdin.take().expect("stdin was piped");
-        stdin
-            .write_all(password.as_bytes())
-            .context("cannot hand the password to the agent")?;
+        stdin.write_all(password.as_bytes()).context("cannot hand the password to the agent")?;
     }
 
     let stdout = child.stdout.take().expect("stdout was piped");
     let mut line = String::new();
-    BufReader::new(stdout)
-        .read_line(&mut line)
-        .context("the agent did not answer")?;
+    BufReader::new(stdout).read_line(&mut line).context("the agent did not answer")?;
     let (word, rest) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
     match word {
         READY => rest.parse().context("the agent did not say who it is"),
@@ -134,10 +130,7 @@ fn serve(idle: Duration) -> Result<()> {
     harden();
 
     let mut password = Zeroizing::new(Vec::with_capacity(LONGEST_PASSWORD));
-    std::io::stdin()
-        .take(LONGEST_PASSWORD as u64)
-        .read_to_end(&mut password)
-        .context("cannot read the password")?;
+    std::io::stdin().take(LONGEST_PASSWORD as u64).read_to_end(&mut password).context("cannot read the password")?;
     if password.is_empty() {
         println!("{FAILED} it was given no password");
         bail!("given no password");
@@ -197,9 +190,7 @@ fn harden() {
 fn neutral_directory() -> PathBuf {
     #[cfg(windows)]
     {
-        std::env::var_os("SystemRoot")
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir)
+        std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
     }
     #[cfg(not(windows))]
     {

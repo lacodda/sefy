@@ -10,16 +10,15 @@
 //! locks the vault when nobody has used it for a while.
 
 use crate::wire::{
-    CardBody, Draft, DraftContents, Edit, Failure, FailureKind, FieldEdit, Filter, ItemCard,
-    ItemRow, Opening, Operation, TagCount, Transfer, Underway, Value, VaultStatus, VersionRow,
+    CardBody, Draft, DraftContents, Edit, Failure, FailureKind, FieldEdit, Filter, ItemCard, ItemRow, Opening,
+    Operation, TagCount, Transfer, Underway, Value, VaultStatus, VersionRow,
 };
 use sefy_core::agent::Keeper;
 use sefy_core::crypto::{DerivedKey, SALT_LEN};
 use sefy_core::model::{normalize_value, set_field};
 use sefy_core::vault::version_on_disk;
 use sefy_core::{
-    Error, Field, FreshKey, Item, ItemKind, KeySource, NewItem, Payload, Plugin, Policy, Query,
-    Totp, Vault, sync,
+    Error, Field, FreshKey, Item, ItemKind, KeySource, NewItem, Payload, Plugin, Policy, Query, Totp, Vault, sync,
 };
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -125,11 +124,7 @@ impl Session {
     ///
     /// The keeper gets its own copy of the password. The vault keeps one to
     /// seal with, and neither outlasts [`Session::lock`].
-    pub fn hold(
-        &self,
-        mut vault: Vault,
-        password: Zeroizing<Vec<u8>>,
-    ) -> Result<VaultStatus, Failure> {
+    pub fn hold(&self, mut vault: Vault, password: Zeroizing<Vec<u8>>) -> Result<VaultStatus, Failure> {
         let status = VaultStatus::of(&vault.status()?);
         let idle = Duration::from_secs(vault.policy()?.lock_after_seconds);
         // Versions written from here say where, as the command line's do.
@@ -143,14 +138,8 @@ impl Session {
     /// What is open is no longer what it was.
     fn changed_hands(&self) {
         self.opened.fetch_add(1, Ordering::SeqCst);
-        *self
-            .unreadable
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = None;
-        *self
-            .last_transfer
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = None;
+        *self.unreadable.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        *self.last_transfer.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     /// Closes the open vault, if there is one.
@@ -210,11 +199,7 @@ impl Session {
         let slot = self.slot();
         let vault = slot.as_ref().ok_or_else(Failure::locked)?;
         let mut query = Query::all();
-        let text = filter
-            .text
-            .as_deref()
-            .map(str::trim)
-            .filter(|text| !text.is_empty());
+        let text = filter.text.as_deref().map(str::trim).filter(|text| !text.is_empty());
         if let Some(text) = text {
             query = query.text(text);
         }
@@ -238,10 +223,7 @@ impl Session {
         Ok(vault
             .tags()?
             .into_iter()
-            .map(|(tag, count)| TagCount {
-                tag,
-                count: usize::try_from(count).unwrap_or(0),
-            })
+            .map(|(tag, count)| TagCount { tag, count: usize::try_from(count).unwrap_or(0) })
             .collect())
     }
 
@@ -261,12 +243,7 @@ impl Session {
     /// key gives the code it makes now, never the key - the key is set up
     /// once and the code is what is wanted every time after, which is also
     /// what `sefy fill` hands over.
-    pub fn value(
-        &self,
-        id: i64,
-        field: Option<&str>,
-        now: u64,
-    ) -> Result<(Zeroizing<String>, String), Failure> {
+    pub fn value(&self, id: i64, field: Option<&str>, now: u64) -> Result<(Zeroizing<String>, String), Failure> {
         self.value_of(id, None, field, now)
     }
 
@@ -307,30 +284,23 @@ impl Session {
                         .template()
                         .and_then(|template| template.default_field())
                         .map(|field| field.name)
-                        .ok_or_else(|| {
-                            refused(format!("{title:?} has no field that is the secret"))
-                        })?,
+                        .ok_or_else(|| refused(format!("{title:?} has no field that is the secret")))?,
                 };
                 let stored = fields
                     .iter()
                     .find(|field| field.name == name)
                     .ok_or_else(|| refused(format!("{title:?} has no {name:?}")))?;
                 if stored.name == sefy_core::otp::FIELD {
-                    let totp = Totp::parse(&stored.value).map_err(|_| {
-                        refused(format!(
-                            "the one-time password key of {title:?} cannot make a code"
-                        ))
-                    })?;
+                    let totp = Totp::parse(&stored.value)
+                        .map_err(|_| refused(format!("the one-time password key of {title:?} cannot make a code")))?;
                     return Ok((Zeroizing::new(totp.code_at(now)), "code".to_owned()));
                 }
                 Ok((Zeroizing::new(stored.value.clone()), stored.name.clone()))
             }
-            Payload::File { .. } => Err(refused(format!(
-                "{title:?} is a file; Save as on its card writes it out"
-            ))),
-            Payload::Unknown { kind } => Err(refused(format!(
-                "{title:?} is a {kind}, which a newer sefy wrote; update sefy to open it"
-            ))),
+            Payload::File { .. } => Err(refused(format!("{title:?} is a file; Save as on its card writes it out"))),
+            Payload::Unknown { kind } => {
+                Err(refused(format!("{title:?} is a {kind}, which a newer sefy wrote; update sefy to open it")))
+            }
         }
     }
 
@@ -372,9 +342,7 @@ impl Session {
                 current: version.current,
                 changed: index
                     .checked_sub(1)
-                    .map(|before| {
-                        sefy_core::history::changed(&versions[before].payload, &version.payload)
-                    })
+                    .map(|before| sefy_core::history::changed(&versions[before].payload, &version.payload))
                     .unwrap_or_default(),
                 body: CardBody::of(&version.payload, now),
             })
@@ -387,10 +355,7 @@ impl Session {
     /// looked is read first, so `change` never works from a version the file has
     /// moved on from. A file that will not open stops it there; `save` holds the
     /// line for the moment between this and the write.
-    pub fn write<T>(
-        &self,
-        change: impl FnOnce(&mut Vault) -> Result<T, Failure>,
-    ) -> Result<T, Failure> {
+    pub fn write<T>(&self, change: impl FnOnce(&mut Vault) -> Result<T, Failure>) -> Result<T, Failure> {
         let mut slot = self.slot();
         let vault = slot.as_mut().ok_or_else(Failure::locked)?;
         vault.reload().map_err(cannot_catch_up)?;
@@ -400,11 +365,7 @@ impl Session {
     /// [`Session::write`], if the vault open now is still the one `opened` was
     /// read from: a transfer that took a minute must not fold into another vault
     /// unlocked meanwhile.
-    fn write_to<T>(
-        &self,
-        opened: u64,
-        change: impl FnOnce(&mut Vault) -> Result<T, Failure>,
-    ) -> Result<T, Failure> {
+    fn write_to<T>(&self, opened: u64, change: impl FnOnce(&mut Vault) -> Result<T, Failure>) -> Result<T, Failure> {
         let mut slot = self.slot();
         if self.opened.load(Ordering::SeqCst) != opened {
             return Err(Failure::locked());
@@ -427,31 +388,14 @@ impl Session {
             };
             if vault.is_current() {
                 // A file that would not open has gone back to being this one.
-                let was_unreadable = self
-                    .unreadable
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .take()
-                    .is_some();
-                return if was_unreadable {
-                    Seen::Moved
-                } else {
-                    Seen::Nothing
-                };
+                let was_unreadable = self.unreadable.lock().unwrap_or_else(PoisonError::into_inner).take().is_some();
+                return if was_unreadable { Seen::Moved } else { Seen::Nothing };
             }
-            (
-                vault.path().to_path_buf(),
-                self.opened.load(Ordering::SeqCst),
-            )
+            (vault.path().to_path_buf(), self.opened.load(Ordering::SeqCst))
         };
 
         let version = version_on_disk(&path);
-        if *self
-            .unreadable
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            == Some(version)
-        {
+        if *self.unreadable.lock().unwrap_or_else(PoisonError::into_inner) == Some(version) {
             return Seen::Nothing;
         }
 
@@ -470,23 +414,16 @@ impl Session {
                     return Seen::Nothing;
                 }
                 if let Ok(policy) = read.policy() {
-                    self.keeper
-                        .set_idle(Duration::from_secs(policy.lock_after_seconds));
+                    self.keeper.set_idle(Duration::from_secs(policy.lock_after_seconds));
                 }
                 *held = read;
-                *self
-                    .unreadable
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner) = None;
+                *self.unreadable.lock().unwrap_or_else(PoisonError::into_inner) = None;
                 Seen::Moved
             }
             // The password went while this was looking; the lock says the rest.
             Err(Error::KeysGone) => Seen::Nothing,
             Err(_) => {
-                *self
-                    .unreadable
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner) = Some(version);
+                *self.unreadable.lock().unwrap_or_else(PoisonError::into_inner) = Some(version);
                 Seen::Unreadable
             }
         }
@@ -571,8 +508,7 @@ impl Session {
             vault.save()?;
             Ok(())
         })?;
-        self.keeper
-            .set_idle(Duration::from_secs(policy.lock_after_seconds));
+        self.keeper.set_idle(Duration::from_secs(policy.lock_after_seconds));
         Ok(())
     }
 
@@ -580,20 +516,13 @@ impl Session {
     fn open_file(&self) -> Result<(PathBuf, u64), Failure> {
         let slot = self.slot();
         let vault = slot.as_ref().ok_or_else(Failure::locked)?;
-        Ok((
-            vault.path().to_path_buf(),
-            self.opened.load(Ordering::SeqCst),
-        ))
+        Ok((vault.path().to_path_buf(), self.opened.load(Ordering::SeqCst)))
     }
 
     /// Changes the master password. Asks for the current one rather than taking
     /// the vault being unlocked for an answer, as `sefy change-password` does:
     /// retiring a password takes knowing it.
-    pub fn change_password(
-        &self,
-        current: &[u8],
-        new: &[u8],
-    ) -> Result<sefy_core::PasswordChange, Failure> {
+    pub fn change_password(&self, current: &[u8], new: &[u8]) -> Result<sefy_core::PasswordChange, Failure> {
         if new.is_empty() {
             return Err(refused("a master password cannot be empty".to_owned()));
         }
@@ -621,10 +550,7 @@ impl Session {
     /// unlocked is not a vault someone has the right to destroy.
     pub fn open_to_wipe(&self, password: &[u8], typed: &str) -> Result<Vault, Failure> {
         let (path, _) = self.open_file()?;
-        let name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         if typed.trim() != name {
             return Err(refused(format!("that is not {name:?}; nothing was wiped")));
         }
@@ -632,15 +558,8 @@ impl Session {
     }
 
     /// One transfer at a time, or a word about the one under way.
-    fn one_transfer(
-        &self,
-        transport: &str,
-        operation: Operation,
-    ) -> Result<OneTransfer<'_>, Failure> {
-        let mut slot = self
-            .under_way
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+    fn one_transfer(&self, transport: &str, operation: Operation) -> Result<OneTransfer<'_>, Failure> {
+        let mut slot = self.under_way.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(running) = slot.as_ref() {
             return Err(refused(format!(
                 "a {} through {} is already under way",
@@ -648,19 +567,13 @@ impl Session {
                 running.transport
             )));
         }
-        *slot = Some(Underway {
-            transport: transport.to_owned(),
-            operation,
-        });
+        *slot = Some(Underway { transport: transport.to_owned(), operation });
         Ok(OneTransfer(&self.under_way))
     }
 
     /// The transfer under way, if one is, whoever started it.
     pub fn under_way(&self) -> Option<Underway> {
-        self.under_way
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.under_way.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// Pull, then push, through `plugin`, as `sefy sync` does and in the same
@@ -673,12 +586,7 @@ impl Session {
     ///
     /// A result that cannot be sent back up is not a failed sync: what came down
     /// is in the vault, and the transfer says what is left to do.
-    pub fn sync_through(
-        &self,
-        plugin: &Plugin,
-        remote_password: Option<&[u8]>,
-        now: i64,
-    ) -> Result<Transfer, Failure> {
+    pub fn sync_through(&self, plugin: &Plugin, remote_password: Option<&[u8]>, now: i64) -> Result<Transfer, Failure> {
         let _one = self.one_transfer(plugin.name(), Operation::Sync)?;
         let (path, opened) = self.open_file()?;
         let name = sync::remote_name();
@@ -732,18 +640,12 @@ impl Session {
     }
 
     fn remember(&self, transfer: Transfer) {
-        *self
-            .last_transfer
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(transfer);
+        *self.last_transfer.lock().unwrap_or_else(PoisonError::into_inner) = Some(transfer);
     }
 
     /// What the last transfer did, since the vault was unlocked.
     pub fn last_transfer(&self) -> Option<Transfer> {
-        self.last_transfer
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.last_transfer.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// The slot, even after a panic elsewhere held the lock: what is in it is
@@ -768,10 +670,7 @@ pub fn rank(title: &str, typed: &str) -> u8 {
         0
     } else if title.starts_with(&typed) {
         1
-    } else if title
-        .split(|c: char| !c.is_alphanumeric())
-        .any(|word| word.starts_with(&typed))
-    {
+    } else if title.split(|c: char| !c.is_alphanumeric()).any(|word| word.starts_with(&typed)) {
         2
     } else if title.contains(&typed) {
         3
@@ -781,10 +680,7 @@ pub fn rank(title: &str, typed: &str) -> u8 {
 }
 
 fn refused(message: String) -> Failure {
-    Failure {
-        kind: FailureKind::Other,
-        message,
-    }
+    Failure { kind: FailureKind::Other, message }
 }
 
 /// The answer to an edit of an item that is no longer in the vault.
@@ -848,11 +744,7 @@ fn tags_of(given: Vec<String>) -> Vec<String> {
 
 /// What the editor drafted, made into an item.
 fn new_item(draft: Draft) -> Result<NewItem, Failure> {
-    let Draft {
-        title,
-        tags,
-        contents,
-    } = draft;
+    let Draft { title, tags, contents } = draft;
     let (title, payload) = match contents {
         DraftContents::Note { text } => (title_of(&title)?, Payload::Note { text }),
         DraftContents::Record { kind, fields } => {
@@ -872,34 +764,18 @@ fn new_item(draft: Draft) -> Result<NewItem, Failure> {
                 }
             }
             if made_fields.is_empty() {
-                return Err(refused(format!(
-                    "a {kind} needs at least one field; nothing was given"
-                )));
+                return Err(refused(format!("a {kind} needs at least one field; nothing was given")));
             }
-            (
-                title_of(&title)?,
-                Payload::Fields {
-                    kind,
-                    fields: made_fields,
-                },
-            )
+            (title_of(&title)?, Payload::Fields { kind, fields: made_fields })
         }
         DraftContents::File { path } => {
             let path = PathBuf::from(path);
-            let bytes = std::fs::read(&path).map_err(|source| Error::Io {
-                context: format!("cannot read {}", path.display()),
-                source,
-            })?;
-            let filename = path
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "file".to_owned());
+            let bytes = std::fs::read(&path)
+                .map_err(|source| Error::Io { context: format!("cannot read {}", path.display()), source })?;
+            let filename =
+                path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "file".to_owned());
             // Called after itself unless told otherwise, as `sefy add file` does.
-            let title = if title.trim().is_empty() {
-                filename.clone()
-            } else {
-                title_of(&title)?
-            };
+            let title = if title.trim().is_empty() { filename.clone() } else { title_of(&title)? };
             (title, Payload::File { filename, bytes })
         }
     };
@@ -911,18 +787,10 @@ fn new_item(draft: Draft) -> Result<NewItem, Failure> {
 type Edited = (Option<String>, Option<Vec<String>>, Option<Payload>);
 
 fn edited(item: &Item, edit: Edit) -> Result<Edited, Failure> {
-    let Edit {
-        title,
-        tags,
-        text,
-        fields,
-    } = edit;
+    let Edit { title, tags, text, fields } = edit;
     let summary = &item.summary;
     let name = &summary.title;
-    let new_title = title
-        .map(|typed| title_of(&typed))
-        .transpose()?
-        .filter(|title| title != name);
+    let new_title = title.map(|typed| title_of(&typed)).transpose()?.filter(|title| title != name);
     let new_tags = tags.map(tags_of).filter(|tags| *tags != summary.tags);
 
     let payload = match &item.payload {
@@ -930,31 +798,19 @@ fn edited(item: &Item, edit: Edit) -> Result<Edited, Failure> {
             if !fields.is_empty() {
                 return Err(refused(format!("{name:?} is a note; it has no fields")));
             }
-            text.filter(|text| text != current)
-                .map(|text| Payload::Note { text })
+            text.filter(|text| text != current).map(|text| Payload::Note { text })
         }
-        Payload::Fields {
-            kind,
-            fields: current,
-        } => {
+        Payload::Fields { kind, fields: current } => {
             if text.is_some() {
-                return Err(refused(format!(
-                    "{name:?} is a {kind}; only a note has text"
-                )));
+                return Err(refused(format!("{name:?} is a {kind}; only a note has text")));
             }
             let mut next = current.clone();
             for change in fields {
                 match change {
-                    FieldEdit::Set {
-                        name,
-                        secret,
-                        value,
-                    } => {
+                    FieldEdit::Set { name, secret, value } => {
                         let name = field_name(&name)?;
                         match made(value)? {
-                            Some(value) => {
-                                set_field(kind, &mut next, &name, checked(&name, &value)?, secret)
-                            }
+                            Some(value) => set_field(kind, &mut next, &name, checked(&name, &value)?, secret),
                             None => next.retain(|field| field.name != name),
                         }
                     }
@@ -962,22 +818,15 @@ fn edited(item: &Item, edit: Edit) -> Result<Edited, Failure> {
                 }
             }
             if next.is_empty() {
-                return Err(refused(format!(
-                    "a {kind} cannot be left without any field"
-                )));
+                return Err(refused(format!("a {kind} cannot be left without any field")));
             }
-            (next != *current).then(|| Payload::Fields {
-                kind: kind.clone(),
-                fields: next,
-            })
+            (next != *current).then(|| Payload::Fields { kind: kind.clone(), fields: next })
         }
         // What this build cannot read, or does not write from a form, keeps its
         // contents: its labels live beside them and can still change.
         Payload::File { .. } | Payload::Unknown { .. } => {
             if text.is_some() || !fields.is_empty() {
-                return Err(refused(format!(
-                    "only the title and the tags of {name:?} can be changed"
-                )));
+                return Err(refused(format!("only the title and the tags of {name:?} can be changed")));
             }
             None
         }
@@ -1045,10 +894,7 @@ pub fn open(path: &Path, password: &[u8]) -> Result<Vault, Failure> {
 /// making unremarkable — to anyone who looks there, and to any scanner that
 /// knows where sefy keeps its things.
 pub fn opening(args: impl IntoIterator<Item = OsString>, vault_env: Option<OsString>) -> Opening {
-    let argument = args
-        .into_iter()
-        .skip(1)
-        .find(|arg| !arg.to_string_lossy().starts_with('-'));
+    let argument = args.into_iter().skip(1).find(|arg| !arg.to_string_lossy().starts_with('-'));
     let file = argument
         .or(vault_env)
         .filter(|path| !path.is_empty())
@@ -1073,14 +919,7 @@ mod tests {
     fn vault_in(directory: &tempfile::TempDir) -> PathBuf {
         let path = directory.path().join("notes.bak");
         let mut vault = Vault::create(&path, PASSWORD).unwrap();
-        vault
-            .add(sefy_core::NewItem::new(
-                "bank",
-                sefy_core::Payload::Note {
-                    text: "1234".into(),
-                },
-            ))
-            .unwrap();
+        vault.add(sefy_core::NewItem::new("bank", sefy_core::Payload::Note { text: "1234".into() })).unwrap();
         vault.save().unwrap();
         path
     }
@@ -1091,9 +930,7 @@ mod tests {
         let path = vault_in(&directory);
         let session = Session::default();
 
-        let status = session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        let status = session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         assert_eq!(status.name, "notes.bak");
         assert_eq!(status.items, 1);
         assert!(session.is_open());
@@ -1115,9 +952,7 @@ mod tests {
         let keeper = session.keeper();
         assert_eq!(keeper.state(), LockState::Locked);
 
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         // What the command line would do: open the file with the keeper's key.
         let opened = Vault::open_through(&path, keeper.clone()).unwrap();
         assert_eq!(opened.list().unwrap().len(), 1);
@@ -1128,10 +963,7 @@ mod tests {
 
         session.lock();
         assert_eq!(keeper.state(), LockState::Locked);
-        assert!(matches!(
-            keeper.key_for(&[1; sefy_core::crypto::SALT_LEN]),
-            Err(Error::KeysGone)
-        ));
+        assert!(matches!(keeper.key_for(&[1; sefy_core::crypto::SALT_LEN]), Err(Error::KeysGone)));
     }
 
     #[test]
@@ -1142,9 +974,7 @@ mod tests {
         // Nothing open: nothing to give way.
         assert!(!session.holds_other_than(&path));
 
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         assert!(!session.holds_other_than(&path));
         // The same file, spelled through its folder.
         let spelled = directory.path().join(".").join("notes.bak");
@@ -1169,10 +999,7 @@ mod tests {
         // An absolute path stays what it is.
         let absolute = std::env::current_dir().unwrap().join("notes.bak");
         let spelled = absolute.display().to_string();
-        assert_eq!(
-            handed_over(&args(&["sefy-gui", &spelled]), stood_in),
-            Some(spelled)
-        );
+        assert_eq!(handed_over(&args(&["sefy-gui", &spelled]), stood_in), Some(spelled));
     }
 
     #[test]
@@ -1203,17 +1030,11 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("holiday.jpg");
         std::fs::write(&path, vec![7u8; 4096]).unwrap();
-        assert_eq!(
-            open(&path, PASSWORD).unwrap_err().kind,
-            FailureKind::Refused
-        );
+        assert_eq!(open(&path, PASSWORD).unwrap_err().kind, FailureKind::Refused);
 
         let tiny = directory.path().join("tiny");
         std::fs::write(&tiny, b"x").unwrap();
-        assert_eq!(
-            open(&tiny, PASSWORD).unwrap_err().kind,
-            FailureKind::Refused
-        );
+        assert_eq!(open(&tiny, PASSWORD).unwrap_err().kind, FailureKind::Refused);
     }
 
     #[test]
@@ -1229,14 +1050,10 @@ mod tests {
         let second = tempfile::tempdir().unwrap();
         let session = Session::default();
 
-        session
-            .hold(open(&vault_in(&first), PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&vault_in(&first), PASSWORD).unwrap(), password()).unwrap();
         let other = second.path().join("archive.dat");
         Vault::create(&other, PASSWORD).unwrap();
-        session
-            .hold(open(&other, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&other, PASSWORD).unwrap(), password()).unwrap();
 
         let status = session.status().unwrap();
         assert_eq!(status.name, "archive.dat");
@@ -1265,40 +1082,22 @@ mod tests {
                 .with_tags(["work"]),
             )
             .unwrap();
+        vault.add(NewItem::new("recovery codes", Payload::Note { text: "mailbox: F7Q2-XXXX".into() })).unwrap();
         vault
-            .add(NewItem::new(
-                "recovery codes",
-                Payload::Note {
-                    text: "mailbox: F7Q2-XXXX".into(),
-                },
-            ))
-            .unwrap();
-        vault
-            .add(NewItem::new(
-                "scan.pdf",
-                Payload::File {
-                    filename: "scan.pdf".into(),
-                    bytes: vec![1, 2, 3],
-                },
-            ))
+            .add(NewItem::new("scan.pdf", Payload::File { filename: "scan.pdf".into(), bytes: vec![1, 2, 3] }))
             .unwrap();
         vault
             .add(NewItem::new(
                 "travel card",
                 Payload::fields(
                     ItemKind::Card,
-                    [
-                        Field::secret("number", "4111111111111111"),
-                        Field::public("expires", "2030-01"),
-                    ],
+                    [Field::secret("number", "4111111111111111"), Field::public("expires", "2030-01")],
                 ),
             ))
             .unwrap();
         vault.save().unwrap();
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         session
     }
 
@@ -1307,44 +1106,26 @@ mod tests {
     }
 
     fn id_of(session: &Session, title: &str) -> i64 {
-        session
-            .items(&Filter::default())
-            .unwrap()
-            .into_iter()
-            .find(|row| row.title == title)
-            .unwrap()
-            .id
+        session.items(&Filter::default()).unwrap().into_iter().find(|row| row.title == title).unwrap().id
     }
 
     #[test]
     fn a_title_that_matches_comes_before_a_match_inside() {
         let directory = tempfile::tempdir().unwrap();
         let session = browsing(&directory);
-        let filter = Filter {
-            text: Some("mailbox".into()),
-            ..Filter::default()
-        };
+        let filter = Filter { text: Some("mailbox".into()), ..Filter::default() };
         // The note says mailbox in its text and is newer; the login is called
         // mailbox and comes first anyway.
-        assert_eq!(
-            titles(&session.items(&filter).unwrap()),
-            ["mailbox", "recovery codes"]
-        );
+        assert_eq!(titles(&session.items(&filter).unwrap()), ["mailbox", "recovery codes"]);
     }
 
     #[test]
     fn the_rail_narrows_by_kind_and_by_tag() {
         let directory = tempfile::tempdir().unwrap();
         let session = browsing(&directory);
-        let notes = Filter {
-            kind: Some("note".into()),
-            ..Filter::default()
-        };
+        let notes = Filter { kind: Some("note".into()), ..Filter::default() };
         assert_eq!(titles(&session.items(&notes).unwrap()), ["recovery codes"]);
-        let work = Filter {
-            tag: Some("work".into()),
-            ..Filter::default()
-        };
+        let work = Filter { tag: Some("work".into()), ..Filter::default() };
         assert_eq!(titles(&session.items(&work).unwrap()), ["mailbox"]);
     }
 
@@ -1352,10 +1133,7 @@ mod tests {
     fn a_secret_is_never_what_the_list_is_searched_by() {
         let directory = tempfile::tempdir().unwrap();
         let session = browsing(&directory);
-        let filter = Filter {
-            text: Some("hunter2".into()),
-            ..Filter::default()
-        };
+        let filter = Filter { text: Some("hunter2".into()), ..Filter::default() };
         assert!(session.items(&filter).unwrap().is_empty());
     }
 
@@ -1376,18 +1154,9 @@ mod tests {
         assert_eq!(
             fields,
             [
-                CardField::Plain {
-                    name: "login".into(),
-                    value: "kmiller-dev".into(),
-                    days_left: None,
-                },
-                CardField::Secret {
-                    name: "password".into()
-                },
-                CardField::Code {
-                    name: "totp".into(),
-                    period: 30
-                },
+                CardField::Plain { name: "login".into(), value: "kmiller-dev".into(), days_left: None },
+                CardField::Secret { name: "password".into() },
+                CardField::Code { name: "totp".into(), period: 30 },
             ]
         );
     }
@@ -1398,15 +1167,12 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let session = browsing(&directory);
         // 2029-12-31 00:00 UTC: the card runs to the end of January 2030.
-        let card = session
-            .card(id_of(&session, "travel card"), 1_893_369_600)
-            .unwrap();
+        let card = session.card(id_of(&session, "travel card"), 1_893_369_600).unwrap();
         let CardBody::Record { fields, .. } = card.body else {
             panic!("a card is a record");
         };
-        let Some(CardField::Plain { days_left, .. }) = fields
-            .iter()
-            .find(|field| matches!(field, CardField::Plain { name, .. } if name == "expires"))
+        let Some(CardField::Plain { days_left, .. }) =
+            fields.iter().find(|field| matches!(field, CardField::Plain { name, .. } if name == "expires"))
         else {
             panic!("the card shows when it stops working");
         };
@@ -1419,22 +1185,12 @@ mod tests {
         let session = browsing(&directory);
 
         let (value, what) = session.value(id_of(&session, "mailbox"), None, 0).unwrap();
-        assert_eq!(
-            (value.as_str(), what.as_str()),
-            ("hunter2-not-real", "password")
-        );
+        assert_eq!((value.as_str(), what.as_str()), ("hunter2-not-real", "password"));
 
-        let (value, what) = session
-            .value(id_of(&session, "recovery codes"), None, 0)
-            .unwrap();
-        assert_eq!(
-            (value.as_str(), what.as_str()),
-            ("mailbox: F7Q2-XXXX", "text")
-        );
+        let (value, what) = session.value(id_of(&session, "recovery codes"), None, 0).unwrap();
+        assert_eq!((value.as_str(), what.as_str()), ("mailbox: F7Q2-XXXX", "text"));
 
-        let (value, what) = session
-            .value(id_of(&session, "mailbox"), Some("login"), 0)
-            .unwrap();
+        let (value, what) = session.value(id_of(&session, "mailbox"), Some("login"), 0).unwrap();
         assert_eq!((value.as_str(), what.as_str()), ("kmiller-dev", "login"));
     }
 
@@ -1456,9 +1212,7 @@ mod tests {
     fn a_file_is_not_copied() {
         let directory = tempfile::tempdir().unwrap();
         let session = browsing(&directory);
-        let failure = session
-            .value(id_of(&session, "scan.pdf"), None, 0)
-            .unwrap_err();
+        let failure = session.value(id_of(&session, "scan.pdf"), None, 0).unwrap_err();
         assert!(failure.message.contains("Save as"), "{}", failure.message);
     }
 
@@ -1468,15 +1222,9 @@ mod tests {
         let session = browsing(&directory);
         let id = id_of(&session, "mailbox");
         session.lock();
-        assert_eq!(
-            session.items(&Filter::default()).unwrap_err().kind,
-            FailureKind::Locked
-        );
+        assert_eq!(session.items(&Filter::default()).unwrap_err().kind, FailureKind::Locked);
         assert_eq!(session.card(id, 0).unwrap_err().kind, FailureKind::Locked);
-        assert_eq!(
-            session.value(id, None, 0).unwrap_err().kind,
-            FailureKind::Locked
-        );
+        assert_eq!(session.value(id, None, 0).unwrap_err().kind, FailureKind::Locked);
     }
 
     /// `SEFY_REMOTE_NAME` is left alone: these tests pass the default through.
@@ -1529,11 +1277,8 @@ mod tests {
             .unwrap();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        sefy_core::plugin::find(
-            sefy_core::plugin::discover_in(&[directory.to_path_buf()]),
-            "file",
-        )
-        .expect("the stand-in transport is found")
+        sefy_core::plugin::find(sefy_core::plugin::discover_in(&[directory.to_path_buf()]), "file")
+            .expect("the stand-in transport is found")
     }
 
     #[test]
@@ -1541,19 +1286,12 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         assert_eq!(session.look_again(), Seen::Nothing, "nothing changed yet");
 
         // What `sefy add` does while the window is open.
         let mut outside = Vault::open(&path, PASSWORD).unwrap();
-        outside
-            .add(sefy_core::NewItem::new(
-                "from outside",
-                Payload::Note { text: "x".into() },
-            ))
-            .unwrap();
+        outside.add(sefy_core::NewItem::new("from outside", Payload::Note { text: "x".into() })).unwrap();
         outside.save().unwrap();
 
         assert_eq!(session.look_again(), Seen::Moved);
@@ -1566,26 +1304,14 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
 
         let mut outside = Vault::open(&path, PASSWORD).unwrap();
-        outside
-            .add(sefy_core::NewItem::new(
-                "from outside",
-                Payload::Note { text: "x".into() },
-            ))
-            .unwrap();
+        outside.add(sefy_core::NewItem::new("from outside", Payload::Note { text: "x".into() })).unwrap();
         outside.save().unwrap();
 
         // Before the window has looked: the write itself has to catch up.
-        session
-            .set_policy(Policy {
-                lock_after_seconds: 300,
-                clipboard_seconds: 90,
-            })
-            .unwrap();
+        session.set_policy(Policy { lock_after_seconds: 300, clipboard_seconds: 90 }).unwrap();
 
         let reopened = Vault::open(&path, PASSWORD).unwrap();
         assert_eq!(reopened.list().unwrap().len(), 2, "the write erased it");
@@ -1606,12 +1332,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(1100));
 
         let mut outside = Vault::open(&path, PASSWORD).unwrap();
-        outside
-            .add(sefy_core::NewItem::new(
-                "from outside",
-                Payload::Note { text: "x".into() },
-            ))
-            .unwrap();
+        outside.add(sefy_core::NewItem::new("from outside", Payload::Note { text: "x".into() })).unwrap();
         outside.save().unwrap();
         assert_eq!(session.look_again(), Seen::Moved);
 
@@ -1636,9 +1357,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         let good = std::fs::read(&path).unwrap();
 
         // Halfway through a sync client's replacing it, or another password.
@@ -1650,16 +1369,8 @@ mod tests {
         assert_eq!(session.look_again(), Seen::Nothing, "said once");
         assert_eq!(session.status().unwrap().items, 1, "what was read stays");
 
-        let refusal = session
-            .set_policy(Policy {
-                lock_after_seconds: 300,
-                clipboard_seconds: 90,
-            })
-            .unwrap_err();
-        assert!(
-            refusal.message.contains("nothing was written"),
-            "{refusal:?}"
-        );
+        let refusal = session.set_policy(Policy { lock_after_seconds: 300, clipboard_seconds: 90 }).unwrap_err();
+        assert!(refusal.message.contains("nothing was written"), "{refusal:?}");
         assert_eq!(refusal.kind, FailureKind::Other);
 
         // The file comes back, and the window says so.
@@ -1675,13 +1386,8 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
-        let set = Policy {
-            lock_after_seconds: 60,
-            clipboard_seconds: 15,
-        };
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
+        let set = Policy { lock_after_seconds: 60, clipboard_seconds: 15 };
         session.set_policy(set).unwrap();
         assert_eq!(session.policy().unwrap(), set);
 
@@ -1693,9 +1399,7 @@ mod tests {
         // The next unlock goes by it.
         session.lock();
         assert_eq!(session.policy().unwrap(), Policy::default());
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         let LockState::Unlocked { idle, .. } = session.keeper().state() else {
             panic!("it is unlocked");
         };
@@ -1709,25 +1413,14 @@ mod tests {
         let id = id_of(&session, "recovery codes");
         session
             .write(|vault| {
-                vault.update(
-                    id,
-                    None,
-                    Some(Payload::Note {
-                        text: "changed".into(),
-                    }),
-                    None,
-                )?;
+                vault.update(id, None, Some(Payload::Note { text: "changed".into() }), None)?;
                 vault.save()?;
                 Ok(())
             })
             .unwrap();
         let versions = session.history(id, 0).unwrap();
         assert_eq!(versions.len(), 2);
-        assert_eq!(
-            versions.last().unwrap().device,
-            sefy_core::device::name(),
-            "the window's versions go unmarked"
-        );
+        assert_eq!(versions.last().unwrap().device, sefy_core::device::name(), "the window's versions go unmarked");
     }
 
     #[test]
@@ -1742,11 +1435,7 @@ mod tests {
                 let Payload::Fields { kind, mut fields } = item.payload else {
                     panic!("a login is a record");
                 };
-                fields
-                    .iter_mut()
-                    .find(|field| field.name == "password")
-                    .unwrap()
-                    .value = "new-not-real".into();
+                fields.iter_mut().find(|field| field.name == "password").unwrap().value = "new-not-real".into();
                 vault.update(id, None, Some(Payload::Fields { kind, fields }), None)?;
                 vault.save()?;
                 Ok(())
@@ -1756,10 +1445,7 @@ mod tests {
         let versions = session.history(id, 0).unwrap();
         let wire = serde_json::to_string(&versions).unwrap();
         for secret in [before.as_str(), "new-not-real", "JBSWY3DPEHPK3PXP"] {
-            assert!(
-                !wire.contains(secret),
-                "the history carries {secret}: {wire}"
-            );
+            assert!(!wire.contains(secret), "the history carries {secret}: {wire}");
         }
         assert_eq!(versions[1].changed, ["password"]);
         assert!(versions[1].current);
@@ -1767,9 +1453,7 @@ mod tests {
         assert_eq!((versions[0].number, versions[1].number), (1, 2));
 
         // Asked for, one field of one version comes across, and only then.
-        let (old, what) = session
-            .value_of(id, Some(&versions[0].uuid), Some("password"), 0)
-            .unwrap();
+        let (old, what) = session.value_of(id, Some(&versions[0].uuid), Some("password"), 0).unwrap();
         assert_eq!((old.as_str(), what.as_str()), (before.as_str(), "password"));
         let (now, _) = session.value(id, Some("password"), 0).unwrap();
         assert_eq!(now.as_str(), "new-not-real");
@@ -1782,14 +1466,7 @@ mod tests {
         let id = id_of(&session, "recovery codes");
         session
             .write(|vault| {
-                vault.update(
-                    id,
-                    None,
-                    Some(Payload::Note {
-                        text: "second".into(),
-                    }),
-                    None,
-                )?;
+                vault.update(id, None, Some(Payload::Note { text: "second".into() }), None)?;
                 vault.save()?;
                 Ok(())
             })
@@ -1826,10 +1503,7 @@ mod tests {
         assert!(!out.path().join("note").exists());
 
         session.lock();
-        assert_eq!(
-            session.extract(file, &target).unwrap_err().kind,
-            FailureKind::Locked
-        );
+        assert_eq!(session.extract(file, &target).unwrap_err().kind, FailureKind::Locked);
     }
 
     #[test]
@@ -1865,11 +1539,7 @@ mod tests {
         assert_eq!(password.as_str(), before.as_str(), "the field came back");
         let (login, _) = session.value(id, Some("login"), 0).unwrap();
         assert_eq!(login.as_str(), "renamed", "the field beside it stayed");
-        assert_eq!(
-            session.history(id, 0).unwrap().len(),
-            3,
-            "what it replaced is a version of its own"
-        );
+        assert_eq!(session.history(id, 0).unwrap().len(), 3, "what it replaced is a version of its own");
 
         // Already what that version held: nothing is written.
         assert!(!session.restore(id, &first, Some("password")).unwrap());
@@ -1884,9 +1554,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
 
         let refused = session.change_password(b"not it", b"new").unwrap_err();
         assert_eq!(refused.kind, FailureKind::Refused);
@@ -1899,26 +1567,15 @@ mod tests {
         );
 
         session.change_password(PASSWORD, b"new one").unwrap();
-        assert!(
-            Vault::open(&path, PASSWORD).is_err(),
-            "the old one still opens it"
-        );
+        assert!(Vault::open(&path, PASSWORD).is_err(), "the old one still opens it");
         assert!(Vault::open(&path, b"new one").is_ok());
 
         // The window goes on: the keeper answers for the new password, and the
         // command line through it can still seal.
         assert!(session.is_open());
-        assert!(matches!(
-            session.keeper().state(),
-            LockState::Unlocked { .. }
-        ));
+        assert!(matches!(session.keeper().state(), LockState::Unlocked { .. }));
         let mut through = Vault::open_through(&path, session.keeper()).unwrap();
-        through
-            .add(sefy_core::NewItem::new(
-                "after",
-                Payload::Note { text: "x".into() },
-            ))
-            .unwrap();
+        through.add(sefy_core::NewItem::new("after", Payload::Note { text: "x".into() })).unwrap();
         through.save().unwrap();
     }
 
@@ -1927,22 +1584,13 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
 
         for typed in ["", "notes", "NOTES.BAK"] {
             let refused = session.open_to_wipe(PASSWORD, typed).err().unwrap();
             assert!(refused.message.contains("nothing was wiped"), "{refused:?}");
         }
-        assert_eq!(
-            session
-                .open_to_wipe(b"not it", "notes.bak")
-                .err()
-                .unwrap()
-                .kind,
-            FailureKind::Refused
-        );
+        assert_eq!(session.open_to_wipe(b"not it", "notes.bak").err().unwrap().kind, FailureKind::Refused);
         assert!(path.exists());
 
         let vault = session.open_to_wipe(PASSWORD, "notes.bak").unwrap();
@@ -1955,12 +1603,7 @@ mod tests {
     fn remote_with(directory: &Path, remote_password: &[u8]) -> PathBuf {
         let remote = directory.join("remote.bin");
         let mut vault = Vault::create(&remote, remote_password).unwrap();
-        vault
-            .add(sefy_core::NewItem::new(
-                "their note",
-                Payload::Note { text: "x".into() },
-            ))
-            .unwrap();
+        vault.add(sefy_core::NewItem::new("their note", Payload::Note { text: "x".into() })).unwrap();
         vault.save().unwrap();
         remote
     }
@@ -1972,9 +1615,7 @@ mod tests {
         let remote = remote_with(directory.path(), PASSWORD);
         let plugin = stand_in_transport(directory.path(), &remote);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
 
         let transfer = session.sync_through(&plugin, None, 1_000).unwrap();
         assert_eq!(transfer.operation, Operation::Sync);
@@ -1989,10 +1630,7 @@ mod tests {
         let there = Vault::open(&remote, PASSWORD).unwrap();
         assert_eq!(there.list().unwrap().len(), 2);
         let stamp = session.status().unwrap().last_sync.unwrap();
-        assert_eq!(
-            (stamp.transport.as_str(), stamp.operation.as_str()),
-            ("file", "sync")
-        );
+        assert_eq!((stamp.transport.as_str(), stamp.operation.as_str()), ("file", "sync"));
 
         // What it did is gone with the vault: it has titles in it.
         session.lock();
@@ -2006,9 +1644,7 @@ mod tests {
         let remote = remote_with(directory.path(), b"the remote's password");
         let plugin = stand_in_transport(directory.path(), &remote);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         let before = std::fs::read(&remote).unwrap();
 
         let refused = session.sync_through(&plugin, None, 1_000).unwrap_err();
@@ -2016,9 +1652,7 @@ mod tests {
         assert_eq!(session.status().unwrap().items, 1, "nothing was folded in");
         assert_eq!(std::fs::read(&remote).unwrap(), before, "nothing was sent");
 
-        let transfer = session
-            .sync_through(&plugin, Some(b"the remote's password".as_slice()), 1_000)
-            .unwrap();
+        let transfer = session.sync_through(&plugin, Some(b"the remote's password".as_slice()), 1_000).unwrap();
         assert_eq!(transfer.added.len(), 1);
     }
 
@@ -2027,34 +1661,23 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         let (_, opened) = session.open_file().unwrap();
 
         // Locked and unlocked on another file while the network took its time.
         let other = directory.path().join("other.bak");
         Vault::create(&other, PASSWORD).unwrap();
-        session
-            .hold(open(&other, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&other, PASSWORD).unwrap(), password()).unwrap();
 
         let failure = session
             .write_to(opened, |vault| {
-                vault.add(sefy_core::NewItem::new(
-                    "stray",
-                    Payload::Note { text: "x".into() },
-                ))?;
+                vault.add(sefy_core::NewItem::new("stray", Payload::Note { text: "x".into() }))?;
                 vault.save()?;
                 Ok(())
             })
             .unwrap_err();
         assert_eq!(failure.kind, FailureKind::Locked);
-        assert_eq!(
-            session.status().unwrap().items,
-            0,
-            "it went into the wrong vault"
-        );
+        assert_eq!(session.status().unwrap().items, 0, "it went into the wrong vault");
     }
 
     #[test]
@@ -2064,29 +1687,12 @@ mod tests {
 
         let first = session.one_transfer("relay", Operation::Sync).unwrap();
         // Whoever asks sees it, not only whoever started it.
-        assert_eq!(
-            session.under_way(),
-            Some(Underway {
-                transport: "relay".to_owned(),
-                operation: Operation::Sync,
-            })
-        );
-        let refused = session
-            .one_transfer("other", Operation::Push)
-            .err()
-            .expect("a second transfer is refused");
-        assert!(
-            refused.message.contains("sync through relay"),
-            "{}",
-            refused.message
-        );
+        assert_eq!(session.under_way(), Some(Underway { transport: "relay".to_owned(), operation: Operation::Sync }));
+        let refused = session.one_transfer("other", Operation::Push).err().expect("a second transfer is refused");
+        assert!(refused.message.contains("sync through relay"), "{}", refused.message);
 
         drop(first);
-        assert_eq!(
-            session.under_way(),
-            None,
-            "a transfer that ended is not under way"
-        );
+        assert_eq!(session.under_way(), None, "a transfer that ended is not under way");
         assert!(session.one_transfer("other", Operation::Push).is_ok());
     }
 
@@ -2097,9 +1703,7 @@ mod tests {
         let remote = directory.path().join("remote.bin");
         let plugin = stand_in_transport(directory.path(), &remote);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
 
         let transfer = session.push_through(&plugin, 1_000).unwrap();
         assert_eq!(transfer.operation, Operation::Push);
@@ -2108,10 +1712,7 @@ mod tests {
             std::fs::read(&remote).unwrap(),
             "what travels is the sealed file, carrying the note about this very trip"
         );
-        assert_eq!(
-            session.status().unwrap().last_sync.unwrap().operation,
-            "push"
-        );
+        assert_eq!(session.status().unwrap().last_sync.unwrap().operation, "push");
     }
 
     fn typed(text: &str) -> Value {
@@ -2119,22 +1720,11 @@ mod tests {
     }
 
     fn draft_field(name: &str, value: Value) -> crate::wire::DraftField {
-        crate::wire::DraftField {
-            name: name.into(),
-            secret: None,
-            value,
-        }
+        crate::wire::DraftField { name: name.into(), secret: None, value }
     }
 
     fn login_draft(title: &str, fields: Vec<crate::wire::DraftField>) -> Draft {
-        Draft {
-            title: title.into(),
-            tags: vec![],
-            contents: DraftContents::Record {
-                kind: "login".into(),
-                fields,
-            },
-        }
+        Draft { title: title.into(), tags: vec![], contents: DraftContents::Record { kind: "login".into(), fields } }
     }
 
     fn stored(path: &Path, title: &str) -> sefy_core::Item {
@@ -2157,9 +1747,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
 
         let id = session
             .add(Draft {
@@ -2184,19 +1772,10 @@ mod tests {
             panic!("a login is a record");
         };
         assert_eq!(kind, ItemKind::Login);
-        let names: Vec<(&str, bool)> = fields
-            .iter()
-            .map(|field| (field.name.as_str(), field.secret))
-            .collect();
+        let names: Vec<(&str, bool)> = fields.iter().map(|field| (field.name.as_str(), field.secret)).collect();
         // Nothing typed is nothing kept, and secrecy is the template's.
-        assert_eq!(
-            names,
-            [("login", false), ("password", true), ("totp", true)]
-        );
-        assert_eq!(
-            fields[2].value, "JBSWY3DPEHPK3PXP",
-            "the key went in unchecked"
-        );
+        assert_eq!(names, [("login", false), ("password", true), ("totp", true)]);
+        assert_eq!(fields[2].value, "JBSWY3DPEHPK3PXP", "the key went in unchecked");
         let versions = Vault::open(&path, PASSWORD).unwrap().history(id).unwrap();
         assert_eq!(versions[0].device, sefy_core::device::name());
     }
@@ -2206,27 +1785,20 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         session
             .add(login_draft(
                 "generated",
                 vec![draft_field(
                     "password",
-                    Value::Generated {
-                        recipe: crate::wire::Recipe::of(&sefy_core::Recipe::default()),
-                    },
+                    Value::Generated { recipe: crate::wire::Recipe::of(&sefy_core::Recipe::default()) },
                 )],
             ))
             .unwrap();
 
         let item = stored(&path, "generated");
         let password = &item.payload.field("password").unwrap().value;
-        assert_eq!(
-            password.chars().count(),
-            sefy_core::generate::DEFAULT_LENGTH
-        );
+        assert_eq!(password.chars().count(), sefy_core::generate::DEFAULT_LENGTH);
         assert!(item.payload.field("password").unwrap().secret);
     }
 
@@ -2235,52 +1807,28 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         let before = std::fs::read(&path).unwrap();
 
-        let empty = session
-            .add(login_draft("empty", vec![draft_field("login", typed(""))]))
-            .unwrap_err();
+        let empty = session.add(login_draft("empty", vec![draft_field("login", typed(""))])).unwrap_err();
         assert!(empty.message.contains("at least one field"), "{empty:?}");
         let untitled = session
-            .add(Draft {
-                title: "   ".into(),
-                tags: vec![],
-                contents: DraftContents::Note { text: "x".into() },
-            })
+            .add(Draft { title: "   ".into(), tags: vec![], contents: DraftContents::Note { text: "x".into() } })
             .unwrap_err();
         assert!(untitled.message.contains("title"), "{untitled:?}");
         let twice = session
-            .add(login_draft(
-                "twice",
-                vec![
-                    draft_field("login", typed("a")),
-                    draft_field("login", typed("b")),
-                ],
-            ))
+            .add(login_draft("twice", vec![draft_field("login", typed("a")), draft_field("login", typed("b"))]))
             .unwrap_err();
         assert!(twice.message.contains("twice"), "{twice:?}");
         let note_of_fields = session
             .add(Draft {
                 title: "x".into(),
                 tags: vec![],
-                contents: DraftContents::Record {
-                    kind: "note".into(),
-                    fields: vec![draft_field("a", typed("b"))],
-                },
+                contents: DraftContents::Record { kind: "note".into(), fields: vec![draft_field("a", typed("b"))] },
             })
             .unwrap_err();
-        assert!(
-            note_of_fields.message.contains("not made of fields"),
-            "{note_of_fields:?}"
-        );
-        assert_eq!(
-            std::fs::read(&path).unwrap(),
-            before,
-            "something was written"
-        );
+        assert!(note_of_fields.message.contains("not made of fields"), "{note_of_fields:?}");
+        assert_eq!(std::fs::read(&path).unwrap(), before, "something was written");
     }
 
     #[test]
@@ -2288,18 +1836,13 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         let card = |expires: &str| Draft {
             title: "travel card".into(),
             tags: vec![],
             contents: DraftContents::Record {
                 kind: "card".into(),
-                fields: vec![
-                    draft_field("number", typed("4111111111111111")),
-                    draft_field("expires", typed(expires)),
-                ],
+                fields: vec![draft_field("number", typed("4111111111111111")), draft_field("expires", typed(expires))],
             },
         };
         let refused = session.add(card("soon")).unwrap_err();
@@ -2314,9 +1857,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = vault_in(&directory);
         let session = Session::default();
-        session
-            .hold(open(&path, PASSWORD).unwrap(), password())
-            .unwrap();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
         let file = directory.path().join("scan.pdf");
         std::fs::write(&file, [1u8, 2, 3]).unwrap();
 
@@ -2324,27 +1865,17 @@ mod tests {
             .add(Draft {
                 title: "".into(),
                 tags: vec!["travel".into()],
-                contents: DraftContents::File {
-                    path: file.display().to_string(),
-                },
+                contents: DraftContents::File { path: file.display().to_string() },
             })
             .unwrap();
         let item = stored(&path, "scan.pdf");
-        assert_eq!(
-            item.payload,
-            Payload::File {
-                filename: "scan.pdf".into(),
-                bytes: vec![1, 2, 3]
-            }
-        );
+        assert_eq!(item.payload, Payload::File { filename: "scan.pdf".into(), bytes: vec![1, 2, 3] });
 
         let missing = session
             .add(Draft {
                 title: "".into(),
                 tags: vec![],
-                contents: DraftContents::File {
-                    path: directory.path().join("gone.pdf").display().to_string(),
-                },
+                contents: DraftContents::File { path: directory.path().join("gone.pdf").display().to_string() },
             })
             .unwrap_err();
         assert_eq!(missing.kind, FailureKind::Missing);
@@ -2354,10 +1885,7 @@ mod tests {
     fn an_edit_changes_only_what_was_changed_on_top_of_the_file_as_it_is() {
         let directory = tempfile::tempdir().unwrap();
         let session = browsing(&directory);
-        let path = session
-            .status()
-            .map(|status| PathBuf::from(status.path))
-            .unwrap();
+        let path = session.status().map(|status| PathBuf::from(status.path)).unwrap();
         let uuid = uuid_of(&session, "mailbox");
 
         // The command line changes the login while the editor is open.
@@ -2367,9 +1895,7 @@ mod tests {
             panic!("a login is a record");
         };
         set_field(&kind, &mut fields, "login", "from-outside".into(), None);
-        outside
-            .update(id, None, Some(Payload::Fields { kind, fields }), None)
-            .unwrap();
+        outside.update(id, None, Some(Payload::Fields { kind, fields }), None).unwrap();
         outside.save().unwrap();
 
         let changed = session
@@ -2390,19 +1916,14 @@ mod tests {
 
         let item = stored(&path, "mailbox");
         assert_eq!(item.payload.field("login").unwrap().value, "from-outside");
-        assert_eq!(
-            item.payload.field("url").unwrap().value,
-            "https://mail.example.com"
-        );
+        assert_eq!(item.payload.field("url").unwrap().value, "https://mail.example.com");
         assert_eq!(
             item.payload.field("password").unwrap().value,
             "hunter2-not-real",
             "a secret nobody touched changed"
         );
         let names: Vec<&str> = match &item.payload {
-            Payload::Fields { fields, .. } => {
-                fields.iter().map(|field| field.name.as_str()).collect()
-            }
+            Payload::Fields { fields, .. } => fields.iter().map(|field| field.name.as_str()).collect(),
             _ => unreachable!(),
         };
         assert_eq!(names, ["login", "password", "totp", "url"]);
@@ -2441,9 +1962,7 @@ mod tests {
         let versions = session.history(id, 0).unwrap();
         assert_eq!(versions.len(), 2);
         assert_eq!(versions[1].changed, ["password"]);
-        let (old, _) = session
-            .value_of(id, Some(&versions[0].uuid), Some("password"), 0)
-            .unwrap();
+        let (old, _) = session.value_of(id, Some(&versions[0].uuid), Some("password"), 0).unwrap();
         assert_eq!(old.as_str(), "hunter2-not-real");
     }
 
@@ -2459,16 +1978,8 @@ mod tests {
                 &uuid,
                 Edit {
                     fields: vec![
-                        FieldEdit::Set {
-                            name: "expires".into(),
-                            secret: None,
-                            value: typed(""),
-                        },
-                        FieldEdit::Set {
-                            name: "security question".into(),
-                            secret: Some(true),
-                            value: typed("rex"),
-                        },
+                        FieldEdit::Set { name: "expires".into(), secret: None, value: typed("") },
+                        FieldEdit::Set { name: "security question".into(), secret: Some(true), value: typed("rex") },
                     ],
                     ..Edit::default()
                 },
@@ -2483,12 +1994,8 @@ mod tests {
                 &uuid,
                 Edit {
                     fields: vec![
-                        FieldEdit::Remove {
-                            name: "number".into(),
-                        },
-                        FieldEdit::Remove {
-                            name: "security question".into(),
-                        },
+                        FieldEdit::Remove { name: "number".into() },
+                        FieldEdit::Remove { name: "security question".into() },
                     ],
                     ..Edit::default()
                 },
@@ -2527,31 +2034,16 @@ mod tests {
         let note = session
             .edit(
                 &uuid_of(&session, "recovery codes"),
-                Edit {
-                    fields: vec![FieldEdit::Remove { name: "x".into() }],
-                    ..Edit::default()
-                },
+                Edit { fields: vec![FieldEdit::Remove { name: "x".into() }], ..Edit::default() },
             )
             .unwrap_err();
         assert!(note.message.contains("no fields"), "{note:?}");
         let record = session
-            .edit(
-                &uuid_of(&session, "mailbox"),
-                Edit {
-                    text: Some("x".into()),
-                    ..Edit::default()
-                },
-            )
+            .edit(&uuid_of(&session, "mailbox"), Edit { text: Some("x".into()), ..Edit::default() })
             .unwrap_err();
         assert!(record.message.contains("only a note"), "{record:?}");
         let file = session
-            .edit(
-                &uuid_of(&session, "scan.pdf"),
-                Edit {
-                    text: Some("x".into()),
-                    ..Edit::default()
-                },
-            )
+            .edit(&uuid_of(&session, "scan.pdf"), Edit { text: Some("x".into()), ..Edit::default() })
             .unwrap_err();
         assert!(file.message.contains("title and the tags"), "{file:?}");
 
@@ -2560,21 +2052,11 @@ mod tests {
             session
                 .edit(
                     &uuid_of(&session, "scan.pdf"),
-                    Edit {
-                        title: Some("passport scan".into()),
-                        tags: Some(vec!["travel".into()]),
-                        ..Edit::default()
-                    },
+                    Edit { title: Some("passport scan".into()), tags: Some(vec!["travel".into()]), ..Edit::default() },
                 )
                 .unwrap()
         );
-        assert_eq!(
-            session
-                .card(id_of(&session, "passport scan"), 0)
-                .unwrap()
-                .tags,
-            ["travel"]
-        );
+        assert_eq!(session.card(id_of(&session, "passport scan"), 0).unwrap().tags, ["travel"]);
     }
 
     #[test]
@@ -2589,23 +2071,9 @@ mod tests {
         outside.remove(id).unwrap();
         outside.save().unwrap();
 
-        let refused = session
-            .edit(
-                &uuid,
-                Edit {
-                    text: Some("x".into()),
-                    ..Edit::default()
-                },
-            )
-            .unwrap_err();
-        assert!(
-            refused.message.contains("no longer in the vault"),
-            "{refused:?}"
-        );
-        assert!(
-            !session.delete(&uuid).unwrap(),
-            "it was not there to remove"
-        );
+        let refused = session.edit(&uuid, Edit { text: Some("x".into()), ..Edit::default() }).unwrap_err();
+        assert!(refused.message.contains("no longer in the vault"), "{refused:?}");
+        assert!(!session.delete(&uuid).unwrap(), "it was not there to remove");
     }
 
     #[test]
@@ -2614,15 +2082,7 @@ mod tests {
         let session = browsing(&directory);
         let path = PathBuf::from(session.status().unwrap().path);
         let uuid = uuid_of(&session, "recovery codes");
-        session
-            .edit(
-                &uuid,
-                Edit {
-                    text: Some("second".into()),
-                    ..Edit::default()
-                },
-            )
-            .unwrap();
+        session.edit(&uuid, Edit { text: Some("second".into()), ..Edit::default() }).unwrap();
 
         assert!(session.delete(&uuid).unwrap());
         let reopened = Vault::open(&path, PASSWORD).unwrap();
@@ -2646,16 +2106,10 @@ mod tests {
 
     #[test]
     fn the_file_named_at_launch_comes_before_the_environment() {
-        let opening = opening(
-            args(&["sefy-gui", "--some-flag", "notes.bak"]),
-            Some("elsewhere.dat".into()),
-        );
+        let opening = opening(args(&["sefy-gui", "--some-flag", "notes.bak"]), Some("elsewhere.dat".into()));
         let file = opening.file.unwrap();
         assert!(file.ends_with("notes.bak"), "{file}");
-        assert!(
-            Path::new(&file).is_absolute(),
-            "{file} would mean another file once the dialog moves"
-        );
+        assert!(Path::new(&file).is_absolute(), "{file} would mean another file once the dialog moves");
     }
 
     #[test]

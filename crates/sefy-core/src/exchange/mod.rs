@@ -101,19 +101,14 @@ pub fn detect(text: &str) -> Result<Format> {
     let body = body(text);
     match body.as_bytes().first() {
         Some(b'{') => {
-            let value: serde_json::Value =
-                serde_json::from_str(body).map_err(|error| Error::UnreadableImport {
-                    format: "a JSON file",
-                    reason: error.to_string(),
-                })?;
+            let value: serde_json::Value = serde_json::from_str(body)
+                .map_err(|error| Error::UnreadableImport { format: "a JSON file", reason: error.to_string() })?;
             let object = value.as_object().ok_or(Error::UnrecognizedImport)?;
             if object.contains_key("sefy_export") {
                 Ok(Format::Sefy)
             } else if object.contains_key("encKeyValidation_DO_NOT_EDIT")
                 || (object.contains_key("items")
-                    && ["encrypted", "folders", "collections"]
-                        .iter()
-                        .any(|key| object.contains_key(*key)))
+                    && ["encrypted", "folders", "collections"].iter().any(|key| object.contains_key(*key)))
             {
                 Ok(Format::Bitwarden)
             } else {
@@ -217,10 +212,7 @@ impl ImportReport {
 
     /// How many entries were not imported at all.
     pub fn not_imported(&self) -> usize {
-        self.notices
-            .iter()
-            .filter(|notice| notice.outcome == Outcome::NotImported)
-            .count()
+        self.notices.iter().filter(|notice| notice.outcome == Outcome::NotImported).count()
     }
 
     fn count(&mut self, kind: ItemKind) {
@@ -275,11 +267,7 @@ impl Reading {
     /// about an item skipped as already here would describe nothing that
     /// happened.
     pub fn notice(&mut self, title: &str, outcome: Outcome, reason: impl Into<String>) {
-        let notice = Notice {
-            title: title.to_owned(),
-            outcome,
-            reason: reason.into(),
-        };
+        let notice = Notice { title: title.to_owned(), outcome, reason: reason.into() };
         if outcome == Outcome::NotImported {
             // Whatever was said about it on the way is moot now.
             self.pending.clear();
@@ -326,10 +314,7 @@ impl Entry {
 pub(crate) enum Lineage {
     /// As another sefy recorded them: each version with its identity, its
     /// place in the line and its machine, and the current one's stamp.
-    Recorded {
-        stamp: Option<Stamp>,
-        past: Vec<Version>,
-    },
+    Recorded { stamp: Option<Stamp>, past: Vec<Version> },
     /// As another tool kept them: contents and when they were written, oldest
     /// first. Identities and places are given here.
     Earlier(Vec<(i64, Payload)>),
@@ -362,19 +347,13 @@ fn apply(vault: &mut Vault, format: Format, reading: Reading) -> Result<ImportRe
         let updated_at = entry.updated_at.unwrap_or(created_at);
         let kind = entry.item.payload.kind();
         let (stamp, past) = settle(entry.lineage, &entry.item.payload, updated_at)?;
-        let (_, kept) =
-            vault.add_travelled(entry.item, &uuid, (created_at, updated_at), &stamp, &past)?;
+        let (_, kept) = vault.add_travelled(entry.item, &uuid, (created_at, updated_at), &stamp, &past)?;
         report.count(kind);
         report.versions += kept;
     }
 
     let known = ItemKind::known();
-    report.added.sort_by_key(|(kind, _)| {
-        known
-            .iter()
-            .position(|candidate| candidate == kind)
-            .unwrap_or(known.len())
-    });
+    report.added.sort_by_key(|(kind, _)| known.iter().position(|candidate| candidate == kind).unwrap_or(known.len()));
 
     // An import is a merge's cousin: many items at once, from a file nobody
     // checked line by line. Importing the wrong file should be undone by
@@ -454,12 +433,7 @@ pub(crate) fn gather(vault: &Vault, history: bool) -> Result<Vec<Outgoing>> {
         } else {
             Vec::new()
         };
-        items.push(Outgoing {
-            stamp: vault.stamp(summary.id)?,
-            summary: item.summary,
-            payload: item.payload,
-            past,
-        });
+        items.push(Outgoing { stamp: vault.stamp(summary.id)?, summary: item.summary, payload: item.payload, past });
     }
     Ok(items)
 }
@@ -486,10 +460,7 @@ pub(crate) struct Record {
 
 impl Record {
     pub fn new(kind: ItemKind) -> Self {
-        Self {
-            kind,
-            fields: Vec::new(),
-        }
+        Self { kind, fields: Vec::new() }
     }
 
     /// Adds a field, unless its value is empty.
@@ -526,11 +497,7 @@ impl Record {
             unique = format!("{name}-{counter}");
             counter += 1;
         }
-        self.fields.push(Field {
-            name: unique,
-            value,
-            secret,
-        });
+        self.fields.push(Field { name: unique, value, secret });
     }
 
     /// Adds a one-time password key, normalized the way `sefy otp --set` would
@@ -574,18 +541,10 @@ impl Record {
         expiry::upgrade_legacy(&self.kind, &mut fields);
         fields.sort_by_key(|field| {
             template
-                .and_then(|template| {
-                    template
-                        .fields
-                        .iter()
-                        .position(|spec| spec.name == field.name)
-                })
+                .and_then(|template| template.fields.iter().position(|spec| spec.name == field.name))
                 .unwrap_or(usize::MAX)
         });
-        Some(Payload::Fields {
-            kind: self.kind,
-            fields,
-        })
+        Some(Payload::Fields { kind: self.kind, fields })
     }
 }
 
@@ -659,18 +618,9 @@ mod tests {
 
     #[test]
     fn each_format_is_told_by_its_contents() {
-        assert_eq!(
-            detect(r#"{"sefy_export":1,"items":[]}"#).unwrap(),
-            Format::Sefy
-        );
-        assert_eq!(
-            detect(r#"{"encrypted":false,"folders":[],"items":[]}"#).unwrap(),
-            Format::Bitwarden
-        );
-        assert_eq!(
-            detect(r#"{"encrypted":false,"collections":[],"items":[]}"#).unwrap(),
-            Format::Bitwarden
-        );
+        assert_eq!(detect(r#"{"sefy_export":1,"items":[]}"#).unwrap(), Format::Sefy);
+        assert_eq!(detect(r#"{"encrypted":false,"folders":[],"items":[]}"#).unwrap(), Format::Bitwarden);
+        assert_eq!(detect(r#"{"encrypted":false,"collections":[],"items":[]}"#).unwrap(), Format::Bitwarden);
         assert_eq!(
             detect("\u{feff}<?xml version=\"1.0\"?>\n<KeePassFile><Root/></KeePassFile>").unwrap(),
             Format::KeePass
@@ -680,20 +630,11 @@ mod tests {
 
     #[test]
     fn json_and_xml_that_are_neither_are_refused_by_name() {
-        assert!(matches!(
-            detect(r#"{"items": []}"#),
-            Err(Error::UnrecognizedImport)
-        ));
+        assert!(matches!(detect(r#"{"items": []}"#), Err(Error::UnrecognizedImport)));
         assert!(matches!(detect("[1, 2]"), Ok(Format::Csv)));
-        assert!(matches!(
-            detect("<html></html>"),
-            Err(Error::UnrecognizedImport)
-        ));
+        assert!(matches!(detect("<html></html>"), Err(Error::UnrecognizedImport)));
         assert!(matches!(detect("   "), Err(Error::UnrecognizedImport)));
-        assert!(matches!(
-            detect("{ not json"),
-            Err(Error::UnreadableImport { .. })
-        ));
+        assert!(matches!(detect("{ not json"), Err(Error::UnreadableImport { .. })));
     }
 
     #[test]
@@ -705,10 +646,7 @@ mod tests {
         let payload = record.into_payload().unwrap();
         assert_eq!(payload.field("url").unwrap().value, "https://one.example");
         assert_eq!(payload.field("url-2").unwrap().value, "https://two.example");
-        assert_eq!(
-            payload.field("url-3").unwrap().value,
-            "https://three.example"
-        );
+        assert_eq!(payload.field("url-3").unwrap().value, "https://three.example");
     }
 
     #[test]
@@ -755,9 +693,7 @@ mod tests {
         record.put("extra", "e", None);
         record.put("password", "p", None);
         record.put("login", "l", None);
-        let Payload::Fields { fields, .. } = record.into_payload().unwrap() else {
-            unreachable!()
-        };
+        let Payload::Fields { fields, .. } = record.into_payload().unwrap() else { unreachable!() };
         let names: Vec<&str> = fields.iter().map(|field| field.name.as_str()).collect();
         assert_eq!(names, ["login", "password", "notes", "extra"]);
     }
@@ -773,14 +709,8 @@ mod tests {
     #[test]
     fn a_title_falls_back_to_the_site_then_the_account() {
         assert_eq!(title_or(" mail ", "https://x.example", "ada"), "mail");
-        assert_eq!(
-            title_or("", "https://www.accounts.example.com:443/in?next=/", "ada"),
-            "accounts.example.com"
-        );
-        assert_eq!(
-            title_or("", "ftp://user@files.example/", ""),
-            "files.example"
-        );
+        assert_eq!(title_or("", "https://www.accounts.example.com:443/in?next=/", "ada"), "accounts.example.com");
+        assert_eq!(title_or("", "ftp://user@files.example/", ""), "files.example");
         assert_eq!(title_or("", "", "ada"), "ada");
         assert_eq!(title_or("", "", ""), "untitled");
     }
@@ -789,22 +719,14 @@ mod tests {
     fn identities_written_other_ways_come_out_the_same() {
         let canonical = "3f2b8c1e-9a4d-4e6f-8b2a-1c0d9e8f7a6b";
         assert_eq!(normalize_uuid(canonical).unwrap(), canonical);
-        assert_eq!(
-            normalize_uuid("{3F2B8C1E-9A4D-4E6F-8B2A-1C0D9E8F7A6B}").unwrap(),
-            canonical
-        );
-        assert_eq!(
-            uuid_from_bytes(&uuid_to_bytes(canonical).unwrap()).unwrap(),
-            canonical
-        );
+        assert_eq!(normalize_uuid("{3F2B8C1E-9A4D-4E6F-8B2A-1C0D9E8F7A6B}").unwrap(), canonical);
+        assert_eq!(uuid_from_bytes(&uuid_to_bytes(canonical).unwrap()).unwrap(), canonical);
         assert!(normalize_uuid("not-a-uuid").is_none());
         assert!(uuid_to_bytes("3f2b8c1e").is_none());
     }
 
     fn text(value: &str) -> Payload {
-        Payload::Note {
-            text: value.to_owned(),
-        }
+        Payload::Note { text: value.to_owned() }
     }
 
     #[test]
@@ -812,23 +734,12 @@ mod tests {
         // A title change makes KeePass keep a second snapshot of the same
         // contents; the last snapshot can equal what is current. Neither is a
         // version, and the first of a run keeps its time.
-        let earlier = vec![
-            (10, text("a")),
-            (20, text("a")),
-            (30, text("b")),
-            (40, text("a")),
-            (50, text("c")),
-            (60, text("c")),
-        ];
+        let earlier =
+            vec![(10, text("a")), (20, text("a")), (30, text("b")), (40, text("a")), (50, text("c")), (60, text("c"))];
         let (stamp, past) = settle(Lineage::Earlier(earlier), &text("c"), 70).unwrap();
-        let line: Vec<(i64, i64, Payload)> = past
-            .iter()
-            .map(|version| (version.seq, version.made_at, version.payload.clone()))
-            .collect();
-        assert_eq!(
-            line,
-            [(1, 10, text("a")), (2, 30, text("b")), (3, 40, text("a"))]
-        );
+        let line: Vec<(i64, i64, Payload)> =
+            past.iter().map(|version| (version.seq, version.made_at, version.payload.clone())).collect();
+        assert_eq!(line, [(1, 10, text("a")), (2, 30, text("b")), (3, 40, text("a"))]);
         assert_eq!((stamp.seq, stamp.made_at), (4, 70));
         assert!(past.iter().all(|version| version.device.is_none()));
     }
@@ -844,15 +755,7 @@ mod tests {
             current: false,
             payload: text("old"),
         }];
-        let (stamp, kept) = settle(
-            Lineage::Recorded {
-                stamp: None,
-                past: past.clone(),
-            },
-            &text("new"),
-            9,
-        )
-        .unwrap();
+        let (stamp, kept) = settle(Lineage::Recorded { stamp: None, past: past.clone() }, &text("new"), 9).unwrap();
         assert_eq!(kept, past, "another sefy's versions arrive as they were");
         assert_eq!((stamp.seq, stamp.made_at), (8, 9));
     }

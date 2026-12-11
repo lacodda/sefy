@@ -55,10 +55,7 @@ pub fn run(directory: Option<&Path>, arguments: &[&str], what: &str) -> Result<S
             return Err(Error::NotInstalled);
         }
         Err(error) => {
-            return Err(Error::Failed {
-                what: what.to_owned(),
-                reason: error.to_string(),
-            });
+            return Err(Error::Failed { what: what.to_owned(), reason: error.to_string() });
         }
     };
 
@@ -66,11 +63,7 @@ pub fn run(directory: Option<&Path>, arguments: &[&str], what: &str) -> Result<S
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
         return Err(Error::Failed {
             what: what.to_owned(),
-            reason: if stderr.is_empty() {
-                format!("git exited with {}", output.status)
-            } else {
-                stderr
-            },
+            reason: if stderr.is_empty() { format!("git exited with {}", output.status) } else { stderr },
         });
     }
 
@@ -90,10 +83,7 @@ mod tests {
 
         let message = error.to_string();
         assert!(message.contains("reading the history"), "got: {message}");
-        assert!(
-            message.to_lowercase().contains("repository"),
-            "git's own reason must survive: {message}"
-        );
+        assert!(message.to_lowercase().contains("repository"), "git's own reason must survive: {message}");
     }
 
     #[test]
@@ -103,12 +93,7 @@ mod tests {
 
         // `rev-parse HEAD` would fail here: a fresh repository has no commit
         // for HEAD to point at, and this test is about a command succeeding.
-        let top = run(
-            Some(directory.path()),
-            &["rev-parse", "--show-toplevel"],
-            "reading the working tree",
-        )
-        .unwrap();
+        let top = run(Some(directory.path()), &["rev-parse", "--show-toplevel"], "reading the working tree").unwrap();
 
         assert!(!top.is_empty());
     }

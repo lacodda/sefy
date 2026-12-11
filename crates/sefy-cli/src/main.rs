@@ -134,15 +134,8 @@ fn run(arguments: Cli) -> Result<()> {
     };
 
     // A transfer is a sync already; syncing after it would be a second one.
-    let transfers = matches!(
-        command,
-        Command::Push(_) | Command::Pull(_) | Command::Sync(_)
-    );
-    let mut auto = if transfers {
-        AutoSync::off()
-    } else {
-        AutoSync::new(arguments.auto_sync, &master)
-    };
+    let transfers = matches!(command, Command::Push(_) | Command::Pull(_) | Command::Sync(_));
+    let mut auto = if transfers { AutoSync::off() } else { AutoSync::new(arguments.auto_sync, &master) };
 
     let outcome = match command {
         Command::Add { kind } => commands::add(&mut vault, kind),
@@ -154,11 +147,7 @@ fn run(arguments: Cli) -> Result<()> {
         Command::History(args) => commands::history(&vault, args),
         Command::Restore(args) => commands::restore(&mut vault, args),
         Command::Rm { reference, yes } => commands::rm(&mut vault, &reference, yes),
-        Command::Extract {
-            reference,
-            output,
-            force,
-        } => commands::extract(&vault, &reference, output, force),
+        Command::Extract { reference, output, force } => commands::extract(&vault, &reference, output, force),
         Command::Tags => commands::tags(&vault),
         Command::Gen(args) => commands::generate(Some(&mut vault), args, &mut auto),
         Command::Open(args) => commands::open(&vault, args),
@@ -166,26 +155,13 @@ fn run(arguments: Cli) -> Result<()> {
         Command::Fill(args) => commands::fill(&vault, args),
         Command::Audit => audit::run(&vault),
         Command::Settings(args) => commands::settings(&mut vault, args),
-        Command::Export {
-            output,
-            format,
-            with_history,
-            i_know_this_writes_plaintext,
-            force,
-        } => commands::export(
-            &vault,
-            output,
-            format,
-            with_history,
-            i_know_this_writes_plaintext,
-            force,
-        ),
+        Command::Export { output, format, with_history, i_know_this_writes_plaintext, force } => {
+            commands::export(&vault, output, format, with_history, i_know_this_writes_plaintext, force)
+        }
         Command::Import { input } => commands::import(&mut vault, input),
-        Command::Merge {
-            other,
-            other_password_env,
-            dry_run,
-        } => commands::merge(&mut vault, &other, other_password_env.as_deref(), dry_run),
+        Command::Merge { other, other_password_env, dry_run } => {
+            commands::merge(&mut vault, &other, other_password_env.as_deref(), dry_run)
+        }
         Command::ChangePassword { new_password_env } => {
             commands::change_password(&mut vault, new_password_env.as_deref())
         }

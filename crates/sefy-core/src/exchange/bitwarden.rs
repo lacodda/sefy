@@ -105,10 +105,8 @@ const FIELD_LINKED: u32 = 3;
 
 /// Reads a Bitwarden export into entries.
 pub(super) fn read(body: &str) -> Result<Reading> {
-    let file: File = serde_json::from_str(body).map_err(|error| Error::UnreadableImport {
-        format: FORMAT,
-        reason: error.to_string(),
-    })?;
+    let file: File = serde_json::from_str(body)
+        .map_err(|error| Error::UnreadableImport { format: FORMAT, reason: error.to_string() })?;
     if file.encrypted || file.key_check.is_some() {
         return Err(Error::SealedImport {
             format: "Bitwarden export",
@@ -117,12 +115,8 @@ pub(super) fn read(body: &str) -> Result<Reading> {
         });
     }
 
-    let groups: HashMap<String, String> = file
-        .folders
-        .into_iter()
-        .chain(file.collections)
-        .filter_map(|group| Some((group.id?, group.name?)))
-        .collect();
+    let groups: HashMap<String, String> =
+        file.folders.into_iter().chain(file.collections).filter_map(|group| Some((group.id?, group.name?))).collect();
 
     let mut reading = Reading::default();
     for item in file.items {
@@ -138,16 +132,10 @@ fn read_item(item: Item, groups: &HashMap<String, String>, reading: &mut Reading
         .and_then(|uris| uris.first())
         .and_then(|uri| uri.uri.as_deref())
         .unwrap_or("");
-    let username = login
-        .and_then(|login| login.username.as_deref())
-        .unwrap_or("");
+    let username = login.and_then(|login| login.username.as_deref()).unwrap_or("");
     let title = title_or(item.name.as_deref().unwrap_or(""), url, username);
 
-    if item
-        .deleted_date
-        .as_deref()
-        .is_some_and(|date| !date.is_empty())
-    {
+    if item.deleted_date.as_deref().is_some_and(|date| !date.is_empty()) {
         reading.notice(&title, Outcome::NotImported, "in the trash");
         return;
     }
@@ -173,11 +161,7 @@ fn read_item(item: Item, groups: &HashMap<String, String>, reading: &mut Reading
                 if !record.put_totp(login.totp.as_deref().unwrap_or("")) {
                     reading.notice(&title, Outcome::Reshaped, UNREADABLE_TOTP);
                 }
-                if login
-                    .fido2_credentials
-                    .as_ref()
-                    .is_some_and(|keys| !keys.is_empty())
-                {
+                if login.fido2_credentials.as_ref().is_some_and(|keys| !keys.is_empty()) {
                     reading.notice(
                         &title,
                         Outcome::InPart,
@@ -197,11 +181,7 @@ fn read_item(item: Item, groups: &HashMap<String, String>, reading: &mut Reading
             // before it was one sefy counts from. The record turns it into the
             // date, the same way as for a card arriving from then, and keeps
             // half a date - a year on its own - under that old name instead.
-            record.put(
-                expiry::LEGACY_CARD_NAME,
-                &printed_expiry(&card),
-                Some(false),
-            );
+            record.put(expiry::LEGACY_CARD_NAME, &printed_expiry(&card), Some(false));
             record.put("cvv", &text(&card, "code"), None);
             record.put("brand", &text(&card, "brand"), Some(false));
             finish(record, notes, custom, &title, reading)
@@ -331,11 +311,7 @@ fn finish(
             _ => record.put(name, value, None),
         }
     }
-    if record.is_empty() {
-        None
-    } else {
-        record.into_payload()
-    }
+    if record.is_empty() { None } else { record.into_payload() }
 }
 
 /// A note, with any custom fields written into its text: a sefy note is text
@@ -354,18 +330,11 @@ fn note(text: &str, custom: &[CustomField], title: &str, reading: &mut Reading) 
         if !text.is_empty() {
             text.push('\n');
         }
-        text.push_str(&format!(
-            "{}: {value}",
-            field.name.as_deref().unwrap_or("field")
-        ));
+        text.push_str(&format!("{}: {value}", field.name.as_deref().unwrap_or("field")));
         folded = true;
     }
     if folded {
-        reading.notice(
-            title,
-            Outcome::Reshaped,
-            "a note with fields of its own; they are added to its text",
-        );
+        reading.notice(title, Outcome::Reshaped, "a note with fields of its own; they are added to its text");
     }
     Payload::Note { text }
 }
@@ -397,13 +366,7 @@ fn earlier(
     let mut dated: Vec<(i64, &str)> = history
         .iter()
         .filter_map(|past| {
-            Some((
-                past.last_used_date
-                    .as_deref()
-                    .and_then(time::parse_rfc3339)
-                    .unwrap_or(0),
-                past.password.as_deref()?,
-            ))
+            Some((past.last_used_date.as_deref().and_then(time::parse_rfc3339).unwrap_or(0), past.password.as_deref()?))
         })
         .collect();
     // Newest first, the way the walk back goes.
@@ -413,34 +376,23 @@ fn earlier(
     let mut versions: Vec<(i64, Payload)> = Vec::new();
     let mut unplaced = 0;
     for (index, (_, old)) in dated.iter().enumerate() {
-        let (name, value) = match hidden.iter().find_map(|name| {
-            old.strip_prefix(&format!("{name}: "))
-                .map(|value| (*name, value))
-        }) {
-            Some(hit) => hit,
-            None if state.iter().any(|field| field.name == "password") => ("password", *old),
-            None => {
-                unplaced += 1;
-                continue;
-            }
-        };
+        let (name, value) =
+            match hidden.iter().find_map(|name| old.strip_prefix(&format!("{name}: ")).map(|value| (*name, value))) {
+                Some(hit) => hit,
+                None if state.iter().any(|field| field.name == "password") => ("password", *old),
+                None => {
+                    unplaced += 1;
+                    continue;
+                }
+            };
         match state.iter_mut().find(|field| field.name == name) {
             Some(field) => field.value = value.to_owned(),
             None => state.push(crate::model::Field::secret(name, value)),
         }
         // This state lasted from the change before it, or from the start.
-        let since = dated
-            .get(index + 1)
-            .map(|(at, _)| *at)
-            .or_else(|| created.and_then(time::parse_rfc3339))
-            .unwrap_or(0);
-        versions.push((
-            since,
-            Payload::Fields {
-                kind: kind.clone(),
-                fields: state.clone(),
-            },
-        ));
+        let since =
+            dated.get(index + 1).map(|(at, _)| *at).or_else(|| created.and_then(time::parse_rfc3339)).unwrap_or(0);
+        versions.push((since, Payload::Fields { kind: kind.clone(), fields: state.clone() }));
     }
     if unplaced > 0 {
         reading.notice(
@@ -517,8 +469,7 @@ mod tests {
 
     #[test]
     fn an_expiry_comes_out_as_printed() {
-        let card: Map<String, Value> =
-            serde_json::from_str(r#"{"expMonth":"3","expYear":"2029"}"#).unwrap();
+        let card: Map<String, Value> = serde_json::from_str(r#"{"expMonth":"3","expYear":"2029"}"#).unwrap();
         assert_eq!(printed_expiry(&card), "03/2029");
         let card: Map<String, Value> = serde_json::from_str(r#"{"expYear":"2029"}"#).unwrap();
         assert_eq!(printed_expiry(&card), "2029");

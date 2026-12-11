@@ -58,10 +58,7 @@ fn print(report: &Report, now: i64) {
     if !report.weak.is_empty() {
         sections.push((
             "weak",
-            format!(
-                "{} easy to guess",
-                are(report.weak.len(), "password", "is", "are")
-            ),
+            format!("{} easy to guess", are(report.weak.len(), "password", "is", "are")),
             report
                 .weak
                 .iter()
@@ -76,10 +73,7 @@ fn print(report: &Report, now: i64) {
     if !report.reused.is_empty() {
         sections.push((
             "reused",
-            format!(
-                "{} shared by more than one item",
-                are(report.reused.len(), "password", "is", "are each")
-            ),
+            format!("{} shared by more than one item", are(report.reused.len(), "password", "is", "are each")),
             grouped(&report.reused),
         ));
     }
@@ -89,11 +83,7 @@ fn print(report: &Report, now: i64) {
             format!(
                 "{} {} in more than one item, likely a leftover copy",
                 report.duplicated.len(),
-                if report.duplicated.len() == 1 {
-                    "card, token or key is"
-                } else {
-                    "cards, tokens or keys are each"
-                }
+                if report.duplicated.len() == 1 { "card, token or key is" } else { "cards, tokens or keys are each" }
             ),
             grouped(&report.duplicated),
         ));
@@ -101,21 +91,14 @@ fn print(report: &Report, now: i64) {
     if !report.old.is_empty() {
         sections.push((
             "old",
-            format!(
-                "{} unchanged for over a year",
-                are(report.old.len(), "password", "has been", "have been")
-            ),
+            format!("{} unchanged for over a year", are(report.old.len(), "password", "has been", "have been")),
             report
                 .old
                 .iter()
                 .map(|old| Row {
                     group: String::new(),
                     place: &old.place,
-                    detail: format!(
-                        "since {} ({} days)",
-                        when::date(old.since),
-                        (now - old.since).div_euclid(86_400)
-                    ),
+                    detail: format!("since {} ({} days)", when::date(old.since), (now - old.since).div_euclid(86_400)),
                 })
                 .collect(),
         ));
@@ -123,10 +106,7 @@ fn print(report: &Report, now: i64) {
     if !report.expired.is_empty() {
         sections.push((
             "expired",
-            format!(
-                "{} past the last day it works",
-                are(report.expired.len(), "record", "is", "are")
-            ),
+            format!("{} past the last day it works", are(report.expired.len(), "record", "is", "are")),
             dues(&report.expired, now),
         ));
     }
@@ -135,12 +115,7 @@ fn print(report: &Report, now: i64) {
             "expiring",
             format!(
                 "{} within {} days",
-                are(
-                    report.expiring.len(),
-                    "record",
-                    "stops working",
-                    "stop working"
-                ),
+                are(report.expiring.len(), "record", "stops working", "stop working"),
                 sefy_core::expiry::SOON_DAYS
             ),
             dues(&report.expiring, now),
@@ -157,40 +132,18 @@ fn print(report: &Report, now: i64) {
             report
                 .unreadable
                 .iter()
-                .map(|odd| Row {
-                    group: String::new(),
-                    place: &odd.place,
-                    detail: format!("{:?}", odd.value),
-                })
+                .map(|odd| Row { group: String::new(), place: &odd.place, detail: format!("{:?}", odd.value) })
                 .collect(),
         ));
     }
 
     // One set of columns for the whole report, so it reads as one table.
     let rows = || sections.iter().flat_map(|(_, _, rows)| rows.iter());
-    let label = sections
-        .iter()
-        .map(|(label, _, _)| label.len())
-        .max()
-        .unwrap_or(0)
-        + 2;
-    let id = rows()
-        .map(|row| row.place.id.to_string().len())
-        .max()
-        .unwrap_or(1);
-    let title = rows()
-        .map(|row| row.place.title.chars().count())
-        .max()
-        .unwrap_or(0)
-        .min(30);
-    let kind = rows()
-        .map(|row| row.place.kind.as_str().len())
-        .max()
-        .unwrap_or(0);
-    let field = rows()
-        .map(|row| row.place.field.chars().count())
-        .max()
-        .unwrap_or(0);
+    let label = sections.iter().map(|(label, _, _)| label.len()).max().unwrap_or(0) + 2;
+    let id = rows().map(|row| row.place.id.to_string().len()).max().unwrap_or(1);
+    let title = rows().map(|row| row.place.title.chars().count()).max().unwrap_or(0).min(30);
+    let kind = rows().map(|row| row.place.kind.as_str().len()).max().unwrap_or(0);
+    let field = rows().map(|row| row.place.field.chars().count()).max().unwrap_or(0);
 
     for (name, headline, rows) in &sections {
         println!();
@@ -216,11 +169,7 @@ fn print(report: &Report, now: i64) {
 
 /// `1 password is` or `2 passwords are`.
 fn are(n: usize, noun: &str, one: &str, many: &str) -> String {
-    format!(
-        "{} {}",
-        output::count(n, noun),
-        if n == 1 { one } else { many }
-    )
+    format!("{} {}", output::count(n, noun), if n == 1 { one } else { many })
 }
 
 /// The rows of shared secrets, each group numbered on its first line.
@@ -230,11 +179,7 @@ fn grouped(groups: &[Vec<Place>]) -> Vec<Row<'_>> {
         .enumerate()
         .flat_map(|(index, places)| {
             places.iter().enumerate().map(move |(position, place)| Row {
-                group: if position == 0 {
-                    format!("{})", index + 1)
-                } else {
-                    String::new()
-                },
+                group: if position == 0 { format!("{})", index + 1) } else { String::new() },
                 place,
                 detail: String::new(),
             })
@@ -247,11 +192,7 @@ fn dues(dues: &[Due], now: i64) -> Vec<Row<'_>> {
         .map(|due| Row {
             group: String::new(),
             place: &due.place,
-            detail: format!(
-                "{} ({})",
-                due.expiry,
-                when::days_away(due.expiry.days_left(now))
-            ),
+            detail: format!("{} ({})", due.expiry, when::days_away(due.expiry.days_left(now))),
         })
         .collect()
 }
