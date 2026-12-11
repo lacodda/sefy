@@ -26,9 +26,9 @@ export default tseslint.config(
       globals: globals.browser,
     },
   },
-  // Build tooling runs under Node, not in the webview.
+  // Build tooling and the scripts CI runs are Node's, not the webview's.
   {
-    files: ['*.config.{js,ts}'],
+    files: ['tools/**/*.mjs', '*.config.{js,ts}'],
     languageOptions: { globals: globals.node },
   },
 )
