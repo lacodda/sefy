@@ -142,11 +142,10 @@ Every command, with its flags: **[the reference](https://lacodda.github.io/sefy/
   CSV - in the clear only after you say so explicitly.
 - **A window, and a line over every window.** The desktop app opens the
   same vault: search it, add and change items, copy a field without it touching
-  the screen - every secret stays hidden until you ask to see it, and a
-  generated password is never shown until you do. Save a kept file out, bring
-  back one field of an earlier version, sync, set how long it stays unlocked,
-  wipe it - whatever the window does, a command does too. Ctrl+Alt+Space brings
-  up a search line over whatever you are doing, and Enter copies the password.
+  the screen, save a file out, bring back one field of an earlier version, sync.
+  Every secret stays hidden until you ask, and whatever the window does, a
+  command does too. Ctrl+Alt+Space brings up a search line over whatever you
+  are doing, and Enter copies the password.
 - **Asked once, for as long as you say.** `sefy agent` keeps the password in
   the memory of one process, and commands stop asking. Fifteen minutes with
   nobody using it, twelve hours at most, or `sefy lock`: it wipes the password
@@ -201,15 +200,10 @@ for transports.
 
 ## Status
 
-**v0.22.0**, in daily use. The vault file format is stable at version 1 and
-the plugin protocol at version 1 since 0.3.0; the database schema inside the
-ciphertext moves between releases, and older builds keep reading a vault
-safely - see [versions and compatibility](https://lacodda.github.io/sefy/concepts/versions/).
-The desktop app ships from 0.18.0, adds, changes and deletes items from
-0.21.0, and saves files out and brings back a single field from 0.22.0.
-Importing, exporting, merging and the audit are still the command line's.
-What landed in each version:
-[CHANGELOG](https://github.com/lacodda/sefy/blob/main/CHANGELOG.md).
+**v0.22.0**, in daily use: the command line and a desktop app over the same
+vault, with import, export, merge and the audit on the command line. The file
+format and the plugin protocol are stable at version 1 - see [versions and compatibility](https://lacodda.github.io/sefy/concepts/versions/).
+What each version brought: [CHANGELOG](https://github.com/lacodda/sefy/blob/main/CHANGELOG.md).
 
 ## Contributing
 
