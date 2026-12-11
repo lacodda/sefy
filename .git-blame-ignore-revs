@@ -1,0 +1,5 @@
+# Commits that only reformat: `git blame --ignore-revs-file .git-blame-ignore-revs`,
+# and GitHub's blame view, read past them to the change that wrote the line.
+
+# style: format to the line's rustfmt.toml
+3404b8e50d8032ecaddfd34fd620a3433eeec2d3
