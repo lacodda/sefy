@@ -736,7 +736,7 @@ fn docs_pages() -> Vec<(String, String)> {
 ///
 /// `sefy plugin list` and `sefy doctor` print each transport's version, and
 /// the pages show that output. The release engine bumps a version written
-/// after the product's name; `github  0.22.0` is neither, so these were
+/// after the product's name; `github  X.Y.Z` is neither, so these were
 /// bumped by hand, and a release that forgot one would show last month's
 /// number as what the release installs.
 #[test]

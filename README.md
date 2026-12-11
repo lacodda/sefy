@@ -200,7 +200,7 @@ for transports.
 
 ## Status
 
-**v0.22.0**, in daily use: the command line and a desktop app over the same
+**v0.23.0**, in daily use: the command line and a desktop app over the same
 vault, with import, export, merge and the audit on the command line. The file
 format and the plugin protocol are stable at version 1 - see [versions and compatibility](https://lacodda.github.io/sefy/concepts/versions/).
 What each version brought: [CHANGELOG](https://github.com/lacodda/sefy/blob/main/CHANGELOG.md).
