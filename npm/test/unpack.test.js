@@ -13,7 +13,7 @@ const { unpack, systemTar } = require("../download");
 
 const windows = process.platform === "win32";
 const exe = windows ? "sefy.exe" : "sefy";
-const NAME = "sefy-v0.0.0-test-target";
+const NAME = "sefy-vX.Y.Z-test-target";
 const ARCHIVE = windows ? "archive.zip" : "archive.tar.gz";
 
 // A directory with an archive in it laid out as release.yml lays one out: a

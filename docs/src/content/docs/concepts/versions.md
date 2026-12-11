@@ -91,10 +91,12 @@ Nothing is lost in the meantime: the item and its contents stay in the vault
 untouched, and upgrading makes them readable again.
 
 :::caution[Before 0.6.0]
+<!-- historical versions -->
 sefy 0.5.0 and earlier did not do this. A single item of an unknown kind made
 `ls`, `find`, `export` and `merge` fail outright, reporting that an item plainly
 present in the file did not exist. If you sync between machines, upgrade the
 older one before a newer sefy writes a kind it does not know.
+<!-- /historical versions -->
 :::
 
 ## Syncing between different versions

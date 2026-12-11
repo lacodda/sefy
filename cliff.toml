@@ -48,7 +48,7 @@ tag_pattern = "v[0-9].*"
 sort_commits = "oldest"
 commit_parsers = [
   # The 2024 prototype's single commit; the code it added was deleted before
-  # v0.1.0, so listing it as a feature of this release would be misleading.
+  # the first release, so listing it as a feature of this release would be misleading.
   { message = "^feat: first commit$", skip = true },
   { message = "^feat", group = "Features" },
   { message = "^fix", group = "Bug Fixes" },

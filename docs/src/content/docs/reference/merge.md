@@ -131,6 +131,7 @@ merge will bring it back from a copy that still has it.
 
 ## Items older than identities
 
+<!-- historical versions -->
 Identities arrived in sefy 0.2.0. An item created by 0.1.x is given one the
 first time this build opens the vault — and if two copies of that vault were
 each opened separately, each gave it a *different* identity.
@@ -139,6 +140,7 @@ There is no way around it: the copies genuinely carry no common mark from
 before. Merging them treats such an item as two, and you remove the one you do
 not want. It only affects items that predate 0.2.0 in vaults that had already
 drifted; anything created since travels correctly.
+<!-- /historical versions -->
 
 ## Why this exists
 

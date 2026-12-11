@@ -35,10 +35,12 @@ compare one with now: sefy history 2 VERSION
 bring one back:       sefy restore 2 VERSION [--field NAME]
 ```
 
+<!-- historical versions -->
 The machine is the one the version was written on, as it names itself — the
 first part of its host name. A version kept from before sefy 0.12.0 has no
 machine, and the earliest one of an item that was already edited then reads
 `earliest kept` rather than `created`.
+<!-- /historical versions -->
 
 A version marked **lost a merge conflict** is one a
 [`merge`](/sefy/reference/merge/), [`pull`](/sefy/reference/pull/) or

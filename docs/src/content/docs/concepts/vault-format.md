@@ -73,12 +73,15 @@ accumulating debris.
 
 ## Stability
 
+<!-- historical versions -->
 The format is **stable at version 1**. Files written by sefy 0.1.0 will stay
 readable: any future change arrives as version 2, able to read version 1 and
 migrate it. The Argon2 parameters are part of that promise.
+<!-- /historical versions -->
 
 ### The database inside is versioned separately
 
+<!-- historical versions -->
 The envelope above and the SQLite schema under it move independently. sefy 0.2.0
 added a `uuid` column to items — an identity that survives leaving the vault, so
 two copies can be [merged](/sefy/reference/merge/) — and that was a **schema**
@@ -93,6 +96,7 @@ sefy 0.12.0 added [history](/sefy/reference/history/) the same way: earlier
 versions of an item's contents are rows in a `versions` table inside the same
 database, sealed with everything else. A vault with a long history is a larger
 file, and that is all it is — the envelope is unchanged, and so is the promise.
+<!-- /historical versions -->
 
 A schema version therefore lives inside the ciphertext next to the format
 version, where neither is a signature.
