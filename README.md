@@ -184,7 +184,9 @@ Both installers take the newest release by default; set `SEFY_VERSION` to a tag
 to pin one, and `SEFY_INSTALL_DIR` to choose where the binary lands. They also
 place any transport the archive carries into sefy's plugins directory, and
 install the [desktop app](https://lacodda.github.io/sefy/guides/desktop-app/)
-for your account - no administrator asked.
+for your account - no administrator asked. `SEFY_NO_PATH=1` installs the binary
+alone and touches nothing outside that directory: no `PATH`, no transports, no
+desktop app.
 
 Shell completions: `sefy completions bash` (also `zsh`, `fish`, `powershell`,
 `elvish`).

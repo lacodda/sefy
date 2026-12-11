@@ -33,8 +33,13 @@ New-Item -ItemType Directory -Force $tmp | Out-Null
 
 try {
     Write-Host "Downloading $url"
-    Invoke-WebRequest $url -OutFile (Join-Path $tmp "sefy.zip")
-    Expand-Archive (Join-Path $tmp "sefy.zip") -DestinationPath $tmp -Force
+    $zip = Join-Path $tmp "sefy.zip"
+    Invoke-WebRequest $url -OutFile $zip
+    # The tar Windows carries since 10 1803, by its full path: a bare `tar` is
+    # whichever comes first on the PATH, and Expand-Archive fails in Windows
+    # PowerShell started from PowerShell 7, which hands it a module of its own.
+    & (Join-Path $env:SystemRoot "System32\tar.exe") -xf $zip -C $tmp
+    if ($LASTEXITCODE -ne 0) { throw "tar could not unpack $zip" }
     $binary = Get-ChildItem -Path $tmp -Filter "sefy.exe" -Recurse | Select-Object -First 1
     if (-not $binary) { throw "The archive did not contain sefy.exe" }
     New-Item -ItemType Directory -Force $dir | Out-Null
@@ -62,7 +67,7 @@ try {
     # not beside the binary, and not beside the vault, where a plugins folder
     # would annotate a file that gives nothing away.
     $plugins = Get-ChildItem -Path $tmp -Filter "sefy-plugin-*.exe" -Recurse
-    if ($plugins) {
+    if ($plugins -and -not $env:SEFY_NO_PATH) {
         $pluginDir = Join-Path $env:APPDATA "sefy\plugins"
         New-Item -ItemType Directory -Force $pluginDir | Out-Null
         foreach ($plugin in $plugins) {
@@ -74,13 +79,22 @@ try {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
+# $env:SEFY_NO_PATH leaves everything outside the install directory alone: an
+# install into a scratch directory, such as `furca release verify --install`,
+# must not add itself to the PATH, replace the transports sefy runs, or
+# install the desktop app over the one in use.
+if ($env:SEFY_NO_PATH) {
+    Write-Host "Installed sefy $tag to $dir\sefy.exe"
+    return
+}
+
 # Add the directory to the user PATH in the registry, keeping the value's
 # type. PATH is almost always REG_EXPAND_SZ, with entries like %JAVA_HOME%\bin
 # stored unexpanded; the .NET environment API reads them expanded and writes
 # the result back as a plain REG_SZ, so every such entry is frozen at whatever
 # the variable happened to be during the install and stops following it after.
 # The damage is done to somebody else's PATH by an installer for this program,
-# and nothing reports it - found on rigger's own installer at v0.1.0.
+# and nothing reports it - found on rigger's own installer, in its first release.
 #
 # So: read the raw value unexpanded, compare case-insensitively and without a
 # trailing slash, write it back as an expandable string, and tell running

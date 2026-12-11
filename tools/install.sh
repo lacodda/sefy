@@ -63,6 +63,14 @@ fi
 install -m 755 "$BIN" "$BIN_DIR/sefy"
 echo "Installed sefy $TAG to $BIN_DIR/sefy"
 
+# SEFY_NO_PATH leaves everything outside the install directory alone: an
+# install into a scratch directory, such as `furca release verify --install`,
+# has no PATH to talk about, and must not replace the transports sefy runs or
+# install the desktop app over the one in use.
+if [ -n "${SEFY_NO_PATH:-}" ]; then
+    exit 0
+fi
+
 # Transports go where sefy looks for them, not beside the binary: a plugins
 # directory next to the vault would annotate a file that gives nothing away,
 # and one on PATH would be found but is not where sefy documents them.
