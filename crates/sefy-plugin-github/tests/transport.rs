@@ -9,12 +9,26 @@ use std::process::Command;
 
 /// Runs the plugin with a request on stdin, returning (success, stdout, stderr).
 fn run_plugin(request: &str, repository: &Path, working_copy: &Path) -> (bool, String, String) {
+    run(request, repository, |command| {
+        command.env("SEFY_GITHUB_DIR", working_copy);
+    })
+}
+
+/// The same, with the working copy wherever the plugin keeps one by itself:
+/// under this directory, standing in for the user's own.
+fn run_plugin_at_home(request: &str, repository: &Path, home: &Path) -> (bool, String, String) {
+    run(request, repository, |command| {
+        command.env_remove("SEFY_GITHUB_DIR").env("APPDATA", home).env("HOME", home).env("XDG_DATA_HOME", home);
+    })
+}
+
+fn run(request: &str, repository: &Path, set: impl FnOnce(&mut Command)) -> (bool, String, String) {
     use std::io::Write;
 
-    let mut child = Command::new(plugin_binary())
-        .arg("run")
-        .env("SEFY_GITHUB_REPO", repository)
-        .env("SEFY_GITHUB_DIR", working_copy)
+    let mut command = Command::new(plugin_binary());
+    command.arg("run").env("SEFY_GITHUB_REPO", repository);
+    set(&mut command);
+    let mut child = command
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -380,4 +394,76 @@ fn a_push_works_on_a_machine_with_no_git_identity_configured() {
     let (ok, _, stderr) = run_plugin(&request("pull", &fetched, "vault"), &remote, &directory.path().join("elsewhere"));
     assert!(ok, "{stderr}");
     assert_eq!(std::fs::read(&fetched).unwrap(), b"sealed");
+}
+
+/// Every file under a directory, by name.
+fn files_under(directory: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(directory).into_iter().flatten() {
+        let path = entry.unwrap().path();
+        if path.is_dir() { found.extend(files_under(&path)) } else { found.push(path) }
+    }
+    found
+}
+
+#[test]
+fn a_delete_takes_the_vault_out_and_leaves_the_rest_of_the_repository_whole() {
+    let directory = tempfile::tempdir().unwrap();
+    let remote = remote(directory.path());
+    let home = directory.path().join("home");
+    std::fs::create_dir(&home).unwrap();
+    let vault = directory.path().join("notes.bak");
+    for (name, bytes) in [("vault", "sealed one"), ("other", "somebody else's"), ("vault", "sealed two")] {
+        std::fs::write(&vault, bytes).unwrap();
+        let (ok, _, stderr) = run_plugin_at_home(&request("push", &vault, name), &remote, &home);
+        assert!(ok, "push failed: {stderr}");
+    }
+    assert!(!files_under(&home).is_empty(), "the working copy is where this test looks for it");
+
+    let (ok, stdout, stderr) = run_plugin_at_home(r#"{"operation":"delete","name":"vault"}"#, &remote, &home);
+
+    assert!(ok, "delete failed: {stderr}");
+    assert!(stdout.contains("history keeps every version"), "a delete is not an erasure, and says so: {stdout}");
+    let left = git(Some(&remote), &["ls-tree", "--name-only", "HEAD"]);
+    assert_eq!(left.lines().collect::<Vec<_>>(), ["README", "other"]);
+    assert_eq!(files_under(&home), Vec::<PathBuf>::new(), "the history is on this disk no more");
+
+    // git clones a repository on the same disk by linking to its objects:
+    // whatever is done to the working copy's files can be done to the remote's.
+    git(Some(&remote), &["fsck", "--strict"]);
+    let fetched = directory.path().join("fetched.bin");
+    let (ok, _, stderr) = run_plugin_at_home(&request("pull", &fetched, "other"), &remote, &home);
+    assert!(ok, "pull failed: {stderr}");
+    assert_eq!(std::fs::read(&fetched).unwrap(), b"somebody else's");
+}
+
+#[test]
+fn a_working_copy_somebody_named_is_theirs_to_delete() {
+    let directory = tempfile::tempdir().unwrap();
+    let remote = remote(directory.path());
+    let named = directory.path().join("chosen");
+    let vault = directory.path().join("notes.bak");
+    std::fs::write(&vault, b"sealed").unwrap();
+    let (ok, _, stderr) = run_plugin(&request("push", &vault, "vault"), &remote, &named);
+    assert!(ok, "push failed: {stderr}");
+    std::fs::write(named.join("untracked"), b"not the plugin's").unwrap();
+
+    let (ok, stdout, stderr) = run_plugin(r#"{"operation":"delete","name":"vault"}"#, &remote, &named);
+
+    assert!(ok, "delete failed: {stderr}");
+    assert!(stdout.contains("SEFY_GITHUB_DIR"), "it says the history is there too: {stdout}");
+    assert!(!named.join("vault").exists());
+    assert!(named.join("untracked").exists());
+}
+
+#[test]
+fn a_push_that_names_no_file_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let remote = remote(directory.path());
+
+    let (ok, _, stderr) =
+        run_plugin(r#"{"operation":"push","name":"vault"}"#, &remote, &directory.path().join("machine"));
+
+    assert!(!ok);
+    assert!(stderr.contains("a push names a file"), "got: {stderr}");
 }

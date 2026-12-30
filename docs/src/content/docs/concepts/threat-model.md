@@ -79,7 +79,9 @@ everything below is an expansion of it.
   folder's history can keep older blocks of the vault, and every earlier save
   handed its blocks back to the file system long before. What survives is
   still sealed - under the password, or an earlier one - so a wipe does not
-  help against someone who has both.
+  help against someone who has both. The same goes for a remote: `--remote`
+  deletes the copy there, and a git repository's history keeps every version it
+  was given.
 
 - **A password that leaked but looks fine.** [`sefy audit`](/sefy/reference/audit/)
   works from the vault alone and never checks a list of breached passwords - not

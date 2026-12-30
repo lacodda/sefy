@@ -1,6 +1,7 @@
 # ADR-0009: Wiping a vault
 
-- **Status:** accepted
+- **Status:** accepted; "The remote copy is named, not touched" amended by
+  [ADR-0018](0018-deleting-the-remote-copy.md)
 - **Date:** 2026-10-16
 
 ## Context

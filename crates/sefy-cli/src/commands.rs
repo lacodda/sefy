@@ -2007,7 +2007,7 @@ fn kept_line(kept: &Path) -> String {
     format!("the vault as it was is kept as {}", kept.display())
 }
 
-fn print_lines(lines: &[String]) {
+pub(crate) fn print_lines(lines: &[String]) {
     for line in lines {
         println!("{line}");
     }
@@ -2052,8 +2052,8 @@ pub fn plugin_list(show_paths: bool) -> Result<()> {
             let mut operations: Vec<&str> = plugin
                 .manifest
                 .iter()
-                .flat_map(|manifest| &manifest.operations)
-                .map(|operation| operation.as_str())
+                .flat_map(sefy_core::plugin::Manifest::offers)
+                .map(sefy_core::plugin::Operation::as_str)
                 .collect();
             operations.sort_unstable();
             operations.join(", ")

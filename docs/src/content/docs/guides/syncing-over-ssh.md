@@ -32,8 +32,8 @@ The same shape scp takes: `[user@]host:/path`. The username may be left out when
 
 ```console
 $ sefy plugin list
-github  0.23.0    pull, push
-sftp    0.23.0    pull, push
+github  0.23.0    delete, pull, push
+sftp    0.23.0    delete, pull, push
 
 $ sefy sync --transport sftp
 Master password:
@@ -90,6 +90,13 @@ complete backup on its own:
 ```sh
 cp ~/backups/notes.bak ~/backups/notes.bak.2026-08-21
 ```
+
+## Taking it off the server
+
+[`sefy wipe --remote`](/sefy/reference/wipe/#the-remote-copy-too) destroys the
+vault here and the copy on the server, which is overwritten with random bytes
+before it is deleted. What the server's own snapshots and backups took of it is
+out of reach.
 
 ## Names the server will not take
 

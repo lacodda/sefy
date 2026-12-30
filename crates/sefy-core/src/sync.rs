@@ -126,7 +126,7 @@ fn push_labelled(vault: &mut Vault, plugin: &Plugin, name: &str, operation: &str
 /// needs nothing but the file. [`stamp`] comes first, for the reason [`push`]
 /// gives.
 pub fn send(file: &Path, plugin: &Plugin, name: &str) -> Result<Report> {
-    invoke(plugin, &Request { operation: Operation::Push, file, name })
+    invoke(plugin, &Request { operation: Operation::Push, file: Some(file), name })
 }
 
 /// Records the transfer in the vault and writes it to disk.
@@ -174,7 +174,7 @@ pub fn pull<'a>(
 pub fn fetch(plugin: &Plugin, name: &str) -> Result<Fetched> {
     let scratch = Scratch::new()?;
 
-    let transport = invoke(plugin, &Request { operation: Operation::Pull, file: scratch.path(), name })?;
+    let transport = invoke(plugin, &Request { operation: Operation::Pull, file: Some(scratch.path()), name })?;
 
     // A transport that reports success without leaving a file is a bug in the
     // transport, but it would surface later as "wrong password or not a
@@ -189,6 +189,15 @@ pub fn fetch(plugin: &Plugin, name: &str) -> Result<Fetched> {
     let sealed =
         std::fs::read(scratch.path()).map_err(|source| Error::io("cannot read what the transport fetched", source))?;
     Ok(Fetched { transport, sealed })
+}
+
+/// Asks a transport to delete the copy it holds.
+///
+/// It says nothing about whose copy that is. A caller that cares whose it
+/// destroys looks first, with [`fetch`]: a name is all a remote copy has, and
+/// two vaults pushed under one name are one file there.
+pub fn delete(plugin: &Plugin, name: &str) -> Result<Report> {
+    invoke(plugin, &Request { operation: Operation::Delete, file: None, name })
 }
 
 /// What [`pull`] would fold into this vault, with nothing written.
@@ -316,7 +325,8 @@ mod tests {
     /// Whatever path arrives is also recorded in `log`, so a test can ask
     /// afterwards what sefy actually handed over.
     fn file_transport(directory: &Path, remote: &Path, log: &Path) {
-        let manifest = r#"{"protocol_version":1,"name":"file","version":"0.1.0","operations":["push","pull"]}"#;
+        let manifest =
+            r#"{"protocol_version":1,"name":"file","version":"0.1.0","operations":["push","pull"],"delete":{}}"#;
         let remote = remote.display().to_string();
         let log = log.display().to_string();
 
@@ -332,8 +342,9 @@ mod tests {
                 &script,
                 format!(
                     "$request = [Console]::In.ReadToEnd() | ConvertFrom-Json\r\n\
-                     Set-Content -LiteralPath '{log}' -Value $request.file -NoNewline\r\n\
-                     if ($request.operation -eq 'push') {{ Copy-Item -LiteralPath $request.file -Destination '{remote}' -Force }}\r\n\
+                     Set-Content -LiteralPath '{log}' -Value \"$($request.file)\" -NoNewline\r\n\
+                     if ($request.operation -eq 'delete') {{ Remove-Item -LiteralPath '{remote}' }}\r\n\
+                     elseif ($request.operation -eq 'push') {{ Copy-Item -LiteralPath $request.file -Destination '{remote}' -Force }}\r\n\
                      else {{ Copy-Item -LiteralPath '{remote}' -Destination $request.file -Force }}\r\n"
                 ),
             )
@@ -369,10 +380,11 @@ if [ "$1" = "--manifest" ]; then
   exit 0
 fi
 REQUEST=$(cat)
-FILE=$(printf '%s' "$REQUEST" | sed 's/.*"file":"//; s/".*//')
+FILE=$(printf '%s' "$REQUEST" | sed -n 's/.*"file":"\([^"]*\)".*/\1/p')
 printf '%s' "$FILE" > '{log}'
 case "$REQUEST" in
   *'"operation":"push"'*) cp "$FILE" '{remote}' ;;
+  *'"operation":"delete"'*) rm '{remote}' ;;
   *) cp '{remote}' "$FILE" ;;
 esac
 "#
@@ -471,6 +483,35 @@ fi
             std::fs::read(&remote).unwrap(),
             "what travels is the sealed file, unchanged"
         );
+    }
+
+    #[test]
+    fn a_delete_takes_the_remote_copy_and_leaves_the_vault_alone() {
+        let directory = tempfile::tempdir().unwrap();
+        let local = directory.path().join("notes.bak");
+        let remote = directory.path().join("remote.bin");
+        let log = directory.path().join("log");
+        let mut vault = Vault::create(&local, PASSWORD).unwrap();
+        file_transport(directory.path(), &remote, &log);
+        let plugin = installed(directory.path(), "file");
+        push(&mut vault, &plugin, "vault").unwrap();
+        let before = std::fs::read(&local).unwrap();
+
+        delete(&plugin, "vault").unwrap();
+
+        assert!(!remote.exists());
+        assert_eq!(std::fs::read(&local).unwrap(), before);
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "", "it was told of no file here");
+    }
+
+    #[test]
+    fn a_transport_that_did_not_say_it_can_delete_is_never_asked_to() {
+        let directory = tempfile::tempdir().unwrap();
+        silent_transport(directory.path(), r#"["push","pull"]"#);
+
+        let error = delete(&installed(directory.path(), "silent"), "vault").unwrap_err();
+
+        assert!(error.to_string().contains("does not do delete"), "got: {error}");
     }
 
     #[test]

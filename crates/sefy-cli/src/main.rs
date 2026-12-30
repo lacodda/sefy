@@ -110,9 +110,9 @@ fn run(arguments: Cli) -> Result<()> {
         }
         // A wipe asks its question before the password, and ends with no
         // vault left to sync.
-        Command::Wipe => {
+        Command::Wipe(args) => {
             let path = session::vault_path(arguments.vault)?;
-            return wipe::run(&path, password_env);
+            return wipe::run(&path, &args, password_env);
         }
         _ => {}
     }
@@ -175,7 +175,7 @@ fn run(arguments: Cli) -> Result<()> {
         | Command::Plugin { .. }
         | Command::Completions { .. }
         | Command::Doctor(_)
-        | Command::Wipe
+        | Command::Wipe(_)
         | Command::Agent(_)
         | Command::Lock
         | Command::Status

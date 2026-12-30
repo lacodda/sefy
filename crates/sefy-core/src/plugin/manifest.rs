@@ -31,12 +31,41 @@ pub struct Manifest {
     /// interpreting the failure.
     #[serde(default)]
     pub operations: Vec<Operation>,
+    /// Set by a plugin that can also delete the copy it holds.
+    ///
+    /// A field of its own rather than one more word in `operations`: a sefy
+    /// from before it existed refuses a manifest with an operation it does not
+    /// know, and a plugin that learned to delete would have stopped pushing
+    /// for everybody who had not updated yet. A field it does not know, it
+    /// passes over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete: Option<Deletion>,
+}
+
+impl Manifest {
+    /// Everything the plugin can be asked for.
+    pub fn offers(&self) -> impl Iterator<Item = Operation> + '_ {
+        self.operations.iter().copied().chain(self.delete.as_ref().map(|_| Operation::Delete))
+    }
+}
+
+/// What a plugin says about deleting the copy it holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Deletion {
+    /// What a delete leaves behind at the remote, as the end of a sentence:
+    /// `every version pushed so far, in the repository's history`.
+    ///
+    /// Said before the question is asked, because afterwards is too late for
+    /// somebody who took a delete to mean gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leaves: Option<String>,
 }
 
 /// What sefy can ask a transport to do.
 ///
-/// Deliberately two. A plugin moves one opaque file to a remote and back; every
-/// question of *what changed* is answered by sefy itself, with the vault open.
+/// Deliberately few. A plugin moves one opaque file to a remote and back, and
+/// may be able to delete it there; every question of *what changed* is answered
+/// by sefy itself, with the vault open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Operation {
@@ -44,6 +73,10 @@ pub enum Operation {
     Push,
     /// Download the remote copy to a path sefy chose.
     Pull,
+    /// Delete the remote copy. Offered through [`Manifest::delete`]: listed in
+    /// `operations` it is as unknown here as it is to every sefy before this.
+    #[serde(skip_deserializing)]
+    Delete,
 }
 
 impl Operation {
@@ -52,6 +85,7 @@ impl Operation {
         match self {
             Self::Push => "push",
             Self::Pull => "pull",
+            Self::Delete => "delete",
         }
     }
 }
@@ -100,7 +134,7 @@ impl Plugin {
 
     /// Whether the plugin declares this operation.
     pub fn supports(&self, operation: Operation) -> bool {
-        self.manifest.as_ref().is_some_and(|manifest| manifest.operations.contains(&operation))
+        self.manifest.as_ref().is_some_and(|manifest| manifest.offers().any(|offered| offered == operation))
     }
 }
 
@@ -137,6 +171,23 @@ mod tests {
     }
 
     #[test]
+    fn deleting_is_offered_through_a_field_an_older_sefy_passes_over() {
+        let raw = r#"{"protocol_version":1,"name":"demo","version":"0.1.0","operations":["push"],
+                      "delete":{"leaves":"a backup"}}"#;
+        let manifest: Manifest = serde_json::from_str(raw).unwrap();
+        assert_eq!(manifest.offers().collect::<Vec<_>>(), [Operation::Push, Operation::Delete]);
+        assert_eq!(manifest.delete.unwrap().leaves.as_deref(), Some("a backup"));
+
+        let raw = r#"{"protocol_version":1,"name":"demo","version":"0.1.0","operations":["push"],"delete":{}}"#;
+        assert!(serde_json::from_str::<Manifest>(raw).unwrap().offers().any(|offered| offered == Operation::Delete));
+
+        // Said the other way it would work here and nowhere else, so its
+        // author is told on the first machine they try it on.
+        let raw = r#"{"protocol_version":1,"name":"demo","version":"0.1.0","operations":["push","delete"]}"#;
+        assert!(serde_json::from_str::<Manifest>(raw).is_err());
+    }
+
+    #[test]
     fn a_plugin_without_a_manifest_is_still_named() {
         let plugin = Plugin {
             executable: "sefy-plugin-broken".into(),
@@ -160,6 +211,7 @@ mod tests {
                 version: "0.1.0".into(),
                 description: None,
                 operations: vec![Operation::Push],
+                delete: None,
             }),
             usable: true,
             reason: None,
@@ -167,5 +219,6 @@ mod tests {
 
         assert!(plugin.supports(Operation::Push));
         assert!(!plugin.supports(Operation::Pull));
+        assert!(!plugin.supports(Operation::Delete));
     }
 }

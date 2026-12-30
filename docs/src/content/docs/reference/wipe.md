@@ -1,6 +1,6 @@
 ---
 title: "wipe"
-description: Destroy the vault - overwrite it and every copy of it beside it, and delete them.
+description: Destroy the vault - overwrite it and every copy of it beside it, delete them, and the remote copy too when asked.
 ---
 
 Destroys the vault: the file, the copies kept beside it and any save a crash
@@ -15,12 +15,17 @@ touched.
 ## Usage
 
 ```sh
-sefy wipe
+sefy wipe [--remote [--transport NAME] [--name NAME]]
 ```
 
-It has no options of its own. It asks for the master password, lists every
-file it will destroy, and goes ahead only once the vault's file name is typed
-back:
+| Option | Meaning |
+| --- | --- |
+| `--remote` | Delete [the remote copy](#the-remote-copy-too) as well. |
+| `-p`, `--transport NAME` | The transport holding it. Without it, the one in `SEFY_TRANSPORT`, else the one the vault last went through. |
+| `--name NAME` | What it is called there. Without it, `SEFY_REMOTE_NAME`, else `vault`. |
+
+It asks for the master password, lists every file it will destroy, and goes
+ahead only once the vault's file name is typed back:
 
 ```console
 $ sefy wipe
@@ -31,6 +36,7 @@ This overwrites with random bytes and deletes, in /home/me/backups:
   notes.bak.3         copy 3              84.1 KB
   notes.bak.sefy-tmp  an unfinished save  84.1 KB
 Not touched: the remote copy, last reached through github 2026-10-12 08:40 UTC (4 days ago).
+sefy wipe --remote deletes it too, where the transport can.
 An SSD, a snapshot, a backup or a synced folder's history can keep
 older blocks of these files out of a wipe's reach: see sefy wipe --help.
 Nothing brings it back. Type the vault's name to wipe it (notes.bak): notes.bak
@@ -82,6 +88,51 @@ A wipe in a script runs again the next time the script does, and a line in a
 shell history is one key away from being repeated. `--password-env` still
 works for the password; the name is always typed.
 
+## The remote copy too
+
+```console
+$ sefy wipe --remote
+Master password:
+This overwrites with random bytes and deletes, in /home/me/backups:
+  notes.bak  the vault  84.1 KB
+And deletes the remote copy, "vault" through github (84.1 KB).
+It holds what this vault does not:
+  add       "router"
+  12 unchanged
+What a delete leaves there: every version pushed so far, in the repository's history.
+An SSD, a snapshot, a backup or a synced folder's history can keep
+older blocks of these files out of a wipe's reach: see sefy wipe --help.
+Nothing brings it back. Type the vault's name to wipe it (notes.bak): notes.bak
+deleted the remote copy, "vault" through github
+deleted "vault"; the repository's history keeps every version pushed so far, until the repository is deleted
+wiped  notes.bak
+```
+
+The copy is fetched first and has to open with this vault's password. A name is
+all a remote copy has, and another vault may have been pushed under it. If it
+holds something this vault does not - an item added on another machine and never
+pulled here - that is listed before the question, because the wipe takes it too.
+
+It is deleted before anything here is destroyed. If the network is down or the
+remote refuses, nothing is wiped, here or there, and the command can be run
+again; once the vault is gone there is nothing left to say whose copy that is.
+Without `--remote` the vault here can still be wiped alone.
+
+Deleting is not overwriting, and what it leaves depends on who holds the copy:
+
+| Transport | What it does | What stays |
+| --- | --- | --- |
+| `github` | removes the file with a commit, and deletes the working copy the transport kept on this machine | the repository's history holds every version ever pushed, for anyone who can read it; to be rid of them, delete the repository |
+| `sftp` | overwrites the file with random bytes, then deletes it and what an interrupted push left | the server's snapshots and backups, and older blocks of its disk |
+
+A transport that cannot delete says so, and nothing is wiped. The working copy
+`github` keeps is left alone when `SEFY_GITHUB_DIR` names it: a directory you
+chose may hold more than sefy put there. A plain `sefy wipe` leaves it as it
+leaves the remote copy: it holds the same history, on this disk, in
+`sefy-plugin-github` in your data directory.
+
+Every other machine the vault was synced to still has its own copy.
+
 ## What is destroyed
 
 Every file sefy writes beside a vault, and nothing else:
@@ -116,10 +167,9 @@ others. Older blocks of a vault can outlive a wipe where no program reaches:
   Copies, a backup of the folder.
 - **A synced folder.** OneDrive, Dropbox, Google Drive and the like keep
   earlier versions of a file, and a recycle bin of their own.
-- **The remote copy** a transport holds, and every other machine the vault was
-  synced to. `wipe` names the transport the vault last went through; delete the
-  copy there yourself. A git remote keeps every version it was given in its
-  history.
+- **The remote copy** a transport holds, unless [`--remote`](#the-remote-copy-too)
+  says to delete it, and every other machine the vault was synced to. A git
+  remote keeps every version it was given in its history either way.
 
 What survives in any of these is the sealed vault: it still needs the
 password, or an earlier one for a save from before the password changed. A

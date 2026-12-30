@@ -292,14 +292,14 @@ pub enum Command {
     /// It asks for the master password, lists every file it will destroy,
     /// and goes ahead only once the vault's file name is typed back. There is
     /// no --yes, and without a terminal it refuses. The remote copy is not
-    /// touched.
+    /// touched, unless --remote says to delete it too.
     ///
     /// The overwrite reaches the blocks the file system shows for each file,
     /// and no others. An SSD and a copy-on-write file system keep replaced
     /// blocks out of reach; a snapshot, a backup or a synced folder's history
     /// keeps a copy of its own. What survives there is the sealed vault,
     /// which still needs the password - but a wipe cannot promise it is gone.
-    Wipe,
+    Wipe(WipeArgs),
 
     /// Keep the vault unlocked for a while, so that commands stop asking.
     ///
@@ -456,6 +456,36 @@ pub struct RemoteArgs {
         default_value = DEFAULT_REMOTE_NAME
     )]
     pub name: String,
+}
+
+/// A wipe, and whether it reaches the remote copy.
+///
+/// The transport and the name are its own options rather than [`RemoteArgs`]:
+/// those also come from the environment, where `SEFY_TRANSPORT` is set for
+/// every push, and a wipe must not read that as being asked for the remote.
+#[derive(Debug, Args)]
+pub struct WipeArgs {
+    /// Delete the remote copy as well, before anything here is destroyed.
+    ///
+    /// The copy is fetched first and has to open with this vault's password:
+    /// a name is all a remote copy has, and another vault may be under it. If
+    /// it cannot be deleted, nothing is wiped, here or there.
+    ///
+    /// Deleting is as much as a transport can do. What the remote keeps of it,
+    /// be it a repository's history or a server's backups, is said before the
+    /// vault's name is asked for.
+    #[arg(long)]
+    pub remote: bool,
+
+    /// The transport holding the remote copy; the one the vault last went
+    /// through when neither this nor SEFY_TRANSPORT says.
+    #[arg(long, short = 'p', value_name = "NAME", requires = "remote")]
+    pub transport: Option<String>,
+
+    /// What the remote copy is called; SEFY_REMOTE_NAME or "vault" when this
+    /// does not say.
+    #[arg(long, value_name = "NAME", requires = "remote")]
+    pub name: Option<String>,
 }
 
 /// A pull or a sync: a transport, a remote name, and the remote's password.

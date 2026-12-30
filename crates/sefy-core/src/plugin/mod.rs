@@ -35,7 +35,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-pub use manifest::{Manifest, Operation, PREFIX, PROTOCOL_VERSION, Plugin};
+pub use manifest::{Deletion, Manifest, Operation, PREFIX, PROTOCOL_VERSION, Plugin};
 
 /// Where sefy looks for plugins, in order.
 ///
@@ -183,7 +183,7 @@ fn describe(path: &Path, name: &str) -> Plugin {
         };
     }
 
-    if manifest.operations.is_empty() {
+    if manifest.offers().next().is_none() {
         return Plugin { reason: Some("it declares no operations".into()), manifest: Some(manifest), ..base };
     }
 
@@ -194,12 +194,14 @@ fn describe(path: &Path, name: &str) -> Plugin {
 ///
 /// Note what is absent: no password, no key, no item. `file` points at the
 /// sealed blob — to push, read it; to pull, write it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Request<'a> {
     /// What to do.
     pub operation: Operation,
     /// Local path of the sealed vault file to read (push) or write (pull).
-    pub file: &'a Path,
+    /// Absent for a delete, which has nothing to do with any file here.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file: Option<&'a Path>,
     /// What the remote copy should be called.
     ///
     /// A transport needs *some* handle for the thing it stores, and the local
@@ -409,7 +411,21 @@ mod tests {
     }
 
     fn request<'a>(file: &'a Path, operation: Operation) -> Request<'a> {
-        Request { operation, file, name: "vault" }
+        Request { operation, file: Some(file), name: "vault" }
+    }
+
+    #[test]
+    fn a_request_names_a_file_only_when_there_is_one() {
+        let told = |request: &Request| serde_json::to_string(request).unwrap();
+
+        assert_eq!(
+            told(&request(Path::new("blob"), Operation::Pull)),
+            r#"{"operation":"pull","file":"blob","name":"vault"}"#
+        );
+        assert_eq!(
+            told(&Request { operation: Operation::Delete, file: None, name: "vault" }),
+            r#"{"operation":"delete","name":"vault"}"#
+        );
     }
 
     #[test]

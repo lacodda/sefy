@@ -29,7 +29,7 @@ use std::process::ExitCode;
 /// misbehaves.
 fn manifest() -> String {
     format!(
-        r#"{{"protocol_version":1,"name":"github","version":"{}","description":"Keeps a vault in a git repository","operations":["push","pull"]}}"#,
+        r#"{{"protocol_version":1,"name":"github","version":"{}","description":"Keeps a vault in a git repository","operations":["push","pull"],"delete":{{"leaves":"every version pushed so far, in the repository's history"}}}}"#,
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -126,6 +126,7 @@ mod tests {
         assert_eq!(parsed["name"], "github");
         assert_eq!(parsed["operations"][0], "push");
         assert_eq!(parsed["operations"][1], "pull");
+        assert!(parsed["delete"]["leaves"].as_str().unwrap().contains("history"));
     }
 
     #[test]

@@ -232,6 +232,50 @@ fn pulling_something_the_server_does_not_hold_says_which_name() {
 }
 
 #[test]
+fn a_delete_overwrites_the_vault_where_it_is_and_takes_an_unfinished_push_too() {
+    let fake = Fake::new();
+    let sealed = vec![7u8; 100_003];
+    std::fs::write(fake.server_file("vault"), &sealed).unwrap();
+    std::fs::write(fake.server_file("vault.incoming"), b"half of one").unwrap();
+    std::fs::write(fake.server_file("other"), b"another vault").unwrap();
+    // A second name for the same file sees what became of its bytes.
+    let witness = fake.directory.path().join("witness");
+    std::fs::hard_link(fake.server_file("vault"), &witness).unwrap();
+
+    let (ok, stdout, stderr) = fake.run(r#"{"operation":"delete","name":"vault"}"#, DESTINATION);
+
+    assert!(ok, "delete failed: {stderr}");
+    assert!(stdout.contains("overwrote and deleted"), "got: {stdout}");
+    assert!(!fake.server_file("vault").exists());
+    assert!(!fake.server_file("vault.incoming").exists());
+    assert_eq!(std::fs::read(fake.server_file("other")).unwrap(), b"another vault");
+    let left = std::fs::read(&witness).unwrap();
+    assert_eq!(left.len(), sealed.len(), "overwritten, not truncated");
+    assert!(left.iter().filter(|byte| **byte == 7).count() < sealed.len() / 50, "it still holds what it did");
+}
+
+#[test]
+fn deleting_something_the_server_does_not_hold_says_which_name() {
+    let fake = Fake::new();
+
+    let (ok, _, stderr) = fake.run(r#"{"operation":"delete","name":"never-pushed"}"#, DESTINATION);
+
+    assert!(!ok);
+    assert!(stderr.contains("never-pushed"), "got: {stderr}");
+}
+
+#[test]
+fn a_name_that_would_need_quoting_is_refused_for_a_delete_as_well() {
+    let fake = Fake::new();
+
+    let (ok, _, stderr) = fake.run(r#"{"operation":"delete","name":"x; rm -rf y"}"#, DESTINATION);
+
+    assert!(!ok);
+    assert!(stderr.contains("--name"), "got: {stderr}");
+    assert!(fake.commands().is_empty(), "nothing reaches the server: {:?}", fake.commands());
+}
+
+#[test]
 fn without_the_destination_variable_the_error_says_what_to_set() {
     let fake = Fake::new();
     let vault = fake.directory.path().join("notes.bak");

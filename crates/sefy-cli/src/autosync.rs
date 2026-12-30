@@ -98,6 +98,6 @@ impl AutoSync {
 
 /// A transfer setting from the environment, as `sefy sync` reads it: an
 /// empty variable is no setting at all.
-fn remote_setting(variable: &str) -> Option<String> {
+pub(crate) fn remote_setting(variable: &str) -> Option<String> {
     std::env::var(variable).ok().filter(|value| !value.is_empty())
 }

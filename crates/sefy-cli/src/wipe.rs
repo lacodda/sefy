@@ -5,12 +5,16 @@
 //! script is a wipe that runs again the next time the script does, and the
 //! line in a shell history is one key away from being repeated.
 
-use crate::commands::{now, size};
+use crate::autosync::remote_setting;
+use crate::cli::{TRANSPORT_ENV, WipeArgs};
+use crate::commands::{self, now, size};
 use crate::output;
-use crate::session;
+use crate::session::{self, Master};
 use crate::when;
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
+use sefy_core::plugin::{Operation, Plugin};
 use sefy_core::wipe::{Part, Role};
+use sefy_core::{MergeReport, Vault};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
@@ -37,9 +41,85 @@ fn answer(typed: &str, name: &str) -> Answer {
     }
 }
 
+/// The copy at a remote that a wipe is to take with it.
+struct Remote {
+    plugin: Plugin,
+    /// What it is called there.
+    name: String,
+    /// How large it is, sealed.
+    size: u64,
+    /// What it holds and the vault here does not.
+    only_there: MergeReport,
+}
+
+impl Remote {
+    /// Finds the remote copy and makes sure of whose it is.
+    ///
+    /// The bar is the one a wipe holds a file here to (ADR 0009): what says
+    /// that a blob is a vault, and this one, is that the password opens it. A
+    /// name does not: two vaults pushed as "vault" through one repository are
+    /// one file there, and it is whoever pushed last whose copy it holds.
+    fn find(vault: &Vault, master: &Master, args: &WipeArgs) -> Result<Self> {
+        let last = vault.last_sync()?.map(|stamp| stamp.transport);
+        let transport = args.transport.clone().or_else(|| remote_setting(TRANSPORT_ENV)).or(last);
+        let plugin = commands::transport(transport.as_deref())?;
+        let name = args.name.clone().unwrap_or_else(sefy_core::sync::remote_name);
+
+        for operation in [Operation::Delete, Operation::Pull] {
+            if !plugin.supports(operation) {
+                let lacking = match operation {
+                    Operation::Delete => "delete the copy it holds",
+                    _ => "fetch the copy it holds, to see that it is this vault's",
+                };
+                bail!("{} cannot {lacking}\ndelete {name:?} there by hand", plugin.name());
+            }
+        }
+
+        let fetched = sefy_core::fetch(&plugin, &name)?;
+        let theirs = match fetched.open(master.opener()) {
+            Err(sefy_core::Error::WrongPasswordOrNotAVault) => bail!(
+                "the copy called {name:?} through {} does not open with this vault's password,\n\
+                 so nothing says it is this vault's; if it is, delete it there by hand",
+                plugin.name()
+            ),
+            opened => opened?,
+        };
+        let only_there = sefy_core::merge::preview(vault, &theirs)?;
+        Ok(Self { size: fetched.sealed.len() as u64, plugin, name, only_there })
+    }
+
+    /// What will be deleted, and what of it stays.
+    fn describe(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "And deletes the remote copy, {:?} through {} ({}).",
+            self.name,
+            self.plugin.name(),
+            size(self.size)
+        )];
+        if !self.only_there.is_empty() {
+            lines.push("It holds what this vault does not:".to_owned());
+            lines.extend(commands::preview_lines(&self.only_there, true));
+        }
+        let deletion = self.plugin.manifest.as_ref().and_then(|manifest| manifest.delete.as_ref());
+        if let Some(leaves) = deletion.and_then(|deletion| deletion.leaves.as_deref()) {
+            lines.push(format!("What a delete leaves there: {}.", leaves.trim().trim_end_matches('.')));
+        }
+        lines
+    }
+
+    fn delete(&self) -> Result<()> {
+        let report = sefy_core::sync::delete(&self.plugin, &self.name)?;
+        println!("deleted the remote copy, {:?} through {}", self.name, self.plugin.name());
+        if let Some(message) = report.message {
+            println!("{message}");
+        }
+        Ok(())
+    }
+}
+
 /// Lists everything a wipe would destroy, asks for the vault's name, and
 /// destroys it.
-pub fn run(path: &Path, password_env: Option<&str>) -> Result<()> {
+pub fn run(path: &Path, args: &WipeArgs, password_env: Option<&str>) -> Result<()> {
     // Before the password: a script cannot answer the question, and should
     // learn so without being asked for a password it has no use for.
     if !std::io::stdin().is_terminal() {
@@ -49,18 +129,27 @@ pub fn run(path: &Path, password_env: Option<&str>) -> Result<()> {
         );
     }
 
-    let (vault, _) = session::typed(path, password_env)?;
+    let (vault, master) = session::typed(path, password_env)?;
+    let remote = args.remote.then(|| Remote::find(&vault, &master, args)).transpose().context(NOTHING_YET)?;
+    // It holds the password too, and a wipe is no moment to keep it.
+    drop(master);
     let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
 
     let parts = sefy_core::wipe::parts(vault.path());
     println!("This overwrites with random bytes and deletes, in {}:", directory(path).display());
     print_parts(&parts);
-    if let Some(stamp) = vault.last_sync()? {
+    if let Some(remote) = &remote {
+        commands::print_lines(&remote.describe());
+    }
+    if let Some(stamp) = vault.last_sync()?.filter(|stamp| !reaches(remote.as_ref(), &stamp.transport)) {
         println!(
             "Not touched: the remote copy, last reached through {} {}.",
             stamp.transport,
             when::moment(stamp.at, now())
         );
+        if remote.is_none() {
+            println!("sefy wipe --remote deletes it too, where the transport can.");
+        }
     }
     println!(
         "An SSD, a snapshot, a backup or a synced folder's history can keep\n\
@@ -83,17 +172,29 @@ pub fn run(path: &Path, password_env: Option<&str>) -> Result<()> {
     // First: whatever happens to the files, a wipe is the wrong moment to leave
     // the password in a process that outlives this one.
     let locked = session::lock_everywhere();
-    let wiped = vault.wipe();
     if !locked.is_empty() {
         println!("locked the {}", locked.join(" and the "));
     }
+    // Before the files here: a network that is down is a reason to try again,
+    // and there is nothing to try again with once the vault is gone - it is
+    // what says whose copy that is.
+    if let Some(remote) = &remote
+        && let Err(error) = remote.delete()
+    {
+        bail!(
+            "{error:#}\n\
+             the remote copy was not deleted, and nothing here was wiped\n\
+             to wipe what is here alone: sefy wipe"
+        );
+    }
+    let wiped = vault.wipe();
     for part in &wiped.destroyed {
         println!("wiped  {}", file_name(part));
     }
     for part in &wiped.vanished {
         println!("gone   {} (deleted before the wipe reached it)", file_name(part));
     }
-    if let Some(stamp) = &wiped.last_sync {
+    if let Some(stamp) = wiped.last_sync.as_ref().filter(|stamp| !reaches(remote.as_ref(), &stamp.transport)) {
         println!("the remote copy is not touched: delete it through {}", stamp.transport);
     }
 
@@ -108,6 +209,14 @@ pub fn run(path: &Path, password_env: Option<&str>) -> Result<()> {
          sefy wipe --vault FILE",
         output::count(wiped.failed.len(), "file")
     )
+}
+
+/// Said over a reason not to have started.
+const NOTHING_YET: &str = "nothing was wiped";
+
+/// Whether the copy a wipe takes with it is the one behind this transport.
+fn reaches(remote: Option<&Remote>, transport: &str) -> bool {
+    remote.is_some_and(|remote| remote.plugin.answers_to(transport))
 }
 
 /// The directory a vault is in, whole: every file a wipe destroys is there,

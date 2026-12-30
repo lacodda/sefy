@@ -34,8 +34,8 @@ Anywhere on `PATH` works too. Check that sefy sees it:
 
 ```console
 $ sefy plugin list
-github  0.23.0    pull, push
-sftp    0.23.0    pull, push
+github  0.23.0    delete, pull, push
+sftp    0.23.0    delete, pull, push
 ```
 
 With two installed, sefy will not choose between them: name one with
@@ -53,7 +53,9 @@ export SEFY_GITHUB_REPO=git@github.com:you/vault.git
 That is the whole configuration. The transport keeps a working copy of the
 repository in its own data directory, cloned on first use and brought up to date
 on every call — deliberately not beside the vault, where a directory would
-annotate a file that otherwise gives nothing away.
+annotate a file that otherwise gives nothing away. It holds the repository's
+whole history, and [`sefy wipe --remote`](/sefy/reference/wipe/#the-remote-copy-too)
+deletes it along with the copy in the repository.
 
 ## Everyday use
 

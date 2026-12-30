@@ -28,7 +28,7 @@ use std::process::ExitCode;
 /// why a transport misbehaves.
 fn manifest() -> String {
     format!(
-        r#"{{"protocol_version":1,"name":"sftp","version":"{}","description":"Keeps a vault on a server over SSH","operations":["push","pull"]}}"#,
+        r#"{{"protocol_version":1,"name":"sftp","version":"{}","description":"Keeps a vault on a server over SSH","operations":["push","pull"],"delete":{{"leaves":"whatever the server's snapshots and backups took of it"}}}}"#,
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -124,6 +124,7 @@ mod tests {
         assert_eq!(parsed["name"], "sftp");
         assert_eq!(parsed["operations"][0], "push");
         assert_eq!(parsed["operations"][1], "pull");
+        assert!(parsed["delete"]["leaves"].as_str().unwrap().contains("backups"));
     }
 
     #[test]

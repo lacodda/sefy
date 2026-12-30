@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 /// Environment variable naming the repository to use.
 pub const REPOSITORY: &str = "SEFY_GITHUB_REPO";
 
+/// Environment variable naming where to keep the working copy.
+pub const DIRECTORY: &str = "SEFY_GITHUB_DIR";
+
 /// Who the commits are attributed to.
 ///
 /// Deliberately not the person running it: every commit in this repository says
@@ -80,8 +83,16 @@ impl From<git::Error> for Error {
 #[derive(Debug, serde::Deserialize)]
 struct Request {
     operation: String,
-    file: PathBuf,
+    /// Absent for a delete, which has nothing to do with any file here.
+    #[serde(default)]
+    file: Option<PathBuf>,
     name: String,
+}
+
+impl Request {
+    fn file(&self) -> Result<&Path, Error> {
+        self.file.as_deref().ok_or_else(|| Error::BadRequest(format!("a {} names a file", self.operation)))
+    }
 }
 
 /// Carries out one request and returns the line to show the user.
@@ -91,12 +102,13 @@ pub fn handle(raw: &str) -> Result<String, Error> {
     let repository =
         std::env::var(REPOSITORY).ok().filter(|value| !value.trim().is_empty()).ok_or(Error::NoRepository)?;
 
-    let working_copy = working_copy_path()?;
-    let checkout = prepare(&working_copy, &repository)?;
+    let working_copy = WorkingCopy::find()?;
+    let checkout = prepare(&working_copy.path, &repository)?;
 
     match request.operation.as_str() {
         "push" => push(&checkout, &request),
         "pull" => pull(&checkout, &request),
+        "delete" => delete(&working_copy, &request),
         other => Err(Error::BadRequest(format!("unknown operation {other:?}"))),
     }
 }
@@ -134,7 +146,7 @@ fn prepare(working_copy: &Path, repository: &str) -> Result<PathBuf, Error> {
 fn push(checkout: &Path, request: &Request) -> Result<String, Error> {
     let destination = checkout.join(&request.name);
 
-    let incoming = std::fs::read(&request.file)
+    let incoming = std::fs::read(request.file()?)
         .map_err(|source| Error::Io { what: "cannot read the vault".to_owned(), source })?;
     let present = std::fs::read(&destination).ok();
 
@@ -157,7 +169,13 @@ fn push(checkout: &Path, request: &Request) -> Result<String, Error> {
         .ok();
 
     git::run(Some(checkout), &["add", "--", &request.name], "staging the vault")?;
+    publish(checkout)?;
 
+    Ok(format!("pushed {:?} ({})", request.name, human(incoming.len() as u64)))
+}
+
+/// Commits what is staged and pushes it.
+fn publish(checkout: &Path) -> Result<(), Error> {
     // A fixed message on purpose: a commit subject naming what changed would
     // annotate an otherwise anonymous file in a history anyone with repository
     // access can read.
@@ -185,8 +203,47 @@ fn push(checkout: &Path, request: &Request) -> Result<String, Error> {
     )?;
 
     git::run(Some(checkout), &["push", "--quiet"], "pushing to the remote")?;
+    Ok(())
+}
 
-    Ok(format!("pushed {:?} ({})", request.name, human(incoming.len() as u64)))
+/// Takes the vault out of the repository, and this program's own copy of the
+/// repository off this disk.
+///
+/// The history is left alone: rewriting it would need a force push, would not
+/// reach a single clone, and would not reach what the host keeps of commits
+/// nothing points at. So the answer says it is there, and deleting the
+/// repository is left to whoever owns it.
+///
+/// The working copy goes because it holds that same history, every version
+/// ever pushed, on the disk somebody is wiping a vault from. The next push or
+/// pull clones it again. It is deleted and **not** overwritten first: git
+/// clones a repository on the same disk by linking to its objects, so the
+/// bytes here may be the remote's own, every other vault in it included.
+fn delete(working_copy: &WorkingCopy, request: &Request) -> Result<String, Error> {
+    let checkout = &working_copy.path;
+    if !checkout.join(&request.name).is_file() {
+        return Err(Error::NothingThere(request.name.clone()));
+    }
+
+    // Forced: git refuses to remove a file its index has a stale idea of, and
+    // this is a file whose size never changes between versions.
+    git::run(Some(checkout), &["rm", "--quiet", "--force", "--", &request.name], "removing the vault")?;
+    publish(checkout)?;
+
+    let mut message = format!(
+        "deleted {:?}; the repository's history keeps every version pushed so far, until the repository is deleted",
+        request.name
+    );
+    if working_copy.named {
+        // A directory somebody chose may hold more than this program put there.
+        message.push_str(&format!("\nso does the working copy at {}, named by {DIRECTORY}", checkout.display()));
+    } else if let Err(error) = std::fs::remove_dir_all(checkout) {
+        message.push_str(&format!(
+            "\nso does the working copy at {}, which could not be deleted: {error}",
+            checkout.display()
+        ));
+    }
+    Ok(message)
 }
 
 /// Writes the repository's copy out to where sefy asked for it.
@@ -196,7 +253,7 @@ fn pull(checkout: &Path, request: &Request) -> Result<String, Error> {
         return Err(Error::NothingThere(request.name.clone()));
     }
 
-    std::fs::copy(&source, &request.file)
+    std::fs::copy(&source, request.file()?)
         .map_err(|error| Error::Io { what: "cannot write the fetched copy".to_owned(), source: error })?;
 
     let size = std::fs::metadata(&source).map(|data| data.len()).ok();
@@ -207,14 +264,21 @@ fn pull(checkout: &Path, request: &Request) -> Result<String, Error> {
 }
 
 /// Where the working copy lives.
-fn working_copy_path() -> Result<PathBuf, Error> {
-    if let Some(override_path) =
-        std::env::var_os("SEFY_GITHUB_DIR").map(PathBuf::from).filter(|path| !path.as_os_str().is_empty())
-    {
-        return Ok(override_path);
-    }
+struct WorkingCopy {
+    path: PathBuf,
+    /// Whether the environment named it, rather than this program.
+    named: bool,
+}
 
-    data_directory().map(|base| base.join("sefy-plugin-github").join("repository")).ok_or(Error::NoDataDirectory)
+impl WorkingCopy {
+    fn find() -> Result<Self, Error> {
+        if let Some(path) = std::env::var_os(DIRECTORY).map(PathBuf::from).filter(|path| !path.as_os_str().is_empty()) {
+            return Ok(Self { path, named: true });
+        }
+
+        let base = data_directory().ok_or(Error::NoDataDirectory)?;
+        Ok(Self { path: base.join("sefy-plugin-github").join("repository"), named: false })
+    }
 }
 
 /// Base directory for per-user application data.

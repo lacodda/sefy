@@ -155,7 +155,8 @@ Every command, with its flags: **[the reference](https://lacodda.github.io/sefy/
   and exits. The password never crosses its socket, and nothing lands on disk.
 - **An end, when one is needed.** `sefy wipe` overwrites the vault, the copies
   beside it and any unfinished save with random bytes and deletes them, once
-  you type the vault's name back - there is no `--yes`.
+  you type the vault's name back - there is no `--yes`. `--remote` deletes the
+  copy a transport holds as well, and says what stays there.
 
 ## Install
 

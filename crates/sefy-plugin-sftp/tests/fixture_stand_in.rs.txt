@@ -85,6 +85,26 @@ fn ssh(server: &Path, arguments: &[String]) -> i32 {
     // carries no `host:` prefix, because ssh already knows the host.
     let remote = |path: &str| server.join(path.rsplit('/').next().unwrap_or(path));
 
+    // The one command that is a script. A real shell runs it, in the server's
+    // directory: what is worth knowing is that it does what it says it does.
+    if words.first() == Some(&"sh") {
+        let Some(script) = command.strip_prefix("sh -c '").and_then(|rest| rest.strip_suffix('\'')) else {
+            eprintln!("stand-in ssh: not one quoted script: {command}");
+            return 1;
+        };
+        let Some((path, rest)) = script.strip_prefix("f=").and_then(|rest| rest.split_once(';')) else {
+            eprintln!("stand-in ssh: the script names no file: {command}");
+            return 1;
+        };
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let status = std::process::Command::new("sh")
+            .args(["-c", &format!("f={name};{rest}")])
+            .current_dir(server)
+            .status()
+            .expect("a shell to stand in for the server's");
+        return status.code().unwrap_or(1);
+    }
+
     match words.as_slice() {
         // test -f <path> && echo present || echo absent
         ["test", "-f", path, "&&", "echo", "present", "||", "echo", "absent"] => {

@@ -76,8 +76,16 @@ impl From<ssh::Error> for Error {
 #[derive(Debug, serde::Deserialize)]
 struct Request {
     operation: String,
-    file: PathBuf,
+    /// Absent for a delete, which has nothing to do with any file here.
+    #[serde(default)]
+    file: Option<PathBuf>,
     name: String,
+}
+
+impl Request {
+    fn file(&self) -> Result<&Path, Error> {
+        self.file.as_deref().ok_or_else(|| Error::BadRequest(format!("a {} names a file", self.operation)))
+    }
 }
 
 /// Where the vault lives on the far side.
@@ -146,6 +154,7 @@ pub fn handle(raw: &str) -> Result<String, Error> {
     match request.operation.as_str() {
         "push" => push(&destination, &request),
         "pull" => pull(&destination, &request),
+        "delete" => delete(&destination, &request),
         other => Err(Error::BadRequest(format!("unknown operation {other:?}"))),
     }
 }
@@ -177,12 +186,12 @@ fn check_name(name: &str) -> Result<(), Error> {
 /// under a temporary name first and are moved into place with `mv`, which is
 /// atomic within one filesystem.
 fn push(destination: &Destination, request: &Request) -> Result<String, Error> {
-    let size = std::fs::metadata(&request.file)
-        .map_err(|source| Error::Io { what: "cannot read the vault".to_owned(), source })?
-        .len();
+    let file = request.file()?;
+    let size =
+        std::fs::metadata(file).map_err(|source| Error::Io { what: "cannot read the vault".to_owned(), source })?.len();
 
     let staging = format!("{}.incoming", request.name);
-    ssh::scp(&local_path(&request.file)?, &destination.path_of(&staging), "uploading the vault")?;
+    ssh::scp(&local_path(file)?, &destination.path_of(&staging), "uploading the vault")?;
 
     ssh::ssh(
         &destination.host,
@@ -210,8 +219,23 @@ fn push(destination: &Destination, request: &Request) -> Result<String, Error> {
 
 /// Downloads the server's copy to where sefy asked for it.
 fn pull(destination: &Destination, request: &Request) -> Result<String, Error> {
-    // Asked about first, so "nothing has been pushed yet" is answered in those
-    // words rather than through whatever scp says about a missing file.
+    let file = request.file()?;
+    look_for(destination, request)?;
+
+    ssh::scp(&destination.path_of(&request.name), &local_path(file)?, "downloading the vault")?;
+
+    let size = std::fs::metadata(file).map(|data| data.len()).ok();
+    Ok(match size {
+        Some(bytes) => format!("fetched {:?} ({})", request.name, human(bytes)),
+        None => format!("fetched {:?}", request.name),
+    })
+}
+
+/// Whether the server holds a copy under that name at all.
+///
+/// Asked about first, so "nothing has been pushed yet" is answered in those
+/// words rather than through whatever scp says about a missing file.
+fn look_for(destination: &Destination, request: &Request) -> Result<(), Error> {
     let listing = ssh::ssh(
         &destination.host,
         &format!("test -f {}/{} && echo present || echo absent", destination.directory, request.name),
@@ -221,14 +245,41 @@ fn pull(destination: &Destination, request: &Request) -> Result<String, Error> {
     if listing.trim() != "present" {
         return Err(Error::NothingThere(request.name.clone()));
     }
+    Ok(())
+}
 
-    ssh::scp(&destination.path_of(&request.name), &local_path(&request.file)?, "downloading the vault")?;
+/// Overwrites the server's copy with noise and deletes it.
+///
+/// Where it is, as `sefy wipe` does here: `1<>` opens the file without
+/// truncating it, which `>` would, handing its blocks back before anything was
+/// written over them. A server without /dev/urandom, or one that will not have
+/// the file written to, still deletes it, and the answer says which it was.
+fn delete(destination: &Destination, request: &Request) -> Result<String, Error> {
+    look_for(destination, request)?;
 
-    let size = std::fs::metadata(&request.file).map(|data| data.len()).ok();
-    Ok(match size {
-        Some(bytes) => format!("fetched {:?} ({})", request.name, human(bytes)),
-        None => format!("fetched {:?}", request.name),
+    let how = ssh::ssh(
+        &destination.host,
+        &overwrite_and_remove(&format!("{}/{}", destination.directory, request.name)),
+        "deleting the vault",
+    )?;
+
+    Ok(match how.trim() {
+        "overwritten" => format!("overwrote and deleted {:?} on the server", request.name),
+        _ => format!("deleted {:?} on the server; it could not be overwritten first", request.name),
     })
+}
+
+/// The remote command behind [`delete`].
+///
+/// Handed to `sh` by name: the login shell over there may be one that spells
+/// variables another way. The `.incoming` file is what an interrupted push
+/// leaves, and is a copy of the vault as much as the vault is.
+fn overwrite_and_remove(path: &str) -> String {
+    format!(
+        "sh -c 'f={path}; \
+         n=$(($(wc -c < \"$f\"))) && head -c \"$n\" /dev/urandom 1<> \"$f\" && sync && how=overwritten || how=deleted; \
+         rm -f -- \"$f\" \"$f.incoming\" && echo $how'"
+    )
 }
 
 /// The local side of an scp argument.

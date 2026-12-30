@@ -31,8 +31,8 @@ $ sefy plugin list
 broken  ?         unusable: it refused to describe itself
 ftp     0.2.1     push
 future  9.0.0     unusable: it speaks protocol 99 and this build speaks 1
-github  0.23.0    pull, push
-sftp    0.23.0    pull, push
+github  0.23.0    delete, pull, push
+sftp    0.23.0    delete, pull, push
 ```
 
 Three columns: the plugin's name, its version, and either the operations it
@@ -93,7 +93,8 @@ shell script, a Python file. It answers two invocations.
   "name": "github",
   "version": "0.7.0",
   "description": "Keeps a vault in a git repository",
-  "operations": ["push", "pull"]
+  "operations": ["push", "pull"],
+  "delete": { "leaves": "every version pushed so far, in the repository's history" }
 }
 ```
 
@@ -103,7 +104,10 @@ shell script, a Python file. It answers two invocations.
 | `name` | Short name, shown in `plugin list`. |
 | `version` | The plugin's own version, for diagnosis. |
 | `description` | Optional single line. |
-| `operations` | Some of `push`, `pull`. Declaring none makes it unusable. |
+| `operations` | Some of `push`, `pull`. |
+| `delete` | Optional. Present, even as `{}`, it says the plugin can delete the copy it holds. `leaves` ends the sentence "What a delete leaves there:", which [`wipe --remote`](/sefy/reference/wipe/#the-remote-copy-too) prints before it asks. |
+
+A manifest that offers nothing at all makes the plugin unusable.
 
 **`run`** reads a request as JSON on stdin and prints a report on stdout:
 
@@ -114,8 +118,8 @@ $ echo '{"operation":"push","file":"/tmp/vault.bin","name":"vault"}' | sefy-plug
 
 | Request field | Meaning |
 | --- | --- |
-| `operation` | `push` — upload the file at `file`. `pull` — download the remote copy *to* `file`. |
-| `file` | Local path of the sealed vault. Read it to push; write it to pull. |
+| `operation` | `push` — upload the file at `file`. `pull` — download the remote copy *to* `file`. `delete` — delete the remote copy. |
+| `file` | Local path of the sealed vault. Read it to push; write it to pull. A `delete` has none. |
 | `name` | What the remote copy should be called. |
 
 The report may carry a `message` to show the user, or an `error` to report
@@ -135,6 +139,11 @@ sefy refuses an operation a plugin did not declare, rather than running it and
 interpreting whatever comes back. A transport that can only publish says
 `["push"]`, and asking it to pull fails with that reason instead of an error
 message written for somebody else's tool.
+
+`delete` is a field of its own and not one more word in that list because a
+sefy older than 0.24.0 refuses a manifest with an operation it does not know,
+and passes over a field it does not know. A plugin that learns to delete goes on
+pushing for everyone who has not updated.
 
 ### What sefy will not print back
 
