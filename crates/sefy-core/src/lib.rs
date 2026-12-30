@@ -37,6 +37,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod address;
 #[cfg(feature = "agent")]
 pub mod agent;
 pub mod audit;
@@ -63,7 +64,7 @@ pub mod time;
 pub mod vault;
 pub mod wipe;
 
-pub use audit::{Due, Old, Place, Report, Unreadable, Weak, audit};
+pub use audit::{Due, Insecure, Old, Place, Report, Unreadable, Weak, audit};
 pub use error::{Error, Result};
 pub use exchange::{
     EXPORT_VERSION, Export, ExportField, ExportItem, ExportReport, ExportStamp, ExportVersion, Exported, Format,

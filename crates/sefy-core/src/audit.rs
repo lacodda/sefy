@@ -1,6 +1,6 @@
 //! What in a vault deserves a second look: passwords that are weak, reused or
-//! unchanged for years, secrets kept twice, and records past or near the day
-//! they stop working.
+//! unchanged for years, secrets kept twice, sites that take them unencrypted,
+//! and records past or near the day they stop working.
 //!
 //! Everything is worked out on this machine from what the vault already
 //! holds. Nothing is looked up anywhere — not a breach list, not a hash
@@ -12,6 +12,7 @@
 //! made zxcvbn think little of it, since "a date is easy to guess" is already
 //! a fact about what the password contains.
 
+use crate::address;
 use crate::error::Result;
 use crate::expiry::{self, Expiry, Stated};
 use crate::history::Version;
@@ -68,6 +69,16 @@ pub struct Old {
     pub since: i64,
 }
 
+/// An address that takes what is typed there unencrypted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Insecure {
+    /// The record, and the field the address is in.
+    pub place: Place,
+    /// The host it leads to, and nothing else of it: the rest of an address
+    /// can carry a name or a key.
+    pub host: String,
+}
+
 /// A record past, or near, the last day it works.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Due {
@@ -95,6 +106,8 @@ pub struct Report {
     pub passwords: usize,
     /// Records that state a date they stop working.
     pub dated: usize,
+    /// Web addresses beside a secret.
+    pub addresses: usize,
     /// Items of a kind this build does not know, which it could not look
     /// into.
     pub unknown: usize,
@@ -107,6 +120,8 @@ pub struct Report {
     pub duplicated: Vec<Vec<Place>>,
     /// Passwords unchanged for over [`OLD_AFTER_DAYS`], oldest first.
     pub old: Vec<Old>,
+    /// Addresses a secret goes to unencrypted.
+    pub insecure: Vec<Insecure>,
     /// Records past their last day, longest gone first.
     pub expired: Vec<Due>,
     /// Records with no more than [`expiry::SOON_DAYS`] left, soonest first.
@@ -118,12 +133,14 @@ pub struct Report {
 impl Report {
     /// How many things the report asks to be looked at: one per weak or old
     /// password, one per shared secret however many items share it, one per
-    /// record that is due or whose date cannot be read.
+    /// address without encryption, one per record that is due or whose date
+    /// cannot be read.
     pub fn findings(&self) -> usize {
         self.weak.len()
             + self.reused.len()
             + self.duplicated.len()
             + self.old.len()
+            + self.insecure.len()
             + self.expired.len()
             + self.expiring.len()
             + self.unreadable.len()
@@ -188,6 +205,17 @@ pub fn audit(vault: &Vault, now: i64) -> Result<Report> {
                     issued.entry(digest(&field.name, &field.value)).or_default().push(place(&field.name))
                 }
                 AuditAs::Nothing => {}
+            }
+        }
+
+        // An address is worth a look for what is sent to it: with no secret
+        // in the record there is nothing to overhear.
+        if fields.iter().any(|field| field.secret && !field.value.is_empty()) {
+            for field in fields.iter().filter(|field| !field.secret && address::is_address_field(&field.name)) {
+                report.addresses += usize::from(address::is_web(&field.value));
+                if let Some(host) = address::in_the_clear(&field.value) {
+                    report.insecure.push(Insecure { place: place(&field.name), host });
+                }
             }
         }
 

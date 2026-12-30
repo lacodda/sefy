@@ -1,12 +1,13 @@
 ---
 title: "audit"
-description: Find weak, reused and old passwords, secrets kept twice, and records past or near the day they stop working - offline, without showing a value.
+description: Find weak, reused and old passwords, secrets kept twice, addresses without encryption, and records past or near the day they stop working - offline, without showing a value.
 ---
 
 What in the vault deserves a second look: passwords that are easy to guess,
 shared between items or unchanged for years; a card, a token or a key kept in
-two items; records that have stopped working or are about to. Everything is
-worked out on this machine from the vault alone.
+two items; a site that takes them unencrypted; records that have stopped
+working or are about to. Everything is worked out on this machine from the vault
+alone.
 
 ## Usage
 
@@ -17,7 +18,7 @@ sefy audit
 ```console
 $ sefy audit
 Master password:
-looked at 5 passwords and 4 dates in 9 items
+looked at 5 passwords, 3 addresses and 4 dates in 9 items
 
 weak        3 passwords are easy to guess
             5  home       wifi       password  strength 1/4
@@ -35,6 +36,9 @@ duplicated  1 card, token or key is in more than one item, likely a leftover cop
 old         1 password has been unchanged for over a year
             4  bank       login      password  since 2023-07-01 (1200 days)
 
+insecure    1 address is not encrypted; try it with https and store that: sefy edit ID --set url=https://...
+            2  forum      login      url       http, to forum.example.com
+
 expired     1 record is past the last day it works
             9  deploy     api-token  expires   2026-09-30 (13 days ago)
 
@@ -42,7 +46,7 @@ expiring    2 records stop working within 30 days
             8  github     api-token  expires   2026-10-20 (in 7 days)
             6  visa       card       expires   2026-10 (in 18 days)
 
-error: 9 findings
+error: 10 findings
 ```
 
 Each line is an item by id and title, the field the finding is about, and what
@@ -57,6 +61,7 @@ that holds it beneath.
 | `reused` | The same password in more than one item. One site leaking it opens the others. |
 | `duplicated` | The same card number, token, private key, account or one-time password key in more than one item - almost always an old item left behind when a new one was added. |
 | `old` | A password that has had its value for over a year. |
+| `insecure` | An `http://` address beside a secret: what is typed there can be read on the way. |
 | `expired` | A record past the last day it works. |
 | `expiring` | A record with 30 days or fewer left. |
 | `unreadable` | An `expires` value sefy cannot count from, such as one another tool wrote. |
@@ -77,6 +82,21 @@ say what that is.
   sharing a CVV is chance.
 
 Notes and files are not looked into.
+
+## Which addresses are insecure
+
+A record's `url`, and any further one an import numbered (`url-2`), when it
+starts with `http://` and the record holds a secret. Only the host is named: the
+rest of an address can carry a name or a key.
+
+An address on your own network is left alone, since a router or a printer rarely
+has a certificate: `localhost`, the private ranges (`10.x`, `172.16.x` to
+`172.31.x`, `192.168.x`, and their IPv6 kin), a name with no dot in it, and names
+ending in `.local`, `.lan`, `.internal` or `.home.arpa`.
+
+The audit does not try whether the site answers over `https`: it never opens an
+address. Most do; when one does not, that is worth knowing about the password it
+is given.
 
 ## How old is a password
 
@@ -123,7 +143,7 @@ Dates are counted in whole days, UTC, like every date sefy keeps.
 
 ## Nothing leaves this machine
 
-The audit never looks anything up. It does not check passwords against a list of
+The audit never looks anything up. It does not open an address or check passwords against a list of
 breached ones, not even by sending part of a hash: a feature that phoned out
 would be the first thing about sefy to put a vault's contents, in any form, on a
 network.
@@ -143,7 +163,8 @@ sefy audit > /dev/null || notify-send "sefy: something to look at"
 
 ## Related
 
-- [`gen`](/sefy/reference/gen/) - a password that is neither weak nor anyone else's
-- [`edit`](/sefy/reference/edit/) - put the new one in with `--set-secret password`
+- [`gen`](/sefy/reference/gen/) - a password that is neither weak nor anyone
+  else's; `--into` puts it straight into the record
+- [`edit`](/sefy/reference/edit/) - put in one you already have, with `--set-secret password`
 - [`history`](/sefy/reference/history/) - the versions a password's age is read from
 - [`status`](/sefy/reference/status/) - what and where the vault is, without its contents

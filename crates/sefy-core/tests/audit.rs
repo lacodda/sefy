@@ -300,7 +300,46 @@ fn a_clean_vault_reports_nothing_and_counts_what_it_looked_at() {
     assert_eq!(report.findings(), 0, "{report:?}");
     assert_eq!(report.items, 2);
     assert_eq!(report.passwords, 1);
+    assert_eq!(report.addresses, 1);
     assert_eq!(report.dated, 0);
+}
+
+#[test]
+fn a_secret_that_goes_out_unencrypted_is_named_by_the_host_it_goes_to() {
+    let fixture = fixture();
+    let mut vault = Vault::create(&fixture.path, PASSWORD).unwrap();
+    let at = |title: &str, kind: ItemKind, secret: Option<&str>, addresses: &[&str]| {
+        let mut fields: Vec<Field> =
+            secret.map(|name| Field::secret(name, format!("{STRONG}{title}"))).into_iter().collect();
+        for (index, address) in addresses.iter().enumerate() {
+            let name = if index == 0 { "url".to_owned() } else { format!("url-{}", index + 1) };
+            fields.push(Field::public(name, *address));
+        }
+        record(title, kind, fields)
+    };
+    vault
+        .add(at(
+            "forum",
+            ItemKind::Login,
+            Some("password"),
+            &["https://forum.example.com", "http://old.forum.example.com/sign-in?key=in-the-address"],
+        ))
+        .unwrap();
+    vault.add(at("ci", ItemKind::ApiToken, Some("token"), &["http://ci.example.com"])).unwrap();
+    vault.add(at("router", ItemKind::Login, Some("password"), &["http://192.168.1.1/"])).unwrap();
+    // Nothing secret goes there: there is nothing to overhear.
+    vault.add(at("reading", ItemKind::Login, None, &["http://blog.example.com"])).unwrap();
+
+    let report = audit(&vault, now()).unwrap();
+    let found: Vec<(&str, &str, &str)> = report
+        .insecure
+        .iter()
+        .map(|insecure| (insecure.place.title.as_str(), insecure.place.field.as_str(), insecure.host.as_str()))
+        .collect();
+    assert_eq!(found, [("forum", "url-2", "old.forum.example.com"), ("ci", "url", "ci.example.com")]);
+    assert_eq!(report.addresses, 4);
+    assert_eq!(report.findings(), 2, "{report:?}");
+    assert!(!format!("{report:?}").contains("in-the-address"));
 }
 
 #[test]
