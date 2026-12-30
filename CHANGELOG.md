@@ -19,6 +19,56 @@ Any change that would break an existing file gets its own "Breaking Changes"
 section here, with the migration path or a plain statement that there is none.
 This paragraph survives regenerating the file.
 
+## [0.24.0] - 2026-12-30
+
+Coming from 1Password or Proton Pass with everything, changing a password in one
+command, and an end that reaches the remote copy too.
+
+**`import` reads 1Password's `.1pux` and Proton Pass's export** (ADR-0017). Both are
+archives with every kind of item, extra fields and attachments, where the CSV they were
+read from before held logins alone. 1Password's previous passwords become versions in
+an item's history. The archive is read in memory: nothing of it is unpacked to disk. An
+error in a JSON file names the place in it and no longer quotes the value found there,
+which could be a password.
+
+**`gen --into ITEM`** puts a new password in place of the one an item has. The old one
+goes to the item's history, and the answer says the command that brings it back.
+`--field` picks another secret field.
+
+**`edit --secret-env NAME=VAR`** takes a secret from the environment, as `add` does: a
+script can change one without a terminal and without the value in a process listing.
+
+**`audit` names logins kept with an `http://` address.** Addresses that never leave
+your own network are left alone, and only the host is printed.
+
+**`wipe --remote`** deletes the copy a transport holds along with the vault (ADR-0018).
+That copy is fetched first and has to open with this vault's password; what it holds
+that this vault does not, and what a delete leaves behind in that kind of place, is
+said before the name is asked for. If it cannot be deleted, nothing is wiped. The
+transports learned to delete in a way an older sefy passes over, so either can be
+updated first.
+
+**The window keeps a failed sync until it is read.** One that failed while the Sync
+screen was elsewhere left no trace. Now the screen says it on coming back, with when
+and why, until it is dismissed or another one starts.
+
+**An operating system's error is printed once.** It came out twice, as in `cannot read
+notes.bak: No such file: No such file`.
+
+**Dependencies.** The week's updates, among them Tauri 2.13.1 and a replacement for a
+yanked crate. The docs site takes css-what 8 and domutils 4 ahead of the packages that
+ask for them, which closes nine advisories in its build tooling.
+
+### Breaking Changes
+
+**Vault files: none.** The file format is still version 1 and the database schema is
+unchanged at 5. The plugin protocol is still version 1.
+
+For code built on `sefy-core`: `Error::Io` carries what went wrong as `cause` instead of
+`source`, since its message already says it; `plugin::Request::file` is an `Option`,
+and a request is only written, not read; `plugin::Manifest` and `audit::Report` have
+new fields.
+
 ## [0.23.0] - 2026-12-11
 
 The repository on the line's standard, and a release that proves what it put out.
