@@ -42,7 +42,7 @@ zxcvbn = { version = "3", default-features = false }
 # covers its format whole - escaping, quoting, multi-line cells - which is
 # exactly the part a hand-written reader gets wrong.
 csv = "1"
-quick-xml = "0.42"
+quick-xml = "0.43"
 # KeePass stores attachments gzip-compressed inside its XML. Default features:
 # the pure-Rust miniz_oxide backend, already in the lock file through the PNG
 # decoder the icon test uses.
@@ -74,7 +74,7 @@ console = { version = "0.16", default-features = false }
 # Draws an otpauth URI as a QR code for a phone to scan. No dependencies of its
 # own; the terminal rendering around it is sefy's.
 qrcodegen = "1.8"
-rpassword = "7"
+rpassword = "8"
 tempfile = "3"
 
 [profile.release]
