@@ -462,7 +462,7 @@ line two</Value></String>
 fn a_keepass_export_comes_in_with_groups_as_tags_and_the_bin_left_behind() {
     let fixture = fixture();
     let mut vault = empty_vault(&fixture);
-    let report = exchange::import(&mut vault, &keepass_fixture()).unwrap();
+    let report = exchange::import(&mut vault, keepass_fixture()).unwrap();
 
     assert_eq!(report.format, Format::KeePass);
     assert_eq!(count(&report, ItemKind::Login), 3);
@@ -488,7 +488,7 @@ fn a_keepass_export_comes_in_with_groups_as_tags_and_the_bin_left_behind() {
 fn a_keepass_entrys_strings_land_in_the_fields_they_mean() {
     let fixture = fixture();
     let mut vault = empty_vault(&fixture);
-    let report = exchange::import(&mut vault, &keepass_fixture()).unwrap();
+    let report = exchange::import(&mut vault, keepass_fixture()).unwrap();
 
     let mail = payload_of(&vault, "mail");
     assert_eq!(field(&mail, "login"), Some(("someone".to_owned(), false)));
@@ -523,7 +523,7 @@ fn a_keepass_entrys_strings_land_in_the_fields_they_mean() {
 fn keepass_attachments_become_files_and_a_lone_one_keeps_its_entry() {
     let fixture = fixture();
     let mut vault = empty_vault(&fixture);
-    let report = exchange::import(&mut vault, &keepass_fixture()).unwrap();
+    let report = exchange::import(&mut vault, keepass_fixture()).unwrap();
 
     // Beside a login: a file of its own, said so, with the entry's tags.
     assert_eq!(notice(&report, "shop").outcome, Outcome::Reshaped);
@@ -546,7 +546,7 @@ fn keepass_attachments_become_files_and_a_lone_one_keeps_its_entry() {
     );
 
     // A second import recognises the attachments as well as the entries.
-    let again = exchange::import(&mut vault, &keepass_fixture()).unwrap();
+    let again = exchange::import(&mut vault, keepass_fixture()).unwrap();
     assert_eq!(again.added_total(), 0);
     assert_eq!(again.skipped, 6);
 }
@@ -555,7 +555,7 @@ fn keepass_attachments_become_files_and_a_lone_one_keeps_its_entry() {
 fn a_keepass_entrys_history_arrives_as_its_versions() {
     let fixture = fixture();
     let mut vault = empty_vault(&fixture);
-    let report = exchange::import(&mut vault, &keepass_fixture()).unwrap();
+    let report = exchange::import(&mut vault, keepass_fixture()).unwrap();
     assert_eq!(report.versions, 2);
 
     let mail = vault.resolve("mail").unwrap().id;
@@ -686,13 +686,13 @@ fn a_date_goes_to_keepass_as_its_own_expiry_and_comes_back_from_it() {
                    <String><Key>Password</Key><Value>synthetic</Value></String>";
     let destination = fixture();
     let mut vault = empty_vault(&destination);
-    exchange::import(&mut vault, &keepass_entry_expiring(strings, true, "2027-02-01T00:00:00Z")).unwrap();
+    exchange::import(&mut vault, keepass_entry_expiring(strings, true, "2027-02-01T00:00:00Z")).unwrap();
     assert_eq!(field(&payload_of(&vault, "ci"), "expires"), Some(("2027-01-31".to_owned(), false)));
 
     // Turned off, the time KeePass still writes means nothing.
     let other = fixture();
     let mut vault = empty_vault(&other);
-    exchange::import(&mut vault, &keepass_entry_expiring(strings, false, "2027-02-01T00:00:00Z")).unwrap();
+    exchange::import(&mut vault, keepass_entry_expiring(strings, false, "2027-02-01T00:00:00Z")).unwrap();
     assert_eq!(field(&payload_of(&vault, "ci"), "expires"), None);
 
     // A string of sefy's own says it more exactly, and wins.
@@ -701,7 +701,7 @@ fn a_date_goes_to_keepass_as_its_own_expiry_and_comes_back_from_it() {
                 <String><Key>expires</Key><Value>2029-03</Value></String>";
     let third = fixture();
     let mut vault = empty_vault(&third);
-    exchange::import(&mut vault, &keepass_entry_expiring(both, true, "2029-04-01T00:00:00Z")).unwrap();
+    exchange::import(&mut vault, keepass_entry_expiring(both, true, "2029-04-01T00:00:00Z")).unwrap();
     assert_eq!(field(&payload_of(&vault, "ci"), "expires"), Some(("2029-03".to_owned(), false)));
     // And the entry's own expiry does not arrive beside it as a second date.
     assert_eq!(field(&payload_of(&vault, "ci"), "expires-2"), None);
@@ -714,7 +714,7 @@ fn a_date_another_tool_wrote_its_own_way_is_stored_the_way_sefy_keeps_one() {
                    <String><Key>expires</Key><Value>05/31</Value></String>";
     let first = fixture();
     let mut vault = empty_vault(&first);
-    exchange::import(&mut vault, &keepass_entry_expiring(strings, false, "2000-01-01T00:00:00Z")).unwrap();
+    exchange::import(&mut vault, keepass_entry_expiring(strings, false, "2000-01-01T00:00:00Z")).unwrap();
     assert_eq!(field(&payload_of(&vault, "card"), "expires"), Some(("2031-05".to_owned(), false)));
 
     // One that is not a date is kept as it came, for the audit to name.
@@ -723,7 +723,7 @@ fn a_date_another_tool_wrote_its_own_way_is_stored_the_way_sefy_keeps_one() {
                    <String><Key>expires</Key><Value>never</Value></String>";
     let other = fixture();
     let mut vault = empty_vault(&other);
-    exchange::import(&mut vault, &keepass_entry_expiring(strings, false, "2000-01-01T00:00:00Z")).unwrap();
+    exchange::import(&mut vault, keepass_entry_expiring(strings, false, "2000-01-01T00:00:00Z")).unwrap();
     assert_eq!(field(&payload_of(&vault, "odd"), "expires").unwrap().0, "never");
 }
 
