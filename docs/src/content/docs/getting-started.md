@@ -129,8 +129,8 @@ sefy add note "journal" --editor
 ```
 
 Coming from another password manager or a browser, bring everything at once:
-`sefy import` reads what KeePass, Bitwarden, Chrome, Firefox and Safari
-export, and [Moving between password managers](/sefy/guides/password-managers/)
+`sefy import` reads what 1Password, Bitwarden, Proton Pass, KeePass, Chrome,
+Firefox and Safari export, and [Moving between password managers](/sefy/guides/password-managers/)
 walks through each.
 
 ## Get things out
@@ -213,7 +213,7 @@ sefy run -e GITHUB_TOKEN=github -- ./release.sh
 - [The desktop app](/sefy/guides/desktop-app/) - the same vault in a window,
   and quick search from anywhere on the screen.
 - [Moving between password managers](/sefy/guides/password-managers/) —
-  arriving from KeePass, Bitwarden or a browser, and leaving again.
+  arriving from another manager or a browser, and leaving again.
 - [Moving a vault between machines](/sefy/guides/moving-a-vault/) — copying it,
   syncing services, and what to do when two copies drifted apart.
 - [Keeping ssh keys in a vault](/sefy/guides/ssh-keys/) — keys and passphrases

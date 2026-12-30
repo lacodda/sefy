@@ -14,14 +14,20 @@
 //! across as it was. The whole file is read and checked first, so a broken
 //! entry halfway down cannot leave a half-imported vault behind.
 
+mod archive;
 mod bitwarden;
 mod csv;
 mod keepass;
+mod onepassword;
+mod parts;
+mod protonpass;
 mod sefy;
 mod xml;
 
 pub use sefy::{EXPORT_VERSION, Export, ExportField, ExportItem, ExportStamp, ExportVersion};
 
+use self::archive::Archive;
+use crate::address;
 use crate::db::{self, Stamp};
 use crate::error::{Error, Result};
 use crate::expiry;
@@ -40,6 +46,10 @@ pub enum Format {
     KeePass,
     /// The unencrypted JSON Bitwarden writes when exporting a vault.
     Bitwarden,
+    /// The archive 1Password exports an account into, a `.1pux`.
+    OnePassword,
+    /// The archive Proton Pass exports into, or the JSON inside it.
+    ProtonPass,
     /// Rows of passwords under a header, as browsers and password managers
     /// write them.
     Csv,
@@ -52,6 +62,8 @@ impl Format {
             Self::Sefy => "a sefy export",
             Self::KeePass => "a KeePass XML export",
             Self::Bitwarden => "a Bitwarden JSON export",
+            Self::OnePassword => "a 1Password export",
+            Self::ProtonPass => "a Proton Pass export",
             Self::Csv => "a CSV of passwords",
         }
     }
@@ -94,31 +106,13 @@ impl Target {
 /// Tells which format a file is in, from its contents alone.
 ///
 /// The file says unambiguously what it is: sefy's JSON names itself, Bitwarden's
-/// carries `items` beside `encrypted` or `folders`, KeePass's XML has a
-/// `KeePassFile` root, and anything else is taken for a CSV and has to prove it
-/// with a header naming a password, a login or an address.
-pub fn detect(text: &str) -> Result<Format> {
-    let body = body(text);
-    match body.as_bytes().first() {
-        Some(b'{') => {
-            let value: serde_json::Value = serde_json::from_str(body)
-                .map_err(|error| Error::UnreadableImport { format: "a JSON file", reason: error.to_string() })?;
-            let object = value.as_object().ok_or(Error::UnrecognizedImport)?;
-            if object.contains_key("sefy_export") {
-                Ok(Format::Sefy)
-            } else if object.contains_key("encKeyValidation_DO_NOT_EDIT")
-                || (object.contains_key("items")
-                    && ["encrypted", "folders", "collections"].iter().any(|key| object.contains_key(*key)))
-            {
-                Ok(Format::Bitwarden)
-            } else {
-                Err(Error::UnrecognizedImport)
-            }
-        }
-        Some(b'<') if body.contains("<KeePassFile") => Ok(Format::KeePass),
-        Some(b'<') | None => Err(Error::UnrecognizedImport),
-        Some(_) => Ok(Format::Csv),
-    }
+/// carries `items` beside `encrypted` or `folders`, 1Password's an account with
+/// vaults and Proton Pass's vaults by their ids - either of those two packed in
+/// a ZIP or on its own - KeePass's XML has a `KeePassFile` root, and anything
+/// else is taken for a CSV and has to prove it with a header naming a password,
+/// a login or an address.
+pub fn detect(file: impl AsRef<[u8]>) -> Result<Format> {
+    Ok(opened(file.as_ref())?.0)
 }
 
 /// Adds what a file holds to a vault, whichever format it is in.
@@ -130,22 +124,106 @@ pub fn detect(text: &str) -> Result<Format> {
 /// because the file may well be older than what is here.
 ///
 /// Identity comes from the source where the source has one — sefy's own, a
-/// KeePass entry's UUID, a Bitwarden item's id, Firefox's guid. An entry
-/// without one is always added: there is nothing to recognise it by, and
-/// guessing from titles would silently collapse two accounts that share a name.
+/// KeePass entry's UUID, a Bitwarden item's id, a 1Password or Proton Pass
+/// item's id within its vault, Firefox's guid. An entry without one is always
+/// added: there is nothing to recognise it by, and guessing from titles would
+/// silently collapse two accounts that share a name.
 ///
 /// Earlier contents the source kept come in as the item's history, so a
 /// password changed last spring is one `restore` away here too.
-pub fn import(vault: &mut Vault, text: &str) -> Result<ImportReport> {
-    let format = detect(text)?;
-    let body = body(text);
+pub fn import(vault: &mut Vault, file: impl AsRef<[u8]>) -> Result<ImportReport> {
+    let (format, contents) = opened(file.as_ref())?;
+    let (text, archive) = match contents {
+        Contents::Text(text) => (Zeroizing::new(text.to_owned()), None),
+        Contents::Packed(text, archive) => (text, Some(archive)),
+    };
+    let body = body(&text);
     let reading = match format {
         Format::Sefy => sefy::read(body)?,
         Format::KeePass => keepass::read(body)?,
         Format::Bitwarden => bitwarden::read(body)?,
+        Format::OnePassword => onepassword::read(body, archive)?,
+        Format::ProtonPass => protonpass::read(body, archive)?,
         Format::Csv => csv::read(body)?,
     };
     apply(vault, format, reading)
+}
+
+/// What there is to read in a file: its text, or the text packed in it with
+/// the archive its attachments are in.
+enum Contents<'a> {
+    Text(&'a str),
+    Packed(Zeroizing<String>, Archive<'a>),
+}
+
+/// Opens a file as far as knowing what it is.
+fn opened(file: &[u8]) -> Result<(Format, Contents<'_>)> {
+    if !Archive::looks_like(file) {
+        let text = std::str::from_utf8(file).map_err(|_| Error::ImportNotText)?;
+        return Ok((detect_text(text)?, Contents::Text(text)));
+    }
+    let mut archive = Archive::open(file)?;
+    if archive.find(|name| is_named(name, "data.pgp")).is_some() {
+        return Err(protonpass::sealed());
+    }
+    let data = archive
+        .find(|name| is_named(name, "export.data") || is_named(name, "data.json"))
+        .ok_or(Error::UnrecognizedImport)?;
+    let text = archive.read_text(&data)?;
+    match detect_text(&text)? {
+        format @ (Format::OnePassword | Format::ProtonPass) => Ok((format, Contents::Packed(text, archive))),
+        _ => Err(Error::UnrecognizedImport),
+    }
+}
+
+/// Whether a path in an archive leads to a file of this name, in whatever
+/// folder.
+fn is_named(path: &str, name: &str) -> bool {
+    path.rsplit(['/', '\\']).next() == Some(name)
+}
+
+fn detect_text(text: &str) -> Result<Format> {
+    let body = body(text);
+    match body.as_bytes().first() {
+        Some(b'{') => {
+            let value: serde_json::Value = serde_json::from_str(body)
+                .map_err(|error| Error::UnreadableImport { format: "a JSON file", reason: json_reason(&error) })?;
+            let object = value.as_object().ok_or(Error::UnrecognizedImport)?;
+            if object.contains_key("sefy_export") {
+                Ok(Format::Sefy)
+            } else if object.contains_key("encKeyValidation_DO_NOT_EDIT")
+                || (object.contains_key("items")
+                    && ["encrypted", "folders", "collections"].iter().any(|key| object.contains_key(*key)))
+            {
+                Ok(Format::Bitwarden)
+            } else if object
+                .get("accounts")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|accounts| accounts.iter().any(|account| account.get("vaults").is_some()))
+            {
+                Ok(Format::OnePassword)
+            } else if object.get("vaults").is_some_and(serde_json::Value::is_object) {
+                Ok(Format::ProtonPass)
+            } else {
+                Err(Error::UnrecognizedImport)
+            }
+        }
+        Some(b'<') if body.contains("<KeePassFile") => Ok(Format::KeePass),
+        Some(b'<') | None => Err(Error::UnrecognizedImport),
+        Some(b'-') if body.starts_with("-----BEGIN PGP MESSAGE-----") => Err(protonpass::sealed()),
+        Some(_) => Ok(Format::Csv),
+    }
+}
+
+/// What a JSON parser made of a file, without the value it stumbled on: "invalid
+/// type: string" goes on to quote the string, and in these files that is a
+/// password as easily as not.
+fn json_reason(error: &serde_json::Error) -> String {
+    let said = error.to_string();
+    match said.rsplit_once(", expected ") {
+        Some((_, expected)) if error.is_data() => format!("expected {expected}"),
+        _ => said,
+    }
 }
 
 /// Writes a vault's contents out in the chosen format.
@@ -281,6 +359,86 @@ impl Reading {
     pub fn push(&mut self, mut entry: Entry) {
         entry.notices.append(&mut self.pending);
         self.entries.push(entry);
+    }
+}
+
+impl Reading {
+    /// Adds an attachment as a file item of its own, beside the entry it came
+    /// with.
+    ///
+    /// `key` is what tells it from the entry's other attachments. Its identity
+    /// is worked out from the entry's, so importing the same file again
+    /// recognises the attachment as well as the entry.
+    pub fn attach(&mut self, owner: &Owner<'_>, key: &str, filename: String, bytes: Vec<u8>) {
+        let title = owner.title;
+        self.notice(title, Outcome::Reshaped, format!("its attachment {filename:?} is a file item of its own"));
+        let uuid = owner.uuid.map(|uuid| db::derived_uuid(&format!("sefy: attachment {key} of {uuid}")));
+        let item = NewItem::new(format!("{title} - {filename}"), Payload::File { filename, bytes });
+        self.push(Entry {
+            created_at: owner.created_at,
+            updated_at: owner.updated_at,
+            ..Entry::new(uuid, item.with_tags(owner.tags.to_vec()))
+        });
+    }
+}
+
+/// What an attachment takes from the entry it came with.
+pub(crate) struct Owner<'a> {
+    pub title: &'a str,
+    pub uuid: Option<&'a str>,
+    pub tags: &'a [String],
+    pub created_at: Option<i64>,
+    pub updated_at: Option<i64>,
+}
+
+/// A value that stood in one field of an item until it was replaced.
+pub(crate) struct Replaced {
+    /// When it stopped being the current one.
+    pub until: i64,
+    /// The field it was in.
+    pub field: String,
+    pub value: String,
+}
+
+/// An item's earlier contents, rebuilt from the values a source kept.
+///
+/// These tools keep old values, not old states. Walking back from the current
+/// contents and putting each old value back gives the state before every
+/// change; each is dated by the change that ended the one before it, the oldest
+/// by the item's creation.
+pub(crate) fn rewound(current: &Payload, mut replaced: Vec<Replaced>, created: Option<i64>) -> Vec<(i64, Payload)> {
+    let Payload::Fields { kind, fields } = current else {
+        return Vec::new();
+    };
+    // Newest first, the way the walk back goes.
+    replaced.sort_by_key(|old| std::cmp::Reverse(old.until));
+
+    let since: Vec<i64> = replaced.iter().skip(1).map(|old| old.until).chain([created.unwrap_or(0)]).collect();
+    let mut state = fields.clone();
+    let mut versions = Vec::with_capacity(replaced.len());
+    for (old, since) in replaced.into_iter().zip(since) {
+        match state.iter_mut().find(|field| field.name == old.field) {
+            Some(field) => field.value = old.value,
+            None => state.push(Field::secret(old.field, old.value)),
+        }
+        versions.push((since, Payload::Fields { kind: kind.clone(), fields: state.clone() }));
+    }
+    versions.reverse();
+    versions
+}
+
+/// Says that some of an item's old values belong to no field it has.
+pub(crate) fn unplaced(reading: &mut Reading, title: &str, count: usize) {
+    if count > 0 {
+        reading.notice(
+            title,
+            Outcome::InPart,
+            format!(
+                "{count} earlier value{} in its history belong{} to no field it has, left out",
+                if count == 1 { "" } else { "s" },
+                if count == 1 { "s" } else { "" }
+            ),
+        );
     }
 }
 
@@ -466,10 +624,11 @@ impl Record {
     /// Adds a field, unless its value is empty.
     ///
     /// A name already taken gets a number — `url-2` — rather than replacing
-    /// what is there: two values under one name are two values.
-    pub fn put(&mut self, name: &str, value: &str, secret: Option<bool>) {
+    /// what is there: two values under one name are two values. Returns the name
+    /// it was given.
+    pub fn put(&mut self, name: &str, value: &str, secret: Option<bool>) -> Option<String> {
         if value.trim().is_empty() {
-            return;
+            return None;
         }
         let name = match name.trim() {
             "" => "field",
@@ -497,7 +656,8 @@ impl Record {
             unique = format!("{name}-{counter}");
             counter += 1;
         }
-        self.fields.push(Field { name: unique, value, secret });
+        self.fields.push(Field { name: unique.clone(), value, secret });
+        Some(unique)
     }
 
     /// Adds a one-time password key, normalized the way `sefy otp --set` would
@@ -559,7 +719,7 @@ pub(crate) fn title_or(title: &str, url: &str, login: &str) -> String {
     if !title.is_empty() {
         return title.to_owned();
     }
-    let host = host_of(url);
+    let host = address::site(url);
     if !host.is_empty() {
         return host.to_owned();
     }
@@ -569,15 +729,20 @@ pub(crate) fn title_or(title: &str, url: &str, login: &str) -> String {
     }
 }
 
-/// The host part of an address: `accounts.example.com` out of
-/// `https://www.accounts.example.com:443/sign-in?next=/`.
-fn host_of(url: &str) -> &str {
-    let url = url.trim();
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host = authority.rsplit('@').next().unwrap_or("");
-    let host = host.split(':').next().unwrap_or("");
-    host.strip_prefix("www.").unwrap_or(host)
+/// `firstName` as `first name`, for a field written into a note.
+pub(crate) fn words(key: &str) -> String {
+    let mut words = String::with_capacity(key.len() + 4);
+    for character in key.chars() {
+        if character.is_uppercase() {
+            if !words.is_empty() {
+                words.push(' ');
+            }
+            words.extend(character.to_lowercase());
+        } else {
+            words.push(character);
+        }
+    }
+    words
 }
 
 /// The text past a byte-order mark and leading blank space.
@@ -626,6 +791,39 @@ mod tests {
             Format::KeePass
         );
         assert_eq!(detect("name,url,username,password\n").unwrap(), Format::Csv);
+        assert_eq!(detect(r#"{"accounts":[{"attrs":{},"vaults":[]}]}"#).unwrap(), Format::OnePassword);
+        assert_eq!(detect(r#"{"version":"1.31.0","vaults":{}}"#).unwrap(), Format::ProtonPass);
+    }
+
+    #[test]
+    fn bytes_that_are_no_text_and_no_archive_are_refused_by_name() {
+        assert!(matches!(detect([0xff, 0xfe, 0x00]), Err(Error::ImportNotText)));
+        assert!(matches!(detect(b"PK\x03\x04 and then nothing"), Err(Error::UnreadableImport { .. })));
+        assert!(matches!(detect("-----BEGIN PGP MESSAGE-----\n\nx"), Err(Error::SealedImport { .. })));
+    }
+
+    #[test]
+    fn a_broken_file_is_described_without_what_it_holds() {
+        #[derive(Debug, serde::Deserialize)]
+        struct Shape {
+            #[serde(rename = "at")]
+            _at: i64,
+        }
+        let error = serde_json::from_str::<Shape>(r#"{"at": "hunter2, expected hunter3"}"#).unwrap_err();
+        assert!(error.to_string().contains("hunter2"), "what this guards against: {error}");
+        let said = json_reason(&error);
+        assert!(!said.contains("hunter"), "{said}");
+        assert!(said.starts_with("expected i64 at line 1"), "{said}");
+        // A message with nothing to hide is given whole.
+        let error = serde_json::from_str::<Shape>("{}").unwrap_err();
+        assert!(json_reason(&error).starts_with("missing field `at`"));
+    }
+
+    #[test]
+    fn a_field_name_reads_as_words() {
+        assert_eq!(words("firstName"), "first name");
+        assert_eq!(words("ssn"), "ssn");
+        assert_eq!(words("passportNumber"), "passport number");
     }
 
     #[test]

@@ -357,7 +357,7 @@ fn export_fields(fields: Vec<Field>) -> Vec<ExportField> {
 pub(super) fn read(body: &str) -> Result<Reading> {
     let export: Export = serde_json::from_str(body).map_err(|error| Error::UnreadableImport {
         format: super::Format::Sefy.describe(),
-        reason: error.to_string(),
+        reason: super::json_reason(&error),
     })?;
     if export.version != EXPORT_VERSION {
         return Err(Error::UnsupportedExport(export.version));

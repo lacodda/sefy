@@ -11,7 +11,10 @@
 //! its hidden fields, as `passwordHistory`. They arrive as the item's earlier
 //! versions, each differing from the one after it in that one value.
 
-use super::{Entry, Lineage, Outcome, Reading, Record, UNREADABLE_TOTP, normalize_uuid, title_or};
+use super::{
+    Entry, Lineage, Outcome, Reading, Record, Replaced, UNREADABLE_TOTP, json_reason, normalize_uuid, rewound,
+    title_or, unplaced, words,
+};
 use crate::error::{Error, Result};
 use crate::expiry;
 use crate::model::{ItemKind, NewItem, Payload};
@@ -106,7 +109,7 @@ const FIELD_LINKED: u32 = 3;
 /// Reads a Bitwarden export into entries.
 pub(super) fn read(body: &str) -> Result<Reading> {
     let file: File = serde_json::from_str(body)
-        .map_err(|error| Error::UnreadableImport { format: FORMAT, reason: error.to_string() })?;
+        .map_err(|error| Error::UnreadableImport { format: FORMAT, reason: json_reason(&error) })?;
     if file.encrypted || file.key_check.is_some() {
         return Err(Error::SealedImport {
             format: "Bitwarden export",
@@ -300,16 +303,20 @@ fn finish(
     for field in custom {
         let name = field.name.as_deref().unwrap_or("");
         let value = field.value.as_deref().unwrap_or("");
-        match field.kind.unwrap_or(FIELD_TEXT) {
-            FIELD_HIDDEN => record.put(name, value, Some(true)),
-            FIELD_TEXT | FIELD_BOOLEAN => record.put(name, value, Some(false)),
-            FIELD_LINKED => reading.notice(
-                title,
-                Outcome::InPart,
-                format!("its linked field {name:?} is left out: it only points at another field"),
-            ),
-            _ => record.put(name, value, None),
-        }
+        let secret = match field.kind.unwrap_or(FIELD_TEXT) {
+            FIELD_HIDDEN => Some(true),
+            FIELD_TEXT | FIELD_BOOLEAN => Some(false),
+            FIELD_LINKED => {
+                reading.notice(
+                    title,
+                    Outcome::InPart,
+                    format!("its linked field {name:?} is left out: it only points at another field"),
+                );
+                continue;
+            }
+            _ => None,
+        };
+        record.put(name, value, secret);
     }
     if record.is_empty() { None } else { record.into_payload() }
 }
@@ -339,13 +346,9 @@ fn note(text: &str, custom: &[CustomField], title: &str, reading: &mut Reading) 
     Payload::Note { text }
 }
 
-/// The item's earlier contents, rebuilt from the values Bitwarden kept.
-///
-/// Bitwarden keeps old values, not old states: each entry says what a password
-/// — or a hidden field, written as `name: value` — was until a moment. Walking
-/// back from the current contents and putting each old value back gives the
-/// state before every change; each is dated by the change that ended the one
-/// before it, the oldest by the item's creation.
+/// The item's earlier contents, rebuilt from the values Bitwarden kept: each
+/// says what a password — or a hidden field, written as `name: value` — was
+/// until a moment.
 fn earlier(
     current: &Payload,
     history: &[PastPassword],
@@ -354,7 +357,7 @@ fn earlier(
     title: &str,
     reading: &mut Reading,
 ) -> Vec<(i64, Payload)> {
-    let Payload::Fields { kind, fields } = current else {
+    let Payload::Fields { fields, .. } = current else {
         return Vec::new();
     };
     let hidden: Vec<&str> = custom
@@ -362,51 +365,31 @@ fn earlier(
         .filter(|field| field.kind == Some(FIELD_HIDDEN))
         .filter_map(|field| field.name.as_deref())
         .collect();
+    let has_password = fields.iter().any(|field| field.name == "password");
 
-    let mut dated: Vec<(i64, &str)> = history
-        .iter()
-        .filter_map(|past| {
-            Some((past.last_used_date.as_deref().and_then(time::parse_rfc3339).unwrap_or(0), past.password.as_deref()?))
-        })
-        .collect();
-    // Newest first, the way the walk back goes.
-    dated.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
-
-    let mut state = fields.clone();
-    let mut versions: Vec<(i64, Payload)> = Vec::new();
-    let mut unplaced = 0;
-    for (index, (_, old)) in dated.iter().enumerate() {
-        let (name, value) =
+    let mut lost = 0;
+    let mut replaced = Vec::new();
+    for past in history {
+        let Some(old) = past.password.as_deref() else {
+            continue;
+        };
+        let (field, value) =
             match hidden.iter().find_map(|name| old.strip_prefix(&format!("{name}: ")).map(|value| (*name, value))) {
                 Some(hit) => hit,
-                None if state.iter().any(|field| field.name == "password") => ("password", *old),
+                None if has_password => ("password", old),
                 None => {
-                    unplaced += 1;
+                    lost += 1;
                     continue;
                 }
             };
-        match state.iter_mut().find(|field| field.name == name) {
-            Some(field) => field.value = value.to_owned(),
-            None => state.push(crate::model::Field::secret(name, value)),
-        }
-        // This state lasted from the change before it, or from the start.
-        let since =
-            dated.get(index + 1).map(|(at, _)| *at).or_else(|| created.and_then(time::parse_rfc3339)).unwrap_or(0);
-        versions.push((since, Payload::Fields { kind: kind.clone(), fields: state.clone() }));
+        replaced.push(Replaced {
+            until: past.last_used_date.as_deref().and_then(time::parse_rfc3339).unwrap_or(0),
+            field: field.to_owned(),
+            value: value.to_owned(),
+        });
     }
-    if unplaced > 0 {
-        reading.notice(
-            title,
-            Outcome::InPart,
-            format!(
-                "{unplaced} earlier value{} in its history belong{} to no field it has, left out",
-                if unplaced == 1 { "" } else { "s" },
-                if unplaced == 1 { "s" } else { "" }
-            ),
-        );
-    }
-    versions.reverse();
-    versions
+    unplaced(reading, title, lost);
+    rewound(current, replaced, created.and_then(time::parse_rfc3339))
 }
 
 /// A field of a type's object as text; empty when absent or null.
@@ -440,32 +423,9 @@ fn printed_expiry(card: &Map<String, Value>) -> String {
     }
 }
 
-/// `firstName` as `first name`, for a field written into a note.
-fn words(key: &str) -> String {
-    let mut words = String::with_capacity(key.len() + 4);
-    for character in key.chars() {
-        if character.is_uppercase() {
-            if !words.is_empty() {
-                words.push(' ');
-            }
-            words.extend(character.to_lowercase());
-        } else {
-            words.push(character);
-        }
-    }
-    words
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_field_name_reads_as_words() {
-        assert_eq!(words("firstName"), "first name");
-        assert_eq!(words("ssn"), "ssn");
-        assert_eq!(words("passportNumber"), "passport number");
-    }
 
     #[test]
     fn an_expiry_comes_out_as_printed() {

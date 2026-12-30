@@ -19,7 +19,7 @@
 
 use super::xml::{self, Element};
 use super::{
-    Entry, ExportReport, Exported, Lineage, Outcome, Reading, Record, UNREADABLE_TOTP, gather, title_or,
+    Entry, ExportReport, Exported, Lineage, Outcome, Owner, Reading, Record, UNREADABLE_TOTP, gather, title_or,
     uuid_from_bytes, uuid_to_bytes,
 };
 use crate::db;
@@ -275,19 +275,9 @@ fn read_entry(entry: &Element, path: &[String], in_bin: bool, context: &Context,
         None => {}
     }
 
+    let owner = Owner { title: &title, uuid: entry_uuid.as_deref(), tags: &tags, created_at, updated_at };
     for (filename, bytes) in attachments {
-        reading.notice(&title, Outcome::Reshaped, format!("its attachment {filename:?} is a file item of its own"));
-        // Derived from the entry and the name, so importing the same file
-        // again recognises the attachment as well as the entry.
-        let uuid =
-            entry_uuid.as_deref().map(|uuid| db::derived_uuid(&format!("sefy: attachment {filename} of {uuid}")));
-        let mut file = Entry::new(
-            uuid,
-            NewItem::new(format!("{title} - {filename}"), Payload::File { filename, bytes }).with_tags(tags.clone()),
-        );
-        file.created_at = created_at;
-        file.updated_at = updated_at;
-        reading.push(file);
+        reading.attach(&owner, &filename.clone(), filename, bytes);
     }
     Ok(())
 }

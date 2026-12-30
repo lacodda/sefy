@@ -47,6 +47,10 @@ quick-xml = "0.42"
 # the pure-Rust miniz_oxide backend, already in the lock file through the PNG
 # decoder the icon test uses.
 flate2 = "1"
+# 1Password and Proton Pass export into a ZIP. Default features off: its
+# encryption, its clock and the compressions neither tool uses; `deflate` through
+# the flate2 above.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 anyhow = "1"
 # Default features off: `image-data` pulls in an image codec for copying

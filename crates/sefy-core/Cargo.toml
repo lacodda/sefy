@@ -31,6 +31,7 @@ sha2.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 zeroize.workspace = true
+zip.workspace = true
 zxcvbn.workspace = true
 arboard = { workspace = true, optional = true }
 interprocess = { workspace = true, optional = true }
@@ -50,6 +51,7 @@ base64.workspace = true
 flate2.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
+zip.workspace = true
 
 # The machine's name, without an `unsafe` here: the crate is already in the tree
 # through tempfile, and this library forbids its own.

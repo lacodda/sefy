@@ -1,6 +1,6 @@
 ---
 title: "import"
-description: Add what another sefy, KeePass, Bitwarden or a browser exported to this vault.
+description: Add what another sefy, KeePass, Bitwarden, 1Password, Proton Pass or a browser exported to this vault.
 ---
 
 Adds what another sefy, a password manager or a browser exported to this
@@ -38,12 +38,17 @@ sefy --vault ./old.bak export --i-know-this-writes-plaintext \
 | a sefy export | [`sefy export`](/sefy/reference/export/) |
 | a KeePass XML export | KeePass 2: File → Export → KeePass XML (2.x). KeePassXC: `keepassxc-cli export --format xml` |
 | a Bitwarden JSON export | Tools → Export vault → `.json` in the apps, or `bw export --format json` |
+| a 1Password `.1pux` | the desktop app: File → Export → the account, in the 1PUX format |
+| a Proton Pass export | Settings → Export, as ZIP or JSON |
 | a CSV of passwords | Chrome, Edge, Brave, Opera, Vivaldi, Firefox, Safari, and the CSV of most password managers |
 
-The file must be UTF-8. Bitwarden's `.json (Encrypted)` export and a KeePass
-XML whose values are still sealed with the database's key are refused, with
-how to export them openly; anything that is none of the above is refused
-outright, before anything is added.
+A text file must be UTF-8. Bitwarden's `.json (Encrypted)` export, Proton Pass's
+PGP-encrypted one and a KeePass XML whose values are still sealed with the
+database's key are refused, with how to export them openly; anything that is
+none of the above is refused outright, before anything is added.
+
+The two that are archives are read in memory. Nothing of them is unpacked to
+disk, so there is no second copy to clean up after.
 
 ## How entries map
 
@@ -69,6 +74,25 @@ part", to be saved with `keepassxc-cli attachment-export` and added with
 [`sefy add file`](/sefy/reference/add/). KeePass 2's own XML export carries
 them.
 
+**1Password.** Logins, passwords, credit cards, bank accounts, wireless routers,
+API credentials, SSH keys and secure notes become `login`, `card`, `bank`,
+`wifi`, `api-token`, `ssh-key` and `note`. A database, a server or an email
+account - anything else holding a password - becomes a login. What is left, a
+passport or a membership, becomes a note listing its fields, or a login when
+1Password hid one of them: a note shows all it holds, and what was hidden should
+stay so. A document is a file item, and a file attached to anything else becomes
+a file item of its own. Tags stay tags, an archived item is tagged `archived`,
+and when the file holds several vaults each item is tagged with its vault's name.
+Two fields of one name are told apart by the section they were in:
+`Admin Console password`.
+
+**Proton Pass.** Logins, cards, Wi-Fi networks, SSH keys and notes become the same
+kinds here. An alias becomes a login holding its address, and Proton goes on
+forwarding it. An identity becomes a note listing its fields, and an item with
+fields of your own making a note or a login, by the same rule as above. Folders
+become a tag with their path, `Office/Clients`; attachments become file items,
+when the export is the ZIP that carries them.
+
 **CSV.** Columns are recognised by name, not by which program wrote them:
 `name` or `title`, `url` or `login_uri`, `username` or `login_username`,
 `password`, `note` or `notes`, `totp` or `otpauth`, `folder` or `grouping` for a
@@ -88,7 +112,7 @@ three headings:
 - **not imported** - in a trash or recycle bin, of a kind this version of sefy
   does not know, or with nothing in it but a name;
 - **imported in part** - something it carried cannot move: a passkey, a
-  Bitwarden linked field;
+  Bitwarden linked field, a 1Password link to another item;
 - **imported in another shape** - an identity as a note, an attachment as a
   file item, a key sefy cannot read as an `otp` field.
 
@@ -98,7 +122,8 @@ on disk in the clear.
 ## Already here, left alone
 
 An entry carries the identity its item had where it came from: sefy's own,
-a KeePass entry's UUID, a Bitwarden item's id, Firefox's `guid`. An entry whose
+a KeePass entry's UUID, the id of a Bitwarden, 1Password or Proton Pass item,
+Firefox's `guid`. An entry whose
 identity is already here is **skipped**, so importing the same file twice does
 not double anything:
 
@@ -132,7 +157,10 @@ Earlier contents the other program kept arrive as the item's
 - a KeePass entry's history becomes its versions, dated as KeePass dated them;
 - Bitwarden's password history - the last few passwords of an item, and the
   last values of its hidden fields - becomes versions that each differ from the
-  next in that one value, dated by when it was replaced.
+  next in that one value, dated by when it was replaced;
+- 1Password's previous passwords of an item become versions the same way.
+
+Proton Pass and a CSV carry no earlier values.
 
 A snapshot that changed nothing in the contents - KeePass keeps one for a
 renamed title - is not a version. A sefy export written with
@@ -141,7 +169,7 @@ renamed title - is not a version. A sefy export written with
 ## All or nothing
 
 The whole file is read and checked before anything is inserted, so a malformed
-entry halfway down cannot leave a half-imported vault behind. Either every item
+entry halfway down, or an attachment that does not unpack, cannot leave a half-imported vault behind. Either every item
 lands or none does.
 
 Entries that sefy cannot store are the deliberate exception: they are named

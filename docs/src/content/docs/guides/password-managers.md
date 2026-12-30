@@ -1,6 +1,6 @@
 ---
 title: Moving between password managers
-description: Bring your passwords in from KeePass, Bitwarden or a browser, and take them out again - with their history, and with a list of what did not fit.
+description: Bring your passwords in from 1Password, Bitwarden, Proton Pass, KeePass or a browser, and take them out again - with their history, and with a list of what did not fit.
 ---
 
 Arriving from another password manager is one export there and one
@@ -45,6 +45,41 @@ Two things do not come across, and the import names each item they belong to:
 passkeys, which no password manager can export, and items in the trash. An
 identity, a driver's license or a passport becomes a note listing its fields,
 because sefy has no kind for them.
+
+## From 1Password
+
+In the desktop app: **File → Export → your account**, format **1PUX**. The file is
+an archive of everything the account holds, attachments included:
+
+```sh
+sefy import ./1PasswordExport.1pux
+```
+
+Each category arrives as the kind it is - a login, a card, a bank account, a
+wireless router, an API credential, an SSH key, a secure note - and a server or a
+database as a login. Previous passwords become the item's
+[history](/sefy/reference/history/), a document becomes a file item, and a file
+attached to a login becomes one titled after it: `mail - codes.txt`. Tags stay
+tags; with several vaults in the file, each item is tagged with its vault's name
+as well. An archived item comes along, tagged `archived`.
+
+Prefer the 1PUX to 1Password's CSV: the CSV holds logins only, without their
+history, their extra fields or their files.
+
+## From Proton Pass
+
+**Settings → Export**, as **ZIP** or **JSON** - not the PGP-encrypted file, which
+only Proton Pass reads. Take the ZIP if any item has a file attached; the JSON
+leaves files out.
+
+```sh
+sefy import "./Proton Pass_export.zip"
+```
+
+Folders become tags with their path, `Office/Clients`. An alias arrives as a login
+holding its address: Proton goes on forwarding it, so keep the account for as long
+as you use the alias. Passkeys stay behind, and the import names each item that
+had one.
 
 ## From KeePass or KeePassXC
 
