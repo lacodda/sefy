@@ -32,8 +32,8 @@ The same shape scp takes: `[user@]host:/path`. The username may be left out when
 
 ```console
 $ sefy plugin list
-github  0.23.0    delete, pull, push
-sftp    0.23.0    delete, pull, push
+github  0.24.0    delete, pull, push
+sftp    0.24.0    delete, pull, push
 
 $ sefy sync --transport sftp
 Master password:
