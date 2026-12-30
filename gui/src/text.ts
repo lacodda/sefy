@@ -242,6 +242,8 @@ export const text = {
       `It last reached a remote ${when}, through ${transport} (${operation}). What a sync brings shows here while the vault stays unlocked.`,
     lastOf: (operation: string, transport: string, when: string) => `Last ${operation} · ${transport} · ${when}`,
     notSent: (reason: string) => `What came down is in the vault, but the result could not be sent back up: ${reason}`,
+    failed: (operation: string, transport: string, when: string, reason: string) =>
+      `The ${operation} through ${transport} failed ${when}: ${reason}`,
     keptBoth: 'kept both',
     updated: 'updated',
     added: 'added',

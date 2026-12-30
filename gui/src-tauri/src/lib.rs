@@ -123,6 +123,8 @@ pub fn run() {
             commands::sync_now,
             commands::push_now,
             commands::last_transfer,
+            commands::failed_transfer,
+            commands::dismiss_failed_transfer,
             commands::under_way,
             commands::dismiss,
         ])

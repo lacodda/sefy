@@ -886,6 +886,24 @@ pub struct Underway {
     pub operation: Operation,
 }
 
+/// A transfer that ended without doing what it was asked to.
+///
+/// Held by the process for the same reason as [`Underway`]: whoever pressed the
+/// button may be on another screen by the time the network gives up, and the
+/// vault's own note of its last transfer is written only by one that worked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct FailedTransfer {
+    /// When it was started, in Unix seconds.
+    #[ts(type = "number")]
+    pub at: i64,
+    /// Through which transport.
+    pub transport: String,
+    /// What it was to be.
+    pub operation: Operation,
+    /// What went wrong.
+    pub failure: Failure,
+}
+
 impl Transfer {
     /// A transfer that moved nothing into the vault, yet.
     pub fn new(at: i64, transport: &str, operation: Operation) -> Self {

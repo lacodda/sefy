@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import type { Copied } from './generated/Copied'
 import type { Draft } from './generated/Draft'
 import type { Edit } from './generated/Edit'
+import type { FailedTransfer } from './generated/FailedTransfer'
 import type { Failure } from './generated/Failure'
 import type { Filter } from './generated/Filter'
 import type { Forms } from './generated/Forms'
@@ -37,6 +38,7 @@ export type {
   Copied,
   Draft,
   Edit,
+  FailedTransfer,
   Failure,
   Filter,
   Forms,
@@ -180,6 +182,13 @@ export const pushNow = (transport: string) => invoke<Transfer>('push_now', { tra
 
 /** What the last transfer did, since the vault was unlocked. */
 export const lastTransfer = () => invoke<Transfer | null>('last_transfer')
+
+/** The last transfer of this vault, if it failed, until it is dismissed or
+ * another one starts. */
+export const failedTransfer = () => invoke<FailedTransfer | null>('failed_transfer')
+
+/** The failure `failedTransfer` answers has been read. */
+export const dismissFailedTransfer = () => invoke<void>('dismiss_failed_transfer')
 
 /** The transfer going on now, if one is, wherever it was started from. */
 export const underWay = () => invoke<Underway | null>('under_way')

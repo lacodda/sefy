@@ -10,8 +10,8 @@
 //! locks the vault when nobody has used it for a while.
 
 use crate::wire::{
-    CardBody, Draft, DraftContents, Edit, Failure, FailureKind, FieldEdit, Filter, ItemCard, ItemRow, Opening,
-    Operation, TagCount, Transfer, Underway, Value, VaultStatus, VersionRow,
+    CardBody, Draft, DraftContents, Edit, FailedTransfer, Failure, FailureKind, FieldEdit, Filter, ItemCard, ItemRow,
+    Opening, Operation, TagCount, Transfer, Underway, Value, VaultStatus, VersionRow,
 };
 use sefy_core::agent::Keeper;
 use sefy_core::crypto::{DerivedKey, SALT_LEN};
@@ -92,6 +92,10 @@ pub struct Session {
     unreadable: Mutex<Option<Option<[u8; SALT_LEN]>>>,
     /// What the last transfer did, until the vault locks.
     last_transfer: Mutex<Option<Transfer>>,
+    /// The last transfer, if it failed, and the vault it was about. Until it is
+    /// dismissed or another one starts, and through a lock: a transfer that
+    /// waits on the network can well outlast the vault being open.
+    failed_transfer: Mutex<Option<(PathBuf, FailedTransfer)>>,
     /// The transfer under way, if one is: there is one remote and one file.
     under_way: Mutex<Option<Underway>>,
 }
@@ -104,6 +108,7 @@ impl Default for Session {
             opened: AtomicU64::new(0),
             unreadable: Mutex::new(None),
             last_transfer: Mutex::new(None),
+            failed_transfer: Mutex::new(None),
             under_way: Mutex::new(None),
         }
     }
@@ -587,8 +592,19 @@ impl Session {
     /// A result that cannot be sent back up is not a failed sync: what came down
     /// is in the vault, and the transfer says what is left to do.
     pub fn sync_through(&self, plugin: &Plugin, remote_password: Option<&[u8]>, now: i64) -> Result<Transfer, Failure> {
-        let _one = self.one_transfer(plugin.name(), Operation::Sync)?;
-        let (path, opened) = self.open_file()?;
+        self.transfer(plugin.name(), Operation::Sync, now, |path, opened| {
+            self.sync_open(plugin, remote_password, now, path, opened)
+        })
+    }
+
+    fn sync_open(
+        &self,
+        plugin: &Plugin,
+        remote_password: Option<&[u8]>,
+        now: i64,
+        path: &Path,
+        opened: u64,
+    ) -> Result<Transfer, Failure> {
         let name = sync::remote_name();
 
         let fetched = sync::fetch(plugin, &name)?;
@@ -612,35 +628,72 @@ impl Session {
 
         let mut transfer = Transfer::new(now, plugin.name(), Operation::Sync).with_merge(&merged);
         transfer.said.extend(fetched.transport.message);
-        match sync::send(&path, plugin, &name) {
+        match sync::send(path, plugin, &name) {
             Ok(sent) => transfer.said.extend(sent.message),
             Err(error) => transfer.send_failure = Some(error.to_string()),
         }
-        self.remember(transfer.clone());
         Ok(transfer)
     }
 
     /// Sends this vault up through `plugin`, replacing what is there: how a first
     /// copy gets to a remote that has none, as `sefy push`.
     pub fn push_through(&self, plugin: &Plugin, now: i64) -> Result<Transfer, Failure> {
-        let _one = self.one_transfer(plugin.name(), Operation::Push)?;
-        let (path, opened) = self.open_file()?;
-        let name = sync::remote_name();
+        self.transfer(plugin.name(), Operation::Push, now, |path, opened| {
+            let name = sync::remote_name();
+            self.write_to(opened, |vault| {
+                sync::stamp(vault, plugin, Operation::Push.as_str())?;
+                Ok(())
+            })?;
 
-        self.write_to(opened, |vault| {
-            sync::stamp(vault, plugin, Operation::Push.as_str())?;
-            Ok(())
-        })?;
-
-        let sent = sync::send(&path, plugin, &name)?;
-        let mut transfer = Transfer::new(now, plugin.name(), Operation::Push);
-        transfer.said.extend(sent.message);
-        self.remember(transfer.clone());
-        Ok(transfer)
+            let sent = sync::send(path, plugin, &name)?;
+            let mut transfer = Transfer::new(now, plugin.name(), Operation::Push);
+            transfer.said.extend(sent.message);
+            Ok(transfer)
+        })
     }
 
-    fn remember(&self, transfer: Transfer) {
-        *self.last_transfer.lock().unwrap_or_else(PoisonError::into_inner) = Some(transfer);
+    /// Runs one transfer about the open vault, and keeps what came of it for a
+    /// screen that was not there to see.
+    ///
+    /// `work` is given the vault's file and which opening of it this is.
+    fn transfer(
+        &self,
+        transport: &str,
+        operation: Operation,
+        now: i64,
+        work: impl FnOnce(&Path, u64) -> Result<Transfer, Failure>,
+    ) -> Result<Transfer, Failure> {
+        let _one = self.one_transfer(transport, operation)?;
+        let (path, opened) = self.open_file()?;
+        self.dismiss_failed_transfer();
+
+        let done = work(&path, opened);
+        match &done {
+            // It has titles in it, so it goes when the vault does.
+            Ok(transfer) if self.opened.load(Ordering::SeqCst) == opened => {
+                *self.last_transfer.lock().unwrap_or_else(PoisonError::into_inner) = Some(transfer.clone());
+            }
+            Ok(_) => {}
+            Err(failure) => {
+                let failed =
+                    FailedTransfer { at: now, transport: transport.to_owned(), operation, failure: failure.clone() };
+                *self.failed_transfer.lock().unwrap_or_else(PoisonError::into_inner) = Some((path, failed));
+            }
+        }
+        done
+    }
+
+    /// The last transfer of the vault that is open, if it failed and nobody has
+    /// said they know.
+    pub fn failed_transfer(&self) -> Option<FailedTransfer> {
+        let (path, _) = self.open_file().ok()?;
+        let held = self.failed_transfer.lock().unwrap_or_else(PoisonError::into_inner);
+        held.as_ref().filter(|(about, _)| *about == path).map(|(_, failed)| failed.clone())
+    }
+
+    /// Whoever it was for has read it.
+    pub fn dismiss_failed_transfer(&self) {
+        *self.failed_transfer.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     /// What the last transfer did, since the vault was unlocked.
@@ -1654,6 +1707,56 @@ mod tests {
 
         let transfer = session.sync_through(&plugin, Some(b"the remote's password".as_slice()), 1_000).unwrap();
         assert_eq!(transfer.added.len(), 1);
+    }
+
+    #[test]
+    fn a_transfer_that_failed_is_kept_until_somebody_has_read_it() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = vault_in(&directory);
+        let remote = directory.path().join("remote.bin");
+        let plugin = stand_in_transport(directory.path(), &remote);
+        let session = Session::default();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
+        assert_eq!(session.failed_transfer(), None);
+
+        // Nothing is at the remote yet, so there is nothing to bring.
+        let failure = session.sync_through(&plugin, None, 1_000).unwrap_err();
+        let kept = session.failed_transfer().expect("it is there for whoever comes to the screen");
+        assert_eq!((kept.at, kept.transport.as_str(), kept.operation), (1_000, "file", Operation::Sync));
+        assert_eq!(kept.failure, failure);
+
+        // Through a lock, and only for the vault it was about.
+        session.lock();
+        assert_eq!(session.failed_transfer(), None, "a locked window says nothing about any vault");
+        let other = directory.path().join("other.bak");
+        Vault::create(&other, PASSWORD).unwrap();
+        session.hold(open(&other, PASSWORD).unwrap(), password()).unwrap();
+        assert_eq!(session.failed_transfer(), None, "it is not about this one");
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
+        assert!(session.failed_transfer().is_some());
+
+        session.dismiss_failed_transfer();
+        assert_eq!(session.failed_transfer(), None);
+
+        // One that works leaves nothing of the one before it.
+        session.sync_through(&plugin, None, 2_000).unwrap_err();
+        session.push_through(&plugin, 3_000).unwrap();
+        assert_eq!(session.failed_transfer(), None);
+    }
+
+    #[test]
+    fn a_transfer_refused_because_one_is_running_is_not_one_that_failed() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = vault_in(&directory);
+        let plugin = stand_in_transport(directory.path(), &directory.path().join("remote.bin"));
+        let session = Session::default();
+        session.hold(open(&path, PASSWORD).unwrap(), password()).unwrap();
+
+        let running = session.one_transfer("relay", Operation::Sync).unwrap();
+        session.push_through(&plugin, 1_000).unwrap_err();
+        drop(running);
+
+        assert_eq!(session.failed_transfer(), None);
     }
 
     #[test]

@@ -194,7 +194,9 @@ none.
 
 A transfer belongs to the window's process, not to the screen: leave **Sync** while
 one runs and come back, and its button still says it is under way, until it ends.
-One transfer runs at a time.
+One transfer runs at a time. One that failed while you were elsewhere is said at the
+top of the screen when you come back, with when and why, until you dismiss it or start
+another - even if the vault locked in between.
 
 Below the transports is what the last sync brought, by title, for as long as the
 vault stays unlocked. An item changed on both machines is marked **kept both**: both

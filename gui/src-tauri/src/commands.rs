@@ -8,9 +8,9 @@
 use crate::clip::Clip;
 use crate::session::{self, Handover, Session};
 use crate::wire::{
-    Copied, Draft, Edit, Failure, FailureKind, Filter, Forms, ItemCard, ItemRow, Opening, PasswordChanged,
-    PasswordStrength, Policy, Recipe, Revealed, Saved, Shortcut, TagCount, Transfer, Transport, Transports, Underway,
-    VaultStatus, VersionRow, WipeOutcome, WipePart, WipePreview, Worth,
+    Copied, Draft, Edit, FailedTransfer, Failure, FailureKind, Filter, Forms, ItemCard, ItemRow, Opening,
+    PasswordChanged, PasswordStrength, Policy, Recipe, Revealed, Saved, Shortcut, TagCount, Transfer, Transport,
+    Transports, Underway, VaultStatus, VersionRow, WipeOutcome, WipePart, WipePreview, Worth,
 };
 use sefy_core::agent::{Client, Seat};
 use std::path::PathBuf;
@@ -403,6 +403,19 @@ async fn transfer(
 #[tauri::command]
 pub async fn last_transfer(session: State<'_, Session>) -> Result<Option<Transfer>, Failure> {
     Ok(session.last_transfer())
+}
+
+/// The last transfer, if it failed and nobody has dismissed it.
+#[tauri::command]
+pub async fn failed_transfer(session: State<'_, Session>) -> Result<Option<FailedTransfer>, Failure> {
+    Ok(session.failed_transfer())
+}
+
+/// The failure [`failed_transfer`] answers has been read.
+#[tauri::command]
+pub async fn dismiss_failed_transfer(session: State<'_, Session>) -> Result<(), Failure> {
+    session.dismiss_failed_transfer();
+    Ok(())
 }
 
 /// The transfer going on now, if one is, wherever it was started from.

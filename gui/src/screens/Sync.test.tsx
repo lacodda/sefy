@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { emit } from '@tauri-apps/api/event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { describe, expect, it, vi } from 'vitest'
-import type { Failure, Transfer, Transports, Underway, VaultStatus } from '@/ipc'
+import type { FailedTransfer, Failure, Transfer, Transports, Underway, VaultStatus } from '@/ipc'
 import { Sync, TRANSFER_ENDED_EVENT } from '@/screens/Sync'
 
 /*
@@ -180,6 +180,58 @@ describe('the Sync screen', () => {
     await act(() => emit(TRANSFER_ENDED_EVENT))
     expect(await within(relay).findByRole('button', { name: 'Sync now' })).toBeEnabled()
     expect(await screen.findByText('vpn office')).toBeInTheDocument()
+  })
+
+  it('says, on coming back, that a sync failed meanwhile, until it is dismissed', async () => {
+    const state = bridge(() => MERGED)
+    const answer = state.answer
+    let failed: FailedTransfer | null = {
+      at: Math.floor(Date.now() / 1000) - 300,
+      transport: 'relay',
+      operation: 'sync',
+      failure: { kind: 'other', message: 'the network went away' },
+    }
+    state.answer = (cmd, args) => {
+      if (cmd === 'dismiss_failed_transfer') failed = null
+      return cmd === 'failed_transfer' ? failed : answer(cmd, args)
+    }
+    const { unmount } = render(<Sync status={STATUS} onOpenHistory={() => undefined} />)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('The sync through relay failed')
+    expect(alert).toHaveTextContent('the network went away')
+
+    // Left unread, it is there the next time as well; read, it is not.
+    unmount()
+    const again = render(<Sync status={STATUS} onOpenHistory={() => undefined} />)
+    await userEvent.click(within(await screen.findByRole('alert')).getByRole('button'))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    again.unmount()
+    render(<Sync status={STATUS} onOpenHistory={() => undefined} />)
+    await card('relay')
+    await waitFor(() => expect(state.calls.filter(([cmd]) => cmd === 'failed_transfer')).toHaveLength(3))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('does not say a failure under the dialog that is asking about it', async () => {
+    const refused: Failure = { kind: 'remote-refused', message: 'that password does not open the copy at relay' }
+    const state = bridge(() => refused)
+    const answer = state.answer
+    let failed: FailedTransfer | null = null
+    state.answer = (cmd, args) => {
+      if (cmd === 'sync_now') failed = { at: 1_700_000_200, transport: 'relay', operation: 'sync', failure: refused }
+      if (cmd === 'dismiss_failed_transfer') failed = null
+      return cmd === 'failed_transfer' ? failed : answer(cmd, args)
+    }
+    render(<Sync status={STATUS} onOpenHistory={() => undefined} />)
+
+    await userEvent.click(within(await card('relay')).getByRole('button', { name: 'Sync now' }))
+    await screen.findByRole('dialog')
+    await act(() => emit(TRANSFER_ENDED_EVENT))
+    expect(screen.queryByRole('alert', { hidden: true })).not.toBeInTheDocument()
+
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('asks for the copy’s own password when this vault’s does not open it', async () => {

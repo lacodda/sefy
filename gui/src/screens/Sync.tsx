@@ -22,7 +22,7 @@ import { PasswordField } from '@/components/ui/password-field'
 import { Spinner } from '@/components/ui/spinner'
 import { StatusDot } from '@/components/ui/status-dot'
 import * as ipc from '@/ipc'
-import type { Failure, Operation, Transfer, Transport, Transports, Underway, VaultStatus } from '@/ipc'
+import type { FailedTransfer, Failure, Operation, Transfer, Transport, Transports, Underway, VaultStatus } from '@/ipc'
 import { unexpected } from '@/lib/copies'
 import { ago, count, nowSeconds } from '@/lib/format'
 import { text } from '@/text'
@@ -58,7 +58,8 @@ type Busy = { transport: string; what: Operation } | null
  *
  * A transfer outlives the screen that started it: the process says what is
  * under way, and when it ends, so a screen that was left and came back shows
- * it running rather than offering to start another.
+ * it running rather than offering to start another. One that failed meanwhile
+ * is said here on coming back, until it is dismissed or another one starts.
  */
 export function Sync({ status, revision = 0, onOpenHistory }: Props) {
   const [transports, setTransports] = useState<Transports | null>(null)
@@ -70,6 +71,8 @@ export function Sync({ status, revision = 0, onOpenHistory }: Props) {
   // Goes up when a transfer ended, wherever it was started.
   const [ended, setEnded] = useState(0)
   const [failure, setFailure] = useState<Failure | null>(null)
+  // What the process says went wrong while nobody was looking.
+  const [missed, setMissed] = useState<FailedTransfer | null>(null)
   // The transport whose copy did not open with this vault's password.
   const [askFor, setAskFor] = useState<string | null>(null)
   const [pushTo, setPushTo] = useState<string | null>(null)
@@ -106,6 +109,10 @@ export function Sync({ status, revision = 0, onOpenHistory }: Props) {
       .underWay()
       .then((running) => current && setUnderWay(running))
       .catch(() => undefined)
+    ipc
+      .failedTransfer()
+      .then((failed) => current && setMissed(failed))
+      .catch(() => undefined)
     return () => {
       current = false
     }
@@ -113,9 +120,26 @@ export function Sync({ status, revision = 0, onOpenHistory }: Props) {
 
   const shown: Busy = busy ?? (underWay === null ? null : { transport: underWay.transport, what: underWay.operation })
 
+  // What this screen heard itself comes first: it is the same failure, and the
+  // person was here to see it happen. Asked for a password, they are answering
+  // it already.
+  const wrong =
+    failure !== null
+      ? failure.message
+      : missed !== null && askFor === null && shown === null
+        ? text.sync.failed(missed.operation, missed.transport, ago(missed.at, nowSeconds()), missed.failure.message)
+        : null
+
+  const dismiss = () => {
+    setFailure(null)
+    setMissed(null)
+    ipc.dismissFailedTransfer().catch(() => undefined)
+  }
+
   const run = async (next: Busy, ask: () => Promise<Transfer>) => {
     setBusy(next)
     setFailure(null)
+    setMissed(null)
     try {
       setTransfer(await ask())
       setAskFor(null)
@@ -143,17 +167,17 @@ export function Sync({ status, revision = 0, onOpenHistory }: Props) {
         <p className="text-sm text-dim">{text.sync.intro}</p>
       </div>
 
-      {failure === null ? null : (
+      {wrong === null ? null : (
         <Alert
           tone="bad"
           role="alert"
           action={
-            <Button variant="link" onClick={() => setFailure(null)}>
+            <Button variant="link" onClick={dismiss}>
               {text.card.dismiss}
             </Button>
           }
         >
-          <span className="whitespace-pre-wrap">{failure.message}</span>
+          <span className="whitespace-pre-wrap">{wrong}</span>
         </Alert>
       )}
 
@@ -192,7 +216,7 @@ export function Sync({ status, revision = 0, onOpenHistory }: Props) {
           failure={failure}
           onCancel={() => {
             setAskFor(null)
-            setFailure(null)
+            dismiss()
           }}
           onSubmit={(password) => void sync(askFor, password)}
         />
