@@ -9,6 +9,11 @@ pub type Result<T> = std::result::Result<T, Error>;
 ///
 /// Error messages never contain secret material: no passwords, no item
 /// contents, no attachment bytes.
+///
+/// A message is whole: what the system or the database said is in it, because
+/// most places that show one show the message alone. So the cause is not also
+/// given as [`std::error::Error::source`] - whoever prints the chain would say
+/// it twice.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The password did not decrypt the vault, or the file is not a vault at
@@ -122,9 +127,17 @@ pub enum Error {
     /// The file handed to an import is none of the formats sefy reads.
     #[error(
         "not a file sefy can import: expected a sefy export, a Bitwarden JSON export, \
-         a KeePass XML export, or a CSV of passwords with a header row"
+         a KeePass XML export, a 1Password .1pux, a Proton Pass export, \
+         or a CSV of passwords with a header row"
     )]
     UnrecognizedImport,
+
+    /// The file handed to an import is neither text nor an archive.
+    #[error(
+        "the file is not UTF-8 text\n\
+         save it again as UTF-8 - spreadsheet programs offer it as \"CSV UTF-8\""
+    )]
+    ImportNotText,
 
     /// The file looks like one of the formats sefy reads, but is not a usable
     /// one.
@@ -255,23 +268,46 @@ pub enum Error {
     PasswordNeeded,
 
     /// A filesystem operation failed.
-    #[error("{context}: {source}")]
+    #[error("{context}: {cause}")]
     Io {
         /// What was being attempted.
         context: String,
-        /// Underlying OS error.
-        #[source]
-        source: std::io::Error,
+        /// What the system answered.
+        cause: std::io::Error,
     },
 
     /// The embedded database rejected an operation.
     #[error("database error: {0}")]
-    Db(#[from] rusqlite::Error),
+    Db(rusqlite::Error),
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(cause: rusqlite::Error) -> Self {
+        Self::Db(cause)
+    }
 }
 
 impl Error {
     /// Attaches a human-readable context to an I/O failure.
-    pub(crate) fn io(context: impl Into<String>, source: std::io::Error) -> Self {
-        Self::Io { context: context.into(), source }
+    pub(crate) fn io(context: impl Into<String>, cause: std::io::Error) -> Self {
+        Self::Io { context: context.into(), cause }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::error::Error as _;
+
+    /// Printed with its chain or without, a cause is said once.
+    #[test]
+    fn a_message_is_whole_and_names_no_source() {
+        let io = Error::io("cannot read notes.bak", std::io::Error::other("the drive went away"));
+        assert_eq!(io.to_string(), "cannot read notes.bak: the drive went away");
+        assert!(io.source().is_none());
+
+        let db = Error::from(rusqlite::Error::InvalidQuery);
+        assert_eq!(db.to_string(), format!("database error: {}", rusqlite::Error::InvalidQuery));
+        assert!(db.source().is_none());
     }
 }

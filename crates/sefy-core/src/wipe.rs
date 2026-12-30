@@ -129,7 +129,7 @@ pub(crate) fn carry_out(parts: Vec<Part>, last_sync: Option<SyncStamp>) -> Wiped
 pub fn destroy(path: &Path) -> Result<bool> {
     match overwrite(path) {
         Ok(()) => {}
-        Err(Error::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
+        Err(Error::Io { cause, .. }) if cause.kind() == std::io::ErrorKind::NotFound => {
             return Ok(false);
         }
         Err(other) => return Err(other),

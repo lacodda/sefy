@@ -1076,7 +1076,7 @@ impl From<sefy_core::Error> for Failure {
         let kind = match &error {
             Error::WrongPasswordOrNotAVault | Error::TooSmall => FailureKind::Refused,
             Error::UnsupportedFormat(_) => FailureKind::NewerFormat,
-            Error::Io { source, .. } if source.kind() == std::io::ErrorKind::NotFound => FailureKind::Missing,
+            Error::Io { cause, .. } if cause.kind() == std::io::ErrorKind::NotFound => FailureKind::Missing,
             Error::Io { .. } => FailureKind::Unreadable,
             _ => FailureKind::Other,
         };

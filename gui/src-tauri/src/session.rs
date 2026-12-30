@@ -771,7 +771,7 @@ fn new_item(draft: Draft) -> Result<NewItem, Failure> {
         DraftContents::File { path } => {
             let path = PathBuf::from(path);
             let bytes = std::fs::read(&path)
-                .map_err(|source| Error::Io { context: format!("cannot read {}", path.display()), source })?;
+                .map_err(|cause| Error::Io { context: format!("cannot read {}", path.display()), cause })?;
             let filename =
                 path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "file".to_owned());
             // Called after itself unless told otherwise, as `sefy add file` does.

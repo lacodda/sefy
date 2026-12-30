@@ -38,8 +38,11 @@ pub enum Taken {
     #[error("an agent is already running")]
     Occupied,
     /// The system would not have it.
+    ///
+    /// Said whole in the message, so it is not a source as well: see
+    /// [`crate::Error`].
     #[error("cannot listen for the command line: {0}")]
-    Refused(#[from] io::Error),
+    Refused(io::Error),
     /// There is nowhere to listen: no directory to put a socket in.
     #[error("cannot listen for the command line: there is no directory to listen in")]
     Nowhere,
