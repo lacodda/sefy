@@ -9,8 +9,8 @@ use crate::output;
 use crate::session::{self, Master};
 use anyhow::{Context, Result, bail};
 use sefy_core::{
-    Change, ChangeKind, Classes, Field, Item, ItemKind, ItemSummary, NewItem, Opener, Outcome, Payload, Query, Recipe,
-    Strength, Target, Totp, Vault, Version,
+    AuditAs, Change, ChangeKind, Classes, Field, Item, ItemKind, ItemSummary, NewItem, Opener, Outcome, Payload, Query,
+    Recipe, Strength, Target, Totp, Vault, Version,
 };
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -314,7 +314,7 @@ fn clear_after(option: Option<u64>, vault: &Vault) -> Result<u64> {
 
 /// Generates a password or a passphrase, keeps it if asked, and hands it over.
 ///
-/// `vault` is there exactly when `--save` is. The record is written before the
+/// `vault` is there exactly when `--save` or `--into` is. The record is written before the
 /// value goes to the clipboard: a clipboard that cannot be reached must not
 /// cost a password the site has already accepted. It is synced before then
 /// too, when syncing after a write is on: the clipboard wait can be long and
@@ -330,11 +330,21 @@ pub fn generate(vault: Option<&mut Vault>, args: GenArgs, auto: &mut AutoSync) -
             classes: Classes { uppercase: !args.no_uppercase, digits: !args.no_digits, symbols: !args.no_symbols },
         }
     };
+    // Which item it goes into, before anything is generated: a reference that
+    // names two items, or a note, must not cost a password.
+    let rotation = match (&vault, &args.into) {
+        (Some(vault), Some(reference)) => Some(Rotation::of(vault, reference, args.field.as_deref())?),
+        _ => None,
+    };
     let generated = sefy_core::generate(&recipe)?;
 
     // What the password must not lean on: the words of the record it is for.
-    let context: Vec<&str> =
+    let mut context: Vec<&str> =
         [args.save.as_deref(), args.login.as_deref(), args.url.as_deref()].into_iter().flatten().collect();
+    if let Some(rotation) = &rotation {
+        context.push(&rotation.title);
+        context.extend(rotation.fields.iter().filter(|field| !field.secret).map(|field| field.value.as_str()));
+    }
     let strength = sefy_core::estimate_generated(&generated.value, generated.bits, &context);
 
     let unit = match recipe {
@@ -362,16 +372,21 @@ pub fn generate(vault: Option<&mut Vault>, args: GenArgs, auto: &mut AutoSync) -
     };
 
     let mut vault_says = None;
-    if let (Some(vault), Some(title)) = (vault, &args.save) {
+    if let Some(vault) = vault {
         vault_says = Some(vault.policy()?.clipboard_seconds);
-        let mut fields = Vec::new();
-        push_optional(&mut fields, "login", args.login.clone(), false);
-        fields.push(Field::secret("password", generated.value.as_str()));
-        push_optional(&mut fields, "url", args.url.clone(), false);
-        let id = vault
-            .add(NewItem::new(title.clone(), Payload::fields(ItemKind::Login, fields)).with_tags(args.tag.clone()))?;
-        vault.save()?;
-        say(&format!("added {title:?} as {id}"));
+        if let Some(title) = &args.save {
+            let mut fields = Vec::new();
+            push_optional(&mut fields, "login", args.login.clone(), false);
+            fields.push(Field::secret("password", generated.value.as_str()));
+            push_optional(&mut fields, "url", args.url.clone(), false);
+            let item = NewItem::new(title.clone(), Payload::fields(ItemKind::Login, fields));
+            let id = vault.add(item.with_tags(args.tag.clone()))?;
+            vault.save()?;
+            say(&format!("added {title:?} as {id}"));
+        }
+        if let Some(rotation) = rotation {
+            say(&rotation.apply(vault, &generated.value)?);
+        }
         auto.catch_up(vault);
     }
     say(&description);
@@ -403,6 +418,83 @@ pub fn generate(vault: Option<&mut Vault>, args: GenArgs, auto: &mut AutoSync) -
         println!("clipboard cleared");
     }
     Ok(())
+}
+
+/// A generated secret on its way into an item already in the vault.
+struct Rotation {
+    id: i64,
+    title: String,
+    kind: ItemKind,
+    fields: Vec<Field>,
+    /// The field it goes into.
+    name: String,
+}
+
+impl Rotation {
+    /// Finds the item and the field: the one named, or else the item's
+    /// password - what a person chose, as the audit tells it. A token or a card
+    /// number is given by whoever issued it, so one of those has to be asked
+    /// for by name.
+    fn of(vault: &Vault, reference: &str, field: Option<&str>) -> Result<Self> {
+        let summary = vault.resolve(reference).map_err(output::explain)?;
+        refuse_unknown(&summary)?;
+        let title = summary.title;
+        let (kind, fields) = match vault.get(summary.id)?.payload {
+            Payload::Fields { kind, fields } => (kind, fields),
+            _ => bail!("{title:?} is a {}, which has no password to replace", summary.kind),
+        };
+
+        let name = match field {
+            Some(name) => {
+                let known = kind.template().and_then(|template| template.field(name));
+                let secret = match (fields.iter().find(|field| field.name == name), known) {
+                    (Some(field), _) => field.secret,
+                    (None, Some(spec)) => spec.secret,
+                    (None, None) => true,
+                };
+                if !secret {
+                    bail!("{name} is not secret in {title:?}; a generated one belongs in a field that is");
+                }
+                if name == sefy_core::otp::FIELD {
+                    bail!("a one-time password key comes from the site; store it with: sefy otp {} --set", summary.id);
+                }
+                name.to_owned()
+            }
+            None => {
+                let password = |field: &&Field| AuditAs::of(&kind, field) == AuditAs::Password;
+                kind.template()
+                    .and_then(|template| template.fields.iter().find(|spec| spec.audit == AuditAs::Password))
+                    .map(|spec| spec.name.to_owned())
+                    .or_else(|| fields.iter().find(password).map(|field| field.name.clone()))
+                    .with_context(|| {
+                        format!(
+                            "{title:?} is a {kind}, which holds no password of your choosing\n\
+                             to generate one of its secrets anyway, name it with --field"
+                        )
+                    })?
+            }
+        };
+        Ok(Self { id: summary.id, title, kind, fields, name })
+    }
+
+    /// Writes the new value and says what became of the old one.
+    fn apply(self, vault: &mut Vault, value: &str) -> Result<String> {
+        let Self { id, title, kind, mut fields, name } = self;
+        let replaced = fields.iter().any(|field| field.name == name && !field.value.is_empty());
+        sefy_core::model::set_field(&kind, &mut fields, &name, checked(&name, value.to_owned())?, Some(true));
+        vault.update(id, None, Some(Payload::Fields { kind, fields }), None)?;
+        vault.save()?;
+        if !replaced {
+            return Ok(format!("set {name} in {title:?}"));
+        }
+        // The number `sefy history` gives what was just replaced: the last one
+        // before the current contents.
+        let old = vault.history(id)?.len() - 1;
+        Ok(format!(
+            "replaced {name} in {title:?}; the old one is in its history, to go back: \
+             sefy restore {id} {old} --field {name}"
+        ))
+    }
 }
 
 /// Makes sure a message is on screen before a wait, not buffered behind it.
@@ -603,12 +695,13 @@ pub fn edit(vault: &mut Vault, args: EditArgs) -> Result<()> {
 /// has. Flags meant for another kind of item are an error rather than a silent
 /// no-op.
 fn build_edited_payload(existing: &Payload, args: &EditArgs) -> Result<Option<Payload>> {
-    let touches_fields = !args.set.is_empty() || !args.set_secret.is_empty() || !args.unset.is_empty();
+    let touches_fields =
+        !args.set.is_empty() || !args.set_secret.is_empty() || !args.secret_env.is_empty() || !args.unset.is_empty();
 
     match existing {
         Payload::Note { text: current } => {
             if touches_fields {
-                bail!("this item is a note; --set, --set-secret and --unset apply to records");
+                bail!("this item is a note; --set, --set-secret, --secret-env and --unset apply to records");
             }
             if args.editor {
                 return Ok(Some(Payload::Note { text: crate::editor::edit(current)? }));
@@ -646,7 +739,8 @@ fn build_edited_payload(existing: &Payload, args: &EditArgs) -> Result<Option<Pa
     }
 }
 
-/// Applies `--set`, `--set-secret` and `--unset` to a record's fields.
+/// Applies `--set`, `--set-secret`, `--secret-env` and `--unset` to a record's
+/// fields.
 ///
 /// A field keeps its place: an edit changes what a record says, not the order
 /// it reads in. A field that is new lands at the end, unless the kind's
@@ -668,6 +762,19 @@ fn edit_fields(kind: &ItemKind, existing: &[Field], args: &EditArgs) -> Result<V
     for name in &args.set_secret {
         let value = session::secret(&format!("New value for {name}: "), None)?;
         sefy_core::model::set_field(kind, &mut fields, name, checked(name, value)?, Some(true));
+    }
+
+    for (name, variable) in assignments("--secret-env", "NAME=VAR", &args.secret_env)? {
+        if kind.template().and_then(|template| template.field(&name)).is_some_and(|spec| !spec.secret) {
+            bail!("{name} is not secret; pass it with --set {name}=VALUE");
+        }
+        let value = session::secret("", Some(&variable))?;
+        // Nobody is there to notice: a variable a script failed to fill would
+        // quietly replace a password with nothing.
+        if value.is_empty() {
+            bail!("${variable} is empty; to remove the field: sefy edit --unset {name}");
+        }
+        sefy_core::model::set_field(kind, &mut fields, &name, checked(&name, value)?, Some(true));
     }
 
     for name in &args.unset {
@@ -1042,14 +1149,7 @@ pub fn import(vault: &mut Vault, input: Option<PathBuf>) -> Result<()> {
             bytes
         }
     });
-    let text = std::str::from_utf8(&bytes).map_err(|_| {
-        anyhow::anyhow!(
-            "the file is not UTF-8 text\n\
-             save it again as UTF-8 - spreadsheet programs offer it as \"CSV UTF-8\""
-        )
-    })?;
-
-    let report = sefy_core::exchange::import(vault, text)?;
+    let report = sefy_core::exchange::import(vault, &bytes)?;
 
     let added = report.added_total();
     let mut line = format!("imported {} from {}", output::count(added, "item"), report.format.describe());

@@ -76,6 +76,16 @@ fn init_creates_a_vault_and_refuses_to_overwrite_one() {
     fixture.sefy().arg("init").assert().failure().stderr(contains("already exists"));
 }
 
+/// The system's own words come once, after what was being done.
+#[test]
+fn a_failure_to_read_the_vault_is_said_once() {
+    let fixture = Fixture::empty();
+    let output = fixture.sefy().arg("ls").assert().failure().get_output().stderr.clone();
+    let said = String::from_utf8(output).unwrap();
+    assert!(said.starts_with("error: cannot read "), "{said}");
+    assert_eq!(said.matches("os error").count(), 1, "{said}");
+}
+
 #[test]
 fn without_a_vault_path_the_error_explains_the_options() {
     let mut command = Command::cargo_bin("sefy").unwrap();
@@ -1780,7 +1790,7 @@ fn set_on_a_note_is_refused_as_a_records_only_option() {
         .args(["edit", "a note", "--set", "anything=value"])
         .assert()
         .failure()
-        .stderr(contains("--set, --set-secret and --unset apply to records"));
+        .stderr(contains("--set, --set-secret, --secret-env and --unset apply to records"));
 }
 
 #[test]
@@ -2133,6 +2143,126 @@ fn gen_save_stores_the_very_password_it_hands_over() {
             .and(contains("web"))
             .and(contains(password.as_str()).not()),
     );
+}
+
+#[test]
+fn gen_into_replaces_the_password_and_keeps_the_old_one() {
+    let fixture = Fixture::with_vault();
+    add_login(&fixture, "forum", "the old one");
+    let password = generated(fixture.sefy().args(["gen", "--into", "forum", "--no-symbols"]));
+
+    fixture.sefy().args(["get", "forum", "--stdout"]).assert().success().stdout(format!("{password}\n"));
+    // The login beside it is as it was, and there is still one item.
+    fixture.sefy().args(["show", "forum"]).assert().success().stdout(contains("ada"));
+    fixture.sefy().args(["ls"]).assert().success().stdout(contains("forum").count(1));
+
+    // The site said no: the old password is one command away.
+    fixture.sefy().args(["restore", "forum", "1", "--field", "password"]).assert().success();
+    fixture.sefy().args(["get", "forum", "--stdout"]).assert().success().stdout("the old one\n");
+}
+
+#[test]
+fn gen_into_says_whose_password_it_replaced_and_how_to_go_back() {
+    let fixture = Fixture::with_vault();
+    add_login(&fixture, "forum", "the old one");
+    fixture
+        .sefy()
+        .args(["gen", "--into", "forum", "--stdout"])
+        .assert()
+        .success()
+        .stderr(contains("replaced password in \"forum\"").and(contains("sefy restore 1 1 --field password")));
+
+    // Nothing was there, so there is nothing to go back to.
+    fixture.sefy().args(["edit", "forum", "--unset", "password"]).assert().success();
+    fixture
+        .sefy()
+        .args(["gen", "--into", "forum", "--stdout"])
+        .assert()
+        .success()
+        .stderr(contains("set password in \"forum\"").and(contains("restore").not()));
+}
+
+#[test]
+fn gen_into_takes_the_field_it_is_told_to() {
+    let fixture = Fixture::with_vault();
+    add_login(&fixture, "router", "the login's own");
+    let password = generated(fixture.sefy().args(["gen", "--into", "router", "--field", "admin-password"]));
+
+    fixture
+        .sefy()
+        .args(["get", "router", "--field", "admin-password", "--stdout"])
+        .assert()
+        .success()
+        .stdout(format!("{password}\n"));
+    fixture.sefy().args(["get", "router", "--stdout"]).assert().success().stdout("the login's own\n");
+    // It is as secret as any other password.
+    fixture.sefy().args(["show", "router"]).assert().success().stdout(contains(password.as_str()).not());
+}
+
+#[test]
+fn gen_into_leaves_alone_what_is_not_a_password() {
+    let fixture = Fixture::with_vault();
+    add_login(&fixture, "forum", "the old one");
+    add_token(&fixture, "ci", "ghp_synthetic", "2099-01-01");
+    add_note(&fixture, "diary", "text", &[]);
+    let before = std::fs::read(&fixture.path).unwrap();
+
+    for (arguments, said) in [
+        (&["gen", "--into", "diary"][..], "is a note"),
+        // Somebody issued a token; a made-up one opens nothing.
+        (&["gen", "--into", "ci"], "no password of your choosing"),
+        (&["gen", "--into", "forum", "--field", "login"], "is not secret"),
+        (&["gen", "--into", "forum", "--field", "totp"], "one-time password"),
+        (&["gen", "--into", "nobody"], "nothing matches"),
+    ] {
+        fixture.sefy().args(arguments).arg("--stdout").assert().failure().stdout("").stderr(contains(said));
+    }
+    assert_eq!(std::fs::read(&fixture.path).unwrap(), before);
+
+    // Two homes for one password is a mistake, and so is a field of no record.
+    for arguments in [&["gen", "--into", "forum", "--save", "forum"][..], &["gen", "--field", "password"]] {
+        fixture.sefy().args(arguments).assert().failure();
+    }
+}
+
+#[test]
+fn edit_takes_a_secret_from_the_environment() {
+    let fixture = Fixture::with_vault();
+    add_login(&fixture, "forum", "the old one");
+    fixture
+        .sefy()
+        .env("NEW_ONE", "the new one")
+        .args(["edit", "forum", "--secret-env", "password=NEW_ONE", "--secret-env", "recovery=NEW_ONE"])
+        .assert()
+        .success();
+
+    for field in ["password", "recovery"] {
+        fixture.sefy().args(["get", "forum", "--field", field, "--stdout"]).assert().success().stdout("the new one\n");
+    }
+    fixture.sefy().args(["show", "forum"]).assert().success().stdout(contains("the new one").not());
+}
+
+#[test]
+fn edit_refuses_a_variable_that_says_nothing() {
+    let fixture = Fixture::with_vault();
+    add_login(&fixture, "forum", "the old one");
+    for (arguments, said) in [
+        ("password=NOT_SET_ANYWHERE", "$NOT_SET_ANYWHERE"),
+        // An empty variable is a script that went wrong, not a password.
+        ("password=EMPTY", "is empty"),
+        ("login=NEW_ONE", "--set login=VALUE"),
+        ("password", "NAME=VAR"),
+    ] {
+        fixture
+            .sefy()
+            .env("EMPTY", "")
+            .env("NEW_ONE", "ada")
+            .args(["edit", "forum", "--secret-env", arguments])
+            .assert()
+            .failure()
+            .stderr(contains(said));
+    }
+    fixture.sefy().args(["get", "forum", "--stdout"]).assert().success().stdout("the old one\n");
 }
 
 #[test]
@@ -2961,12 +3091,9 @@ mod audit {
         add_token(&fixture, "ci", "ghp_synthetic", &days_from_today(400));
         add_note(&fixture, "diary", "password1", &[]);
 
-        fixture
-            .sefy()
-            .arg("audit")
-            .assert()
-            .success()
-            .stdout(contains("looked at 1 password and 1 date in 3 items").and(contains("nothing to look at")));
+        fixture.sefy().arg("audit").assert().success().stdout(
+            contains("looked at 1 password, 0 addresses and 1 date in 3 items").and(contains("nothing to look at")),
+        );
     }
 
     #[test]
@@ -2994,6 +3121,24 @@ mod audit {
             assert!(!stdout.contains(secret), "{secret} leaked: {stdout}");
             assert!(!stderr.contains(secret), "{secret} leaked: {stderr}");
         }
+    }
+
+    #[test]
+    fn an_address_without_encryption_is_named_by_its_host() {
+        let fixture = Fixture::with_vault();
+        add_login(&fixture, "forum", "vT4#qLw9!zR2@xN7$kP5");
+        add_login(&fixture, "router", "Hq8^mW3&dJ6*rB1%cF0!");
+        for (title, url) in [("forum", "http://forum.example.com/in?next=home"), ("router", "http://192.168.1.1/")] {
+            fixture.sefy().args(["edit", title, "--set", &format!("url={url}")]).assert().success();
+        }
+
+        fixture.sefy().arg("audit").assert().failure().stderr(contains("error: 1 finding")).stdout(
+            contains("2 addresses")
+                .and(contains("1 address is not encrypted"))
+                .and(contains("http, to forum.example.com"))
+                .and(contains("next=home").not())
+                .and(contains("192.168").not()),
+        );
     }
 
     #[test]

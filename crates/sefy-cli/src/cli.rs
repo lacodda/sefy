@@ -173,10 +173,10 @@ pub enum Command {
     /// Look for what in the vault deserves a second look.
     ///
     /// Passwords that are easy to guess, shared between items or unchanged
-    /// for over a year; a card, a token or a key kept in two items; records
-    /// past or within 30 days of the last day they work. Worked out on this
-    /// machine, from the vault alone: nothing is looked up and nothing is
-    /// sent. Values are never shown. The exit status is non-zero when
+    /// for over a year; a card, a token or a key kept in two items; an
+    /// address that takes a secret unencrypted; records past or within 30
+    /// days of the last day they work. Worked out on this machine, from the
+    /// vault alone: nothing is looked up and nothing is sent. Values are never shown. The exit status is non-zero when
     /// anything is found.
     Audit,
 
@@ -239,11 +239,12 @@ pub enum Command {
     /// this vault.
     ///
     /// The format is told from the file: a sefy export, a Bitwarden JSON
-    /// export, a KeePass XML export, or a CSV of passwords. An entry the vault
-    /// already holds under the same identity is skipped, so importing the same
-    /// file twice does not duplicate it. Contents are never overwritten: the
-    /// file may well be older than what is here, and bringing newer contents
-    /// across is what `merge` is for.
+    /// export, a KeePass XML export, a 1Password .1pux, a Proton Pass ZIP or
+    /// JSON, or a CSV of passwords. An entry the vault already holds under the
+    /// same identity is skipped, so importing the same file twice does not
+    /// duplicate it. Contents are never overwritten: the file may well be older
+    /// than what is here, and bringing newer contents across is what `merge` is
+    /// for.
     Import {
         /// File to read; omit to read from stdin.
         #[arg(value_name = "PATH")]
@@ -794,8 +795,22 @@ pub struct GenArgs {
     pub separator: String,
 
     /// Store the result as a new login under this title.
-    #[arg(long, value_name = "TITLE")]
+    #[arg(long, value_name = "TITLE", conflicts_with = "into")]
     pub save: Option<String>,
+
+    /// Replace the password of an item already in the vault, by id, exact
+    /// title or text to search for.
+    ///
+    /// The old password stays in the item's history: `sefy restore` brings it
+    /// back if the site turns the new one down.
+    #[arg(long, value_name = "REFERENCE")]
+    pub into: Option<String>,
+
+    /// Which field of that item to replace, when it is not its password.
+    ///
+    /// A field the item does not have yet is added, as a secret.
+    #[arg(long, value_name = "NAME", requires = "into")]
+    pub field: Option<String>,
 
     /// The login of the saved record.
     #[arg(long, short = 'l', requires = "save")]
@@ -998,6 +1013,14 @@ pub struct EditArgs {
     /// in the shell history — and the field is marked secret.
     #[arg(long, value_name = "NAME")]
     pub set_secret: Vec<String>,
+
+    /// Read a field's value from an environment variable instead of asking:
+    /// `--secret-env password=NEW_PASSWORD`.
+    ///
+    /// For a script. The field is marked secret, as with `--set-secret`; an
+    /// empty variable is refused.
+    #[arg(long, value_name = "NAME=VAR")]
+    pub secret_env: Vec<String>,
 
     /// Remove a field from a record.
     #[arg(long, value_name = "NAME")]

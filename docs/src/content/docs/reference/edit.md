@@ -18,6 +18,7 @@ sefy edit <REFERENCE> [OPTIONS]
 | `-e, --editor` | notes | Open the current body in `$EDITOR`. |
 | `--set <NAME=VALUE>` | records | Set a field. Repeat for several. |
 | `--set-secret <NAME>` | records | Prompt for a field's value and mark it secret. |
+| `--secret-env <NAME=VAR>` | records | Take a field's value from an environment variable and mark it secret. |
 | `--unset <NAME>` | records | Remove a field. |
 | `--tag <TAG>` | all | Replace the item's tags. |
 | `--clear-tags` | all | Remove every tag. |
@@ -74,6 +75,20 @@ New value for password:
 updated 2
 ```
 
+To replace a password with a new generated one, [`gen
+--into`](/sefy/reference/gen/#changing-a-password-in-one-gesture) does both at
+once.
+
+A script has nobody to ask. `--secret-env` takes the value from an environment
+variable, so it is in neither the command line nor the list of processes:
+
+```sh
+NEW_PASSWORD="$(rotate-the-password)" sefy edit mail --secret-env password=NEW_PASSWORD
+```
+
+An unset variable or an empty one is refused: it means the script went wrong, not
+that the password is now nothing.
+
 `--unset` removes a field. A record cannot be left with none — an item with no
 contents is a `rm` in disguise:
 
@@ -91,7 +106,7 @@ Flags meant for another kind are an error rather than a silent no-op:
 
 ```console
 $ sefy edit bank --set login=someone
-error: this item is a note; --set, --set-secret and --unset apply to records
+error: this item is a note; --set, --set-secret, --secret-env and --unset apply to records
 ```
 
 An edit that would change nothing is an error too, so a mistyped flag cannot

@@ -106,7 +106,8 @@ pub fn count(n: usize, noun: &str) -> String {
     if letters.next() == Some('y') && letters.next().is_some_and(|c| !"aeiou".contains(c)) {
         return format!("{n} {}ies", &noun[..noun.len() - 1]);
     }
-    format!("{n} {noun}s")
+    let ending = if noun.ends_with('s') { "es" } else { "s" };
+    format!("{n} {noun}{ending}")
 }
 
 /// Turns a core error into the message the user should see.
@@ -145,6 +146,15 @@ mod tests {
         assert_eq!(truncate("short", 10), "short");
         assert_eq!(truncate("exactly-ten", 11), "exactly-ten");
         assert_eq!(truncate("much too long to fit", 8), "much to…");
+    }
+
+    #[test]
+    fn a_count_names_its_noun_in_the_plural() {
+        assert_eq!(count(1, "address"), "1 address");
+        assert_eq!(count(2, "address"), "2 addresses");
+        assert_eq!(count(0, "copy"), "0 copies");
+        assert_eq!(count(3, "key"), "3 keys");
+        assert_eq!(count(2, "item"), "2 items");
     }
 
     #[test]

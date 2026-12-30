@@ -5,8 +5,8 @@ description: Generate a password or a passphrase and copy it to the clipboard.
 
 Makes a new secret and puts it **on the clipboard**, the way
 [`get`](/sefy/reference/get/) hands over a stored one. No vault is needed — unless
-the result is kept with `--save`, which stores it as a new login in the same
-gesture.
+the result is kept in the same gesture: `--save` stores it as a new login, `--into`
+puts it in place of an item's old password.
 
 ## Usage
 
@@ -28,8 +28,10 @@ sefy gen [OPTIONS]
 | `-l, --login <LOGIN>` | The saved record's login. |
 | `-u, --url <URL>` | Where the saved account lives. |
 | `--tag <TAG>` | Tags for the saved record; repeat or separate with commas. |
+| `--into <REFERENCE>` | Replace the password of an item already in the vault. |
+| `--field <NAME>` | Which field `--into` replaces, when it is not the password. |
 | `--stdout` | Print the result instead of copying it. |
-| `--clear-after <SECONDS>` | Clear the clipboard again after this long; `0` leaves it. Without it, `45`, or with `--save` what the vault says: see the [desktop app](/sefy/guides/desktop-app/#settings). |
+| `--clear-after <SECONDS>` | Clear the clipboard again after this long; `0` leaves it. Without it, `45`, or with `--save` and `--into` what the vault says: see the [desktop app](/sefy/guides/desktop-app/#settings). |
 
 ```console
 $ sefy gen
@@ -60,6 +62,35 @@ generated at all.
 The saved record is an ordinary [`login`](/sefy/reference/add/): change it with
 [`edit`](/sefy/reference/edit/), open its site with
 [`open`](/sefy/reference/open/).
+
+## Changing a password in one gesture
+
+`--into` replaces the password of an item you already have, and copies the new
+one:
+
+```console
+$ sefy gen --into forum
+replaced password in "forum"; the old one is in its history, to go back: sefy restore 1 1 --field password
+generated 20 characters: 130 bits of entropy, strength 4/4
+copied it to the clipboard; clearing in 45s
+clipboard cleared
+```
+
+A site asks for the current password before it takes a new one, so take that
+first — `sefy get forum`, paste — and generate after. The old password is not
+lost either way: it is a version in the item's
+[history](/sefy/reference/history/), and if the site turns the new one down, the
+line above says how to put it back.
+
+What is replaced is the password a person chose: a login's or a Wi-Fi network's
+`password`, an SSH key's `passphrase`. A token, a card number or a PIN came from
+whoever issued it, and a made-up one opens nothing, so sefy asks for the field by
+name before it touches one. `--field` names it, and adds it when the record does
+not have it yet:
+
+```sh
+sefy gen --into router --field admin-password
+```
 
 ## Three recipes
 
@@ -147,4 +178,6 @@ sefy gen --stdout 2>/dev/null | some-command --password-stdin
 
 - [`get`](/sefy/reference/get/) — copy a stored secret to the clipboard
 - [`add`](/sefy/reference/add/) — store a login with a password you already have
-- [`edit`](/sefy/reference/edit/) — replace a stored password: `--set-secret password`
+- [`edit`](/sefy/reference/edit/) — put in a password you already have: `--set-secret password`
+- [`restore`](/sefy/reference/restore/) — bring the old password back
+- [`audit`](/sefy/reference/audit/) — which passwords are due for a change

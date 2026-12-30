@@ -96,7 +96,7 @@ fn run(arguments: Cli) -> Result<()> {
             return Ok(());
         }
         // Only keeping the result needs the vault.
-        Command::Gen(args) if args.save.is_none() => {
+        Command::Gen(args) if args.save.is_none() && args.into.is_none() => {
             return commands::generate(None, args, &mut AutoSync::off());
         }
         Command::Init => {

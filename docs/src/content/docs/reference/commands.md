@@ -54,13 +54,13 @@ get the same command.
 - [`find`](/sefy/reference/find/) — search items by text, kind and tags
 - [`show`](/sefy/reference/show/) — show an item without its secret fields
 - [`status`](/sefy/reference/status/) — what and where this vault is, without its contents
-- [`audit`](/sefy/reference/audit/) — weak, reused and old passwords, secrets kept twice, dates coming up
+- [`audit`](/sefy/reference/audit/) — weak, reused and old passwords, secrets kept twice, sites without encryption, dates coming up
 
 ### Items
 
 - [`add`](/sefy/reference/add/) — add a note, a login, a card, an ssh key, a Wi-Fi network, an API token, a bank account or a file
 - [`get`](/sefy/reference/get/) — copy a secret to the clipboard
-- [`gen`](/sefy/reference/gen/) — generate a password or a passphrase, and keep it as a login
+- [`gen`](/sefy/reference/gen/) — generate a password or a passphrase, and keep it as a new login or in place of an old password
 - [`open`](/sefy/reference/open/) — open an item's site and copy its password
 - [`otp`](/sefy/reference/otp/) — copy a one-time code, store its key, or draw it for a phone
 - [`fill`](/sefy/reference/fill/) — login, password and code to the clipboard in turn
@@ -75,7 +75,7 @@ get the same command.
 ### Moving data in and out
 
 - [`export`](/sefy/reference/export/) — write the contents out as sefy JSON, KeePass XML or CSV
-- [`import`](/sefy/reference/import/) — add what sefy, KeePass, Bitwarden or a browser exported
+- [`import`](/sefy/reference/import/) — add what sefy, KeePass, Bitwarden, 1Password, Proton Pass or a browser exported
 - [`merge`](/sefy/reference/merge/) — fold another vault file into this one
 
 ### Between machines

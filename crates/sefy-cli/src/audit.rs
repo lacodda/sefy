@@ -36,8 +36,9 @@ pub fn run(vault: &Vault) -> Result<()> {
 
 fn print(report: &Report, now: i64) {
     println!(
-        "looked at {} and {} in {}",
+        "looked at {}, {} and {} in {}",
         output::count(report.passwords, "password"),
+        output::count(report.addresses, "address"),
         output::count(report.dated, "date"),
         output::count(report.items, "item")
     );
@@ -99,6 +100,24 @@ fn print(report: &Report, now: i64) {
                     group: String::new(),
                     place: &old.place,
                     detail: format!("since {} ({} days)", when::date(old.since), (now - old.since).div_euclid(86_400)),
+                })
+                .collect(),
+        ));
+    }
+    if !report.insecure.is_empty() {
+        sections.push((
+            "insecure",
+            format!(
+                "{} not encrypted; try it with https and store that: sefy edit ID --set url=https://...",
+                are(report.insecure.len(), "address", "is", "are")
+            ),
+            report
+                .insecure
+                .iter()
+                .map(|insecure| Row {
+                    group: String::new(),
+                    place: &insecure.place,
+                    detail: format!("http, to {}", insecure.host),
                 })
                 .collect(),
         ));
