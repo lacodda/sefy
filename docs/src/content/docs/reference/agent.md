@@ -113,7 +113,7 @@ and 12 hours. With both running the window has its own place on the socket, so
 
 ## Updating
 
-The installers run `sefy lock` before they replace the program. On Windows a
+The installers and [`self-update`](/sefy/reference/self-update/) lock the vault before they replace the program. On Windows a
 running program cannot be replaced, so before updating through npm or cargo,
 run `sefy lock` yourself.
 

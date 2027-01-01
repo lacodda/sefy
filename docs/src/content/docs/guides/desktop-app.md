@@ -14,28 +14,66 @@ itself.
 The one-line installers from [Getting Started](/sefy/getting-started/#install)
 put the desktop app beside the command line:
 
-- **Windows** - the release's own installer, run silently for your account:
-  sefy appears in the Start menu, and the program lands in
-  `%LOCALAPPDATA%\sefy\sefy-gui.exe`. No administrator is asked for.
+- **Windows** - `sefy-gui.exe` beside `sefy.exe`, in
+  `%LOCALAPPDATA%\Programs\sefy`, and sefy in the Start menu. No administrator is
+  asked for. The page in the window is drawn by Microsoft Edge WebView2, which
+  Windows 11 has, and Windows 10 gets with its updates.
 - **macOS** - `sefy.app` in `~/Applications`.
 - **Linux** - an AppImage in `~/.local/share/sefy/`, a menu entry, and
   `sefy-gui` on your `PATH`. The AppImage needs FUSE 2 (`libfuse2`).
 
 The program is `sefy-gui`, so it never takes the command line's `sefy` on
-`PATH`. Run the installer again to update; a window that is open is left
-alone, and the installer says to close it first.
+`PATH`.
 
-### If Windows refuses the installer
+Without the one-line installer, take the desktop app from
+[Releases](https://github.com/lacodda/sefy/releases/latest): the archive with
+`sefy-gui` in its name for Windows, the `.AppImage` for Linux, the `.app.tar.gz` for
+macOS. It is one program, and runs from wherever you put it.
 
-sefy's installers are not code signed, and a security program may stop one that
-few machines have seen yet. The one-line installer then says so, without treating
-it as the end: the command line is already in place by that point and works without
-the window. Nothing about the vault format depends on the desktop app.
+### Updating
 
-Do not turn your protection off for it. The installer is built in the open by this
-repository's [release workflow](https://github.com/lacodda/sefy/actions/workflows/release.yml)
+**Check for updates**, under **Settings**, asks whether there is a newer sefy, shows
+what it brings, and at a press puts it in place of this one: the window, the command
+line and its transports together. Nobody asks for you: see
+[`self-update`](/sefy/reference/self-update/), which does the same from a terminal.
+
+The new version is brought while you go on working, and takes over at the end. By
+then the vault is locked and the clipboard cleared, and the new window opens on the
+same file, waiting for the password. An update that does not work out leaves this
+version as it was, and says why.
+
+A vault written by a newer sefy cannot be opened by an older one. The screen that says so
+has **Check for updates** too.
+
+Running the one-line installer again also updates. It leaves a window that is open
+alone, and says to close it first.
+
+### If Windows refuses the window
+
+sefy is not code signed, and a security program may stop a file few machines have
+seen yet. The one-line installer then says so, without treating it as the end: the
+command line is already in place by that point and works without the window. Nothing
+about the vault format depends on the desktop app.
+
+Do not turn your protection off for it. The program is built in the open by this
+repository's [workflow](https://github.com/lacodda/sefy/actions/workflows/ci.yml)
 from the tagged source, and the release page lists the digest of every file. You
 can also [run the window from source](https://github.com/lacodda/sefy/blob/main/CONTRIBUTING.md#the-desktop-app).
+
+### Removing it
+
+There is no uninstaller, and no entry in the list of installed apps. What the
+installer put on a machine, the desktop app and the command line together, is:
+
+| | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| The programs | `%LOCALAPPDATA%\Programs\sefy` | `~/.local/bin/sefy`, `~/Applications/sefy.app` | `~/.local/bin/sefy`, `~/.local/bin/sefy-gui` |
+| The transports | `%APPDATA%\sefy` | `~/Library/Application Support/sefy` | `~/.local/share/sefy`, with the AppImage |
+| The way to start it | the `sefy` shortcut in the Start menu, and the directory above in your `PATH` | | `~/.local/share/applications/sefy.desktop`, and its icon in `~/.local/share/icons/hicolor/512x512/apps` |
+| What the webview keeps | `%LOCALAPPDATA%\com.lacodda.sefy` | `~/Library/WebKit/com.lacodda.sefy`, `~/Library/Caches/com.lacodda.sefy` | `~/.local/share/com.lacodda.sefy` |
+
+Delete those. Your vaults are where you put them, and stay: to destroy one, see
+[`wipe`](/sefy/reference/wipe/).
 
 ### One window
 

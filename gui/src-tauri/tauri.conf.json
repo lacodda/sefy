@@ -58,7 +58,6 @@
   "bundle": {
     "active": true,
     "targets": [
-      "nsis",
       "app",
       "appimage"
     ],

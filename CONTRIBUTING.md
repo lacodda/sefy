@@ -34,7 +34,7 @@ companions, as `.github/workflows/ci.yml` lists them).
 ## The desktop app
 
 The window is a Tauri app over the same core, in `gui/` - its page in `gui/`,
-its Rust in `gui/src-tauri`. Releases carry it as a per-user installer on
+its Rust in `gui/src-tauri`. Releases carry it as one program in a zip on
 Windows, an `.app` on macOS and an AppImage on Linux, which the installers in
 `tools/` fetch. To run it from source (Node 22 and pnpm):
 
@@ -43,7 +43,7 @@ cd gui
 pnpm install
 pnpm tauri dev          # the window, rebuilt on every change
 pnpm lint               # types, the design system's lint rules, tests
-pnpm tauri build --bundles nsis   # the Windows installer, as a release makes it
+pnpm tauri build --no-bundle   # the program, as a release has it on Windows
 ```
 
 The page's components come from the line's design system,
