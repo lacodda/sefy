@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Lock, Plus } from 'lucide-react'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -167,6 +167,31 @@ export function Vault({ status, revision = 0, unreadable = false, onLock, onWipe
   // The card on screen is the open item's, and nothing once none is: a card
   // fetched for an item since closed is not drawn.
   const shown = card !== null && card.id === open ? card : null
+
+  /* The list stands where it was left when one comes back to it from Sync or
+   * Settings, and from its top once it is another list: another kind, another
+   * tag, other words. */
+  const question = JSON.stringify([kind, tag, typed])
+  const left = useRef({ question, top: 0 })
+  const keepPlace = useCallback(
+    (viewport: HTMLDivElement | null) => {
+      if (viewport === null) return
+      viewport.scrollTop = left.current.question === question ? left.current.top : 0
+      const keep = () => {
+        left.current = { question, top: viewport.scrollTop }
+      }
+      viewport.addEventListener('scroll', keep, { passive: true })
+      return () => viewport.removeEventListener('scroll', keep)
+    },
+    [question],
+  )
+
+  // What is open is in sight, also when it was not opened from its row: made
+  // just now, or come to from a conflict.
+  useEffect(() => {
+    if (open === null) return
+    listRef.current?.querySelector(`[data-row-key="${open}"]`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [open])
 
   const turn = useListDetailTurn({
     selected: open === null ? null : String(open),
@@ -373,7 +398,7 @@ export function Vault({ status, revision = 0, unreadable = false, onLock, onWipe
             <ListDetail
               open={shown !== null || editing !== null}
               list={
-                <Pane label={text.browse.list} bodyClassName="p-1">
+                <Pane label={text.browse.list} bodyClassName="p-1" viewportRef={keepPlace}>
                   {rows !== null && rows.length === 0 && typed === '' && kind === null && tag === null ? (
                     <EmptyState plain title={text.browse.nothingYet} className="p-2" />
                   ) : rows !== null && rows.length === 0 ? (

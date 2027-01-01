@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { act, render as renderAlone, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render as renderAlone, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { describe, expect, it, vi } from 'vitest'
@@ -284,6 +284,24 @@ describe('the open vault', () => {
     // The chip, whose name starts with the tag; a row's starts with its kind.
     await userEvent.click(screen.getByRole('button', { name: /^work/ }))
     await waitFor(() => expect(calls.filters().at(-1)).toEqual({ text: null, kind: null, tag: 'work' }))
+  })
+
+  it('keeps the place in the list over a visit to the settings, and starts another list from its top', async () => {
+    bridge()
+    render(<Vault status={STATUS} onLock={() => undefined} />)
+    await screen.findByRole('button', { name: /mailbox/ })
+    const list = () => screen.getByRole('button', { name: /recovery codes/ }).closest<HTMLElement>('[role="group"]')!
+    list().scrollTop = 120
+    fireEvent.scroll(list())
+
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.queryByRole('button', { name: /recovery codes/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /All items/ }))
+    expect(list().scrollTop).toBe(120)
+
+    await userEvent.click(screen.getByRole('button', { name: /Notes/ }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /mailbox/ })).toBeNull())
+    expect(list().scrollTop).toBe(0)
   })
 
   it('opens an item with every secret named and none on screen', async () => {

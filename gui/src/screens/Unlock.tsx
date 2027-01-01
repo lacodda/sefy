@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { fieldClasses } from '@/components/ui/input'
 import { PasswordField } from '@/components/ui/password-field'
 import { chooseFile, type Failure } from '@/ipc'
-import { UpdateRow } from '@/screens/UpdateRow'
+import { ChannelRow, UpdateRow } from '@/screens/UpdateRow'
 import { text } from '@/text'
 
 interface Props {
@@ -192,8 +192,15 @@ export function Unlock({ file: offered, failure, notice, busy, onUnlock }: Props
             {explain(failure)}
           </Alert>
         )}
-        {/* Settings is behind the vault that will not open. */}
-        {failure?.kind === 'newer-format' && !busy ? <UpdateRow /> : null}
+        {/* Settings is behind the vault that will not open. The early builds
+            are a choice here too: one of them may be what wrote it, and then
+            the latest finished version does not open it either. */}
+        {failure?.kind === 'newer-format' && !busy ? (
+          <div>
+            <UpdateRow />
+            <ChannelRow />
+          </div>
+        ) : null}
 
         {notice === undefined ? null : (
           <Alert tone="info" role="status">

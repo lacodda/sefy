@@ -292,6 +292,8 @@ describe('the window', () => {
     expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull()
     await typePassword('from the future')
     expect(await screen.findByRole('button', { name: 'Check for updates' })).toBeInTheDocument()
+    // An early build may be what wrote it, and the settings are out of reach.
+    expect(screen.getByRole('combobox', { name: 'Look among' })).toBeInTheDocument()
     expect(bridge.calls.map(([cmd]) => cmd)).not.toContain('look_for_update')
   })
 
