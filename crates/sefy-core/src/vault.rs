@@ -40,6 +40,10 @@ pub struct Vault {
     /// Which version of the file this value holds, by the salt at its front:
     /// every write samples a new one. `None` until a new vault's first write.
     seen: Cell<Option<[u8; SALT_LEN]>>,
+    /// Whether the file holds a database of an older schema, which this value
+    /// has already brought up to date in memory: the next save changes the file
+    /// for good.
+    outgrown: Cell<bool>,
 }
 
 /// How a save gets the key it seals with.
@@ -90,6 +94,7 @@ impl Vault {
             backing: Backing::File,
             writes: Cell::new(0),
             seen: Cell::new(None),
+            outgrown: Cell::new(false),
         };
         vault.save()?;
         Ok(vault)
@@ -109,6 +114,7 @@ impl Vault {
             backing: Backing::File,
             writes: Cell::new(0),
             seen: Cell::new(Some(format::salt_of(&file)?)),
+            outgrown: Cell::new(db::is_outgrown(&database)),
         })
     }
 
@@ -135,6 +141,7 @@ impl Vault {
             backing: Backing::File,
             writes: Cell::new(0),
             seen: Cell::new(Some(salt)),
+            outgrown: Cell::new(db::is_outgrown(&database)),
         })
     }
 
@@ -160,6 +167,7 @@ impl Vault {
             backing: Backing::Memory,
             writes: Cell::new(0),
             seen: Cell::new(None),
+            outgrown: Cell::new(false),
         })
     }
 
@@ -177,6 +185,7 @@ impl Vault {
             backing: Backing::Memory,
             writes: Cell::new(0),
             seen: Cell::new(None),
+            outgrown: Cell::new(false),
         })
     }
 
@@ -206,6 +215,10 @@ impl Vault {
     /// [`Error::ChangedOnDisk`]: what is in memory knows nothing of what was
     /// written there since, and sealing it over the top would erase that without
     /// a word. See [`Vault::reload`].
+    ///
+    /// The first save after a schema has moved keeps the file as it was among
+    /// the [copies](crate::copies): that is the way back to the sefy before this
+    /// one, whatever the new schema turns out to have got wrong.
     pub fn save(&mut self) -> Result<()> {
         // Only copies made inside this crate are memory-backed, and none of
         // them is ever saved; reaching this is a bug here, not a condition a
@@ -228,6 +241,10 @@ impl Vault {
             }
             Sealer::Nothing => unreachable!("only a copy without a file has no sealer"),
         };
+        if self.outgrown.get() {
+            copies::keep_once(&self.path)?;
+            self.outgrown.set(false);
+        }
         write_atomically(&self.path, &sealed)?;
         self.seen.set(Some(format::salt_of(&sealed)?));
         self.writes.set(self.writes.get() + 1);
@@ -272,6 +289,7 @@ impl Vault {
         };
         self.connection = db::load(&database)?;
         self.seen.set(Some(salt));
+        self.outgrown.set(db::is_outgrown(&database));
         Ok(true)
     }
 

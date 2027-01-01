@@ -66,6 +66,16 @@ pub fn load(database: &[u8]) -> Result<Connection> {
     Ok(connection)
 }
 
+/// Whether a serialized database is of an older schema than this build's, so
+/// that [`load`] changes it.
+///
+/// Read from the bytes: the connection that comes out of `load` has been brought
+/// up to date. SQLite keeps `user_version` at a fixed place in its header.
+pub(crate) fn is_outgrown(database: &[u8]) -> bool {
+    let version = database.get(60..64).and_then(|bytes| bytes.try_into().ok()).map(u32::from_be_bytes);
+    version.is_some_and(|version| i64::from(version) < SCHEMA_VERSION)
+}
+
 /// Serializes the in-memory database back to bytes.
 ///
 /// It takes the connection to itself: SQLite may hand back its own pages

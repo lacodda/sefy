@@ -494,3 +494,42 @@ mod migrated_apart {
         assert_eq!(mine.history(id).unwrap().len(), 2, "the contents from before are one version, not two");
     }
 }
+
+/// The way back to the sefy before this one: the vault as that one wrote it.
+#[test]
+fn the_first_write_of_a_newer_schema_keeps_the_file_as_it_was() {
+    let (_directory, path) = fixture_copy();
+    let before = fs::read(&path).unwrap();
+    let copy = sefy_core::copies::path(&path, 1);
+
+    let mut vault = Vault::open(&path, PASSWORD).unwrap();
+    assert!(!copy.exists(), "opening changes nothing on disk");
+    vault.add(NewItem::new("later", Payload::Note { text: "one".into() })).unwrap();
+    vault.save().unwrap();
+    assert_eq!(fs::read(&copy).unwrap(), before);
+
+    // Once: the schema moves once, and the copies are three.
+    vault.add(NewItem::new("later still", Payload::Note { text: "two".into() })).unwrap();
+    vault.save().unwrap();
+    let mut again = Vault::open(&path, PASSWORD).unwrap();
+    again.add(NewItem::new("much later", Payload::Note { text: "three".into() })).unwrap();
+    again.save().unwrap();
+    assert_eq!(fs::read(&copy).unwrap(), before);
+    assert!(!sefy_core::copies::path(&path, 2).exists());
+}
+
+/// A merge keeps the file as well, before the same write: one copy is enough.
+#[test]
+fn a_merge_into_a_vault_of_an_older_schema_keeps_one_copy() {
+    let (directory, path) = fixture_copy();
+    let before = fs::read(&path).unwrap();
+    let mut other = Vault::create(directory.path().join("other.bak"), PASSWORD).unwrap();
+    other.add(NewItem::new("from elsewhere", Payload::Note { text: "one".into() })).unwrap();
+    other.save().unwrap();
+
+    let mut vault = Vault::open(&path, PASSWORD).unwrap();
+    sefy_core::merge::merge(&mut vault, &other).unwrap();
+    vault.save().unwrap();
+    assert_eq!(fs::read(sefy_core::copies::path(&path, 1)).unwrap(), before);
+    assert!(!sefy_core::copies::path(&path, 2).exists());
+}

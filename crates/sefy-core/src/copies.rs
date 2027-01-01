@@ -6,6 +6,9 @@
 //! property of code, and code has bugs. If one ever leaves a vault wrong, it
 //! should not have cost the only copy there was.
 //!
+//! A newer sefy does the same to the database itself, the first time it writes a
+//! vault whose schema it has moved on from.
+//!
 //! So before such a change reaches the disk, the file as it was is kept beside
 //! the vault: `FILE.1` is the most recent, then `FILE.2` and `FILE.3`, the way
 //! logrotate numbers what it rotates. Three, with no setting for it: enough to
@@ -26,7 +29,7 @@
 
 use crate::error::{Error, Result};
 use crate::format;
-use crate::vault::{PasswordChange, write_atomically};
+use crate::vault::{PasswordChange, version_on_disk, write_atomically};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -60,6 +63,15 @@ pub fn list(vault: &Path) -> Vec<Copy> {
             metadata.is_file().then(|| Copy { taken: metadata.modified().ok(), path, number })
         })
         .collect()
+}
+
+/// As [`keep`], unless the file as it is now is copy 1 already: a merge may have
+/// kept it a moment ago.
+pub(crate) fn keep_once(vault: &Path) -> Result<()> {
+    if version_on_disk(vault) != version_on_disk(&path(vault, 1)) {
+        keep(vault)?;
+    }
+    Ok(())
 }
 
 /// Keeps the vault's file as it is now as copy 1, moving the older copies one

@@ -58,6 +58,15 @@ $ sefy status
 schema   5
 ```
 
+## The vault as it was
+
+The first time a newer sefy writes a vault whose schema it has moved on from, it keeps
+the file as it was beside it, as `FILE.1`: sealed, under the same password, in the
+same three places a [merge](/sefy/guides/syncing/#a-copy-before-every-merge) keeps one.
+Opening a vault changes nothing on disk, so a look at it with a newer sefy leaves no
+copy. To go back to the sefy before, put that copy in the vault's place; what was
+changed since is not in it.
+
 ## Items from a newer sefy
 
 Inside the encrypted file, the contents can grow: a newer sefy may add a kind of
