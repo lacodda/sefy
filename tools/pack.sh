@@ -6,12 +6,13 @@
 #
 # The names are what the installers, `sefy self-update`, the npm wrapper and
 # release.toml ask for. The version is the one in Cargo.toml. What is packed is
-# looked at first: that it is made for the system its name says.
+# looked at first: that it is made for the system its name says. PROFILE=debug
+# packs what was built without optimisation, which no release is.
 set -euo pipefail
 
 what=$1 target=$2 out=$3
 version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
-built=target/$target/release
+built=target/$target/${PROFILE:-release}
 mkdir -p "$out"
 
 # archive <name> <files...>: one directory in an archive of the same name, as
@@ -27,6 +28,12 @@ archive() {
 		*) tar czf "$out/$name.tar.gz" "$name" ;;
 	esac
 	rm -rf "$name"
+}
+
+# The window is started once for its version by whatever puts it in place, and one
+# that does not answer is never installed.
+answers() {
+	APPIMAGE_EXTRACT_AND_RUN=1 "$1" --version | tr -d '\r' | grep -Fx "sefy-gui $version"
 }
 
 for_mac() {
@@ -54,12 +61,20 @@ window() {
 	case $target in
 		# The program and nothing around it. An installer is a file few machines
 		# have seen, which is what makes a security program hold it back.
-		*-windows-*) archive "sefy-gui-v$version-$target" "$built/sefy-gui.exe" ;;
-		*-linux-*) cp "$built/bundle/appimage/sefy_${version}_amd64.AppImage" "$out/" ;;
+		*-windows-*)
+			answers "$built/sefy-gui.exe"
+			archive "sefy-gui-v$version-$target" "$built/sefy-gui.exe"
+			;;
+		*-linux-*)
+			answers "$built/bundle/appimage/sefy_${version}_amd64.AppImage"
+			cp "$built/bundle/appimage/sefy_${version}_amd64.AppImage" "$out/"
+			;;
 		# An .app is a directory; it travels as a tarball, which keeps its layout
 		# and the executable bit.
 		*-darwin)
 			for_mac "$built/bundle/macos/sefy.app/Contents/MacOS/sefy-gui"
+			# A release can be built on an Intel machine, which cannot start it.
+			[ "$(uname -m)" != arm64 ] || answers "$built/bundle/macos/sefy.app/Contents/MacOS/sefy-gui"
 			tar czf "$out/sefy_${version}_aarch64.app.tar.gz" -C "$built/bundle/macos" sefy.app
 			;;
 	esac

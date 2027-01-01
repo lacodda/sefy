@@ -1,0 +1,98 @@
+name: Update
+
+# An installed sefy updating itself to a newer one (tools/rehearse-update.mjs). It
+# builds sefy twice, so it runs when something it depends on changed and by hand,
+# before a release - not on every push.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, next]
+    paths:
+      - .github/workflows/update.yml
+      - Cargo.lock
+      - crates/sefy-cli/src/self_update.rs
+      - crates/sefy-core/src/update.rs
+      - gui/src-tauri/src/lib.rs
+      - gui/src-tauri/src/updating.rs
+      - gui/src-tauri/tauri.conf.json
+      - gui/src/updates.tsx
+      - tools/install.ps1
+      - tools/install.sh
+      - tools/pack.sh
+      - tools/rehearse-update.mjs
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  update:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # Machines with macOS are few: they are for whoever asks by hand.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch'
+          && '["windows-latest", "ubuntu-latest", "macos-latest"]' || '["windows-latest", "ubuntu-latest"]') }}
+    env:
+      PROGRAMS: >-
+        ${{ matrix.os == 'windows-latest' && 'x86_64-pc-windows-msvc'
+        || matrix.os == 'ubuntu-latest' && 'x86_64-unknown-linux-musl' || 'aarch64-apple-darwin' }}
+      WINDOW: >-
+        ${{ matrix.os == 'windows-latest' && 'x86_64-pc-windows-msvc'
+        || matrix.os == 'ubuntu-latest' && 'x86_64-unknown-linux-gnu' || 'aarch64-apple-darwin' }}
+      BUNDLE: >-
+        ${{ matrix.os == 'windows-latest' && '--no-bundle'
+        || matrix.os == 'ubuntu-latest' && '--bundles appimage' || '--bundles app' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the webview the desktop app builds against, and a second C library
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf musl-tools
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: gui/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: gui/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ env.PROGRAMS }}
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile
+        working-directory: gui
+      # Not optimised: what is rehearsed is the order of things, not their speed.
+      - name: Build an older sefy and a newer one
+        env:
+          PROFILE: debug
+        run: |
+          for version in 98.0.0 99.0.0; do
+            was="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)"
+            sed "s/\"$was\"/\"$version\"/" Cargo.toml > Cargo.toml.new
+            mv Cargo.toml.new Cargo.toml
+            cargo build --target "$PROGRAMS" -p sefy -p sefy-plugin-github -p sefy-plugin-sftp
+            (cd gui && pnpm tauri build --debug --target "$WINDOW" $BUNDLE)
+            bash tools/pack.sh programs "$PROGRAMS" "releases/$version"
+            bash tools/pack.sh window "$WINDOW" "releases/$version"
+            (cd "releases/$version" && shasum -a 256 -- * > ../sums && mv ../sums SHA256SUMS && cat SHA256SUMS)
+          done
+      - name: Update an installed sefy
+        run: node tools/rehearse-update.mjs 98.0.0 99.0.0
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: update-failed-${{ matrix.os }}
+          path: update-failed.png
+          if-no-files-found: ignore
