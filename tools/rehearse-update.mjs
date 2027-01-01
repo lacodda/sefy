@@ -29,7 +29,7 @@ if (process.env.CI !== 'true') {
 
 const [OLDER, NEWER] = process.argv.slice(2)
 /** The last one whose desktop app came as an NSIS installer. */
-const WITH_A_SETUP = 'v0.24.0'
+const WITH_A_SETUP = 'v0.25.0'
 const PASSWORD = 'not a real password'
 const DEBUGGING_PORT = 9334
 const windows = process.platform === 'win32'

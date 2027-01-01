@@ -19,6 +19,44 @@ Any change that would break an existing file gets its own "Breaking Changes"
 section here, with the migration path or a plain statement that there is none.
 This paragraph survives regenerating the file.
 
+## [0.25.0] - 2027-01-01
+
+### Bug Fixes
+- Take passwords out of the environment at the start
+- Keep the person and the program out of a commit
+- Stop the length of a vault from naming sefy
+- Keep the vault's path out of the help
+- Keep the place in the list, and offer early builds at the door
+
+### Build
+- Sign the Mac app whole, with nobody's name
+
+### CI
+- Give the test job its steps back
+- Keep the X server up between the clipboard tests
+- Release in one pass, by the line's standard 2027.1
+- Give the vault the reader opens a login
+
+### Documentation
+- Add a page about the cryptography
+
+### Features
+- Wipe everything a vault leaves in memory
+- Take a copy back on Ctrl+C, and reach Wayland
+- Keep the file as it was before a newer schema
+- Add self-update, with early builds for whoever asks
+- Update sefy from the window
+- Run the command line on any Linux
+- Bring the desktop app on Windows as an archive
+- Say when a master password is easy to guess
+- Tell someone with no vault how one is made
+
+### Testing
+- Hold version 1 of the protocol to what 0.3.0 described
+- Answer valid json whatever the vault is called
+- Have an installed sefy update itself in CI
+- List the digests without a tool of the shell
+
 ## [0.24.0] - 2026-12-30
 
 Coming from 1Password or Proton Pass with everything, changing a password in one
