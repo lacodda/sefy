@@ -234,6 +234,19 @@ jobs:
         run: bash tools/check-published.sh "target/$PROGRAMS/release"
         env:
           GH_TOKEN: ${{ github.token }}
+      # And what a program that shares no code with sefy makes of it: the script
+      # the docs offer to whoever wants out, or wants to see for themselves.
+      - name: Open a vault without sefy
+        if: runner.os == 'Linux'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/reader"
+          "$RUNNER_TEMP/reader/bin/pip" install --quiet argon2-cffi==25.1.0 pynacl==1.6.2
+          export SEFY_VAULT="$RUNNER_TEMP/notes.bak" SEFY_AGENT_SOCKET="$RUNNER_TEMP/no-agent"
+          export PASSWORD='made up words' SECRET='not a real secret'
+          sefy="target/$PROGRAMS/release/sefy"
+          "$sefy" --password-env PASSWORD init
+          "$sefy" --password-env PASSWORD add login mail someone --item-password-env SECRET
+          echo "$PASSWORD" | "$RUNNER_TEMP/reader/bin/python" tools/open-vault.py "$SEFY_VAULT" | grep -F "$SECRET"
       - name: Build the desktop app
         working-directory: gui
         run: |

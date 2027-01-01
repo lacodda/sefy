@@ -202,7 +202,7 @@ Shell completions: `sefy completions bash` (also `zsh`, `fish`, `powershell`,
 
 Full command reference, concepts and guides:
 **[lacodda.github.io/sefy](https://lacodda.github.io/sefy/)** - including
-[how the vault works](https://lacodda.github.io/sefy/concepts/vault-format/)
+[how the vault works](https://lacodda.github.io/sefy/concepts/vault-format/), [the cryptography](https://lacodda.github.io/sefy/concepts/cryptography/)
 and the [plugin reference](https://lacodda.github.io/sefy/reference/plugin/)
 for transports.
 

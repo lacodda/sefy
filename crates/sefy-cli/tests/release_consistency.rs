@@ -271,6 +271,50 @@ fn the_documented_vault_format_version_matches_the_code() {
     );
 }
 
+/// The page about cryptography is read by people who will check it, and a number
+/// on it that the code left behind is worse than no page.
+#[test]
+fn the_page_about_cryptography_says_what_the_code_does() {
+    let page = read("docs/src/content/docs/concepts/cryptography.md");
+    let sealing = sefy_core::SEALING;
+    let row = |name: &str| {
+        page.lines()
+            .find(|line| line.starts_with(&format!("| {name} |")))
+            .unwrap_or_else(|| panic!("the page has no row {name:?}"))
+            .to_owned()
+    };
+    let derivation = format!(
+        "{}, version 1.3: {} MiB, {} passes, {} lanes",
+        sealing.kdf,
+        sealing.memory_kib / 1024,
+        sealing.passes,
+        sealing.lanes
+    );
+    assert!(row("Key derivation").contains(&derivation), "{} is not {derivation:?}", row("Key derivation"));
+    assert!(row("Encryption").contains(sealing.cipher));
+    assert!(row("Salt").contains(&format!("{} random bytes", sealing.salt_len)));
+    assert!(row("Tag").contains(&format!("{} bytes", sealing.tag_len)));
+    assert!(row("Nonce").contains(&format!("{} random bytes", sealing.nonce_len)));
+
+    // The script is there to be copied off the page, and what CI runs is the file.
+    let script = read("tools/open-vault.py");
+    assert!(
+        page.contains(&format!("```python\n{}\n```", script.trim_end())),
+        "the page shows another tools/open-vault.py"
+    );
+
+    // Each crate the page names is one this build has, and none of the workspace's
+    // own choices for the sealing goes unnamed.
+    let lock = read("Cargo.lock");
+    for name in ["chacha20poly1305", "chacha20", "poly1305", "argon2", "blake2", "getrandom"] {
+        assert!(
+            page.contains(&format!("[`{name}`](https://crates.io/crates/{name})")),
+            "the page does not name {name}"
+        );
+        assert!(lock.contains(&format!("name = \"{name}\"\n")), "{name} is not in Cargo.lock");
+    }
+}
+
 /// Every workspace member, as its path from the repository root:
 /// `crates/sefy-core`, `gui/src-tauri`.
 ///

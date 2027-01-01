@@ -10,13 +10,15 @@ everything below is an expansion of it.
 
 - **A passing glance.** Someone scrolling through your files sees `notes.bak`
   among other backups and has no reason to look twice.
-- **A file listing.** There is no extension, no name convention and no
+- **A file listing.** There is no extension, no name convention, no length and no
   structure that marks the file as a secret store.
 - **A cloud-side scanner.** Services that index or classify uploads look for
   known formats. A `.kdbx` announces itself; this does not.
 - **Anyone without the password.** The contents are sealed with
   XChaCha20-Poly1305 under an Argon2id-derived key. Without the password there
-  is nothing to read and nothing to tamper with undetected.
+  is nothing to read, and a changed file does not open. What a guess at the
+  password costs, and who has looked at the code, is on the page about
+  [cryptography](/sefy/concepts/cryptography/).
 - **Memory sefy has finished with.** Everything sefy frees is overwritten
   first: the password, the key, the decrypted database and every value read out
   of it. A desktop app that has locked, or a command that has moved on, leaves
@@ -39,6 +41,10 @@ everything below is an expansion of it.
   itself a signal to an examiner: it is *some* kind of encrypted container.
   sefy hides *which* tool made it and *what* is inside — not the fact that
   something encrypted exists.
+- **Somebody who can write to the file.** They can delete it, or put an older copy
+  of your own vault in its place, and that one opens: it is genuine.
+- **A password that is easy to guess.** Whoever has a copy of the file can try
+  passwords at it without a limit and without your knowing.
 - **Coercion.** If someone can compel you to give up the password, the
   encryption is irrelevant. sefy has no duress password, no hidden volume and
   no plausible-deniability layer, and does not pretend to.
