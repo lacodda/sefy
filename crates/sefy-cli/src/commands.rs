@@ -2076,7 +2076,7 @@ fn read_stdin() -> Result<String> {
 }
 
 /// Asks a yes/no question on the terminal.
-fn confirm(question: &str) -> Result<bool> {
+pub fn confirm(question: &str) -> Result<bool> {
     use std::io::{IsTerminal, Write};
 
     if !std::io::stdin().is_terminal() {

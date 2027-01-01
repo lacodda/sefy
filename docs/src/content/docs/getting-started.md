@@ -50,6 +50,10 @@ MSYS2 or Cygwin stops with a pointer to `install.ps1` rather than installing
 anything.
 :::
 
+To update, run [`sefy self-update`](/sefy/reference/self-update/), or press
+**Check for updates** in the desktop app's Settings. sefy never looks for a newer
+version by itself.
+
 Shell completions:
 
 ```sh

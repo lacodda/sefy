@@ -23,6 +23,12 @@ everything below is an expansion of it.
   nothing for whoever reads that memory later. On Linux other programs of yours
   cannot read a running command's memory either, and a crash leaves no core
   file.
+- **The network, where it can be.** sefy has no network code: neither the command
+  line nor the desktop app links anything that could open a connection. A
+  [transport](/sefy/guides/syncing/) runs `git` or `sftp`, and
+  [`self-update`](/sefy/reference/self-update/) runs `curl`, each when you ask for
+  it and never on its own. Nothing is checked at the start, and nothing is counted
+  or reported.
 - **What sefy starts.** An editor, a browser, a transport and the `git` or
   `ssh` under it never find a password in their environment: a variable named
   with `--password-env` or an option like it is taken out as sefy begins.
@@ -98,6 +104,18 @@ everything below is an expansion of it.
   even by sending part of a hash - so a strong password used in one place that
   turned up in someone else's breach is not flagged. The site's own notice, or a
   breach service you check yourself, is how that one is found.
+
+## Where sefy itself comes from
+
+The installer and [`self-update`](/sefy/reference/self-update/) bring a release from
+GitHub over HTTPS and hold every file to the digests on its page. That answers for a
+file that was cut short or altered on the way. It does not answer for the page:
+whoever took over the repository, or GitHub, could put out a sefy of their own, and
+its digests would agree with it.
+
+Releases are built in the open, by the repository's own workflow from the tagged
+source. Building it yourself is `cargo install --git https://github.com/lacodda/sefy
+sefy`, and asks you to trust the source and the crates it is made of instead.
 
 ## Why not deniability
 

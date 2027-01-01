@@ -191,6 +191,10 @@ for your account - no administrator asked. `SEFY_NO_PATH=1` installs the binary
 alone and touches nothing outside that directory: no `PATH`, no transports, no
 desktop app.
 
+**To update**, `sefy self-update` or **Check for updates** in the desktop app. Nothing
+is asked of the network until you do: sefy has no network code, and the system's
+`curl` brings the release.
+
 Shell completions: `sefy completions bash` (also `zsh`, `fish`, `powershell`,
 `elvish`).
 

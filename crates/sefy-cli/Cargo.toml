@@ -22,7 +22,7 @@ path = "src/main.rs"
 winresource = "0.1"
 
 [dependencies]
-sefy-core = { workspace = true, features = ["agent", "clipboard"] }
+sefy-core = { workspace = true, features = ["agent", "clipboard", "update"] }
 
 anyhow.workspace = true
 clap.workspace = true
@@ -40,6 +40,8 @@ ctrlc.workspace = true
 [dev-dependencies]
 assert_cmd = "2"
 predicates = "3"
+# The digests of the release tests/self_update.rs serves.
+sha2.workspace = true
 # Only to decode the PNGs inside assets/icon.ico, so the icon gate can look at
 # actual pixels rather than at file sizes: the defect it guards against - every
 # entry rasterized from the same master - leaves a container that is perfectly

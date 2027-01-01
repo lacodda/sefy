@@ -62,6 +62,8 @@ pub mod policy;
 pub mod strength;
 pub mod sync;
 pub mod time;
+#[cfg(feature = "update")]
+pub mod update;
 pub mod vault;
 pub mod wipe;
 

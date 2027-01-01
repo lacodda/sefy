@@ -93,6 +93,7 @@ get the same command.
 - [`change-password`](/sefy/reference/change-password/) — replace the master password
 - [`wipe`](/sefy/reference/wipe/) — overwrite and delete the vault, the copies beside it and, when asked, the remote one
 - [`plugin`](/sefy/reference/plugin/) — inspect the installed transports
+- [`self-update`](/sefy/reference/self-update/) — look for a newer sefy and put it in this one's place
 - [`completions`](/sefy/reference/completions/) — print a shell completion script
 
 ## Choosing the vault

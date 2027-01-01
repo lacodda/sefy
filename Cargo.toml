@@ -82,6 +82,8 @@ console = { version = "0.16", default-features = false }
 # own; the terminal rendering around it is sefy's.
 qrcodegen = "1.8"
 rpassword = "8"
+# Which of two releases is the newer one, early builds included.
+semver = "1"
 tempfile = "3"
 
 [profile.release]

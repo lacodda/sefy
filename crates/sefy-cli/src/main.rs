@@ -23,6 +23,7 @@ mod interrupt;
 mod launch;
 mod picker;
 mod qr;
+mod self_update;
 mod session;
 mod when;
 mod wipe;
@@ -91,6 +92,7 @@ fn keep_to_itself() {
 }
 
 fn run(arguments: Cli) -> Result<()> {
+    self_update::clear_the_last_one_away();
     let password_env = arguments.password_env.as_deref();
 
     // No subcommand: browse the vault. It still needs the file and the
@@ -113,6 +115,7 @@ fn run(arguments: Cli) -> Result<()> {
             return agent::run(args, arguments.vault, password_env);
         }
         Command::Lock => return agent::lock(),
+        Command::SelfUpdate(args) => return self_update::run(&args),
         // Whether a vault is locked is not a question to answer only for
         // whoever has the password, so it opens the vault itself or not at all.
         Command::Status => {
@@ -212,6 +215,7 @@ fn run(arguments: Cli) -> Result<()> {
         | Command::Wipe(_)
         | Command::Agent(_)
         | Command::Lock
+        | Command::SelfUpdate(_)
         | Command::Status
         | Command::Run(_) => unreachable!(),
     };

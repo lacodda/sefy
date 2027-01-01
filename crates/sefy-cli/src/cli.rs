@@ -363,6 +363,18 @@ pub enum Command {
         action: PluginAction,
     },
 
+    /// Look for a newer sefy and put it in this one's place.
+    ///
+    /// The only command that asks the releases anything, and sefy never runs it
+    /// by itself: a question sent every day would say on the network that sefy
+    /// is used here. The system's own curl brings the release.
+    ///
+    /// What the installer put here is replaced together: this program, its
+    /// transports and the desktop app. Every new program is started once before
+    /// an old one is touched, and if one does not start, nothing changes. A
+    /// sefy from npm or cargo is left to them, with the command that does it.
+    SelfUpdate(SelfUpdateArgs),
+
     /// Print a shell completion script.
     Completions {
         /// Shell to generate for.
@@ -464,6 +476,34 @@ pub struct RemoteArgs {
         default_value = DEFAULT_REMOTE_NAME
     )]
     pub name: String,
+}
+
+/// What `sefy self-update` looks for, and how far it goes.
+#[derive(Debug, Args)]
+pub struct SelfUpdateArgs {
+    /// Which releases to look among: without it, the kind this build is.
+    ///
+    /// Going from `alpha` back to `stable` offers the latest finished version,
+    /// whose number is the lower one.
+    #[arg(long, value_enum, value_name = "CHANNEL", ignore_case = true)]
+    pub channel: Option<Channel>,
+
+    /// Only say whether there is a newer one.
+    #[arg(long, conflicts_with = "yes")]
+    pub check: bool,
+
+    /// Do not ask for confirmation.
+    #[arg(long, short = 'y')]
+    pub yes: bool,
+}
+
+/// The kinds of release there are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Channel {
+    /// Finished versions.
+    Stable,
+    /// Early builds of the next major version as well, whichever is newer.
+    Alpha,
 }
 
 /// A wipe, and whether it reaches the remote copy.

@@ -45,10 +45,23 @@ confidence-threshold = 0.93
 
 [bans]
 # Two versions of one crate are the normal state of a tree this size, not a
-# defect; `deny` below is where a crate refused outright would go.
+# defect.
 multiple-versions = "allow"
 wildcards = "deny"
-deny = []
+# sefy has no network code: a transport runs `git` or `sftp`, and an update runs
+# `curl` (docs/adr/0020-updating.md). What opens vaults cannot talk to anybody,
+# and a crate that would change that is refused here rather than noticed later.
+# Tauri names reqwest for systems sefy is not built for.
+deny = [
+    { crate = "reqwest", wrappers = ["tauri"] },
+    { crate = "ureq" },
+    { crate = "curl" },
+    { crate = "attohttpc" },
+    { crate = "isahc" },
+    { crate = "rustls" },
+    { crate = "native-tls" },
+    { crate = "openssl" },
+]
 
 [sources]
 unknown-registry = "deny"
