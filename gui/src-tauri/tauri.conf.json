@@ -65,6 +65,9 @@
       "../../assets/logo-512.png",
       "../../crates/sefy-cli/assets/icon.ico"
     ],
+    "macOS": {
+      "signingIdentity": "-"
+    },
     "shortDescription": "An inconspicuous encrypted vault.",
     "longDescription": "sefy keeps notes, credentials and files in one file that looks like nothing in particular: no signature, no extension, nothing to mark it as a secret store."
   }

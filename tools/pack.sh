@@ -36,10 +36,13 @@ answers() {
 	APPIMAGE_EXTRACT_AND_RUN=1 "$1" --version | tr -d '\r' | grep -Fx "sefy-gui $version"
 }
 
+# for_mac <program> [what is signed, when that is more than the program]
 for_mac() {
 	test "$(lipo -archs "$1")" = arm64
-	# An arm64 program with no signature does not start at all.
-	codesign --verify "$1"
+	# An arm64 program with no signature does not start at all. Nobody's name is on
+	# this one: it says only that nothing was changed since it was built. An app is
+	# signed whole, or a Mac that fetched it with a browser calls it damaged.
+	codesign --verify --strict "${2:-$1}"
 }
 
 programs() {
@@ -72,7 +75,7 @@ window() {
 		# An .app is a directory; it travels as a tarball, which keeps its layout
 		# and the executable bit.
 		*-darwin)
-			for_mac "$built/bundle/macos/sefy.app/Contents/MacOS/sefy-gui"
+			for_mac "$built/bundle/macos/sefy.app/Contents/MacOS/sefy-gui" "$built/bundle/macos/sefy.app"
 			# A release can be built on an Intel machine, which cannot start it.
 			[ "$(uname -m)" != arm64 ] || answers "$built/bundle/macos/sefy.app/Contents/MacOS/sefy-gui"
 			tar czf "$out/sefy_${version}_aarch64.app.tar.gz" -C "$built/bundle/macos" sefy.app
