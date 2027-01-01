@@ -178,8 +178,8 @@ FTP server or a cloud drive, without ever seeing what is inside it.
 
 ```console
 $ sefy plugin list
-github  0.24.0    delete, pull, push
-sftp    0.24.0    delete, pull, push
+github  0.25.0    delete, pull, push
+sftp    0.25.0    delete, pull, push
 
 $ sefy sync
 Master password:

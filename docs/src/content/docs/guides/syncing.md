@@ -34,8 +34,8 @@ Anywhere on `PATH` works too. Check that sefy sees it:
 
 ```console
 $ sefy plugin list
-github  0.24.0    delete, pull, push
-sftp    0.24.0    delete, pull, push
+github  0.25.0    delete, pull, push
+sftp    0.25.0    delete, pull, push
 ```
 
 With two installed, sefy will not choose between them: name one with
