@@ -87,11 +87,15 @@ work-laptop
 
 The contents are the sealed blob — the same headerless file the format
 describes. Anyone with access to the repository sees files of high-entropy bytes
-and a history of commits all saying `update`, authored by `sefy`. Both are fixed
-on purpose: a subject naming what changed, or your real name and address on
-every commit, would say more about the owner than the blobs do. It also means
-the transport works on a machine where git has no identity configured, instead
-of failing with git's "tell me who you are".
+and a history of commits all saying `update`, by `backup <backup@localhost>`, unsigned
+and dated in UTC. That is fixed on purpose, whatever your own git is set to: a subject
+naming what changed, or your real name and address on every commit, would say more
+about the owner than the blobs do. It also means the transport works on a machine
+where git has no identity configured, instead of failing with git's "tell me who you
+are".
+
+Before 0.25 the author was `sefy`, and commits already made keep it. To be rid of
+that, set up a new repository and [`push`](/sefy/reference/push/) to it.
 
 `--name` decides which file this machine writes:
 

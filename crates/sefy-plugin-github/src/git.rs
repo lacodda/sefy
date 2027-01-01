@@ -44,7 +44,29 @@ pub fn run(directory: Option<&Path>, arguments: &[&str], what: &str) -> Result<S
         command.current_dir(directory);
     }
     command.args(arguments);
+    carry_out(command, what)
+}
 
+/// Commits what is staged as `author`, a name and an address, whoever the
+/// machine says is at it.
+///
+/// Through the environment, which outranks `user.name` in every file git reads
+/// and may itself hold the person's: `GIT_AUTHOR_NAME` set in a profile would
+/// win over `-c`. Nor is the commit signed, by a key that is somebody's, or
+/// dated by the clock on the wall, which says what part of the world it is on.
+pub fn commit(directory: &Path, author: (&str, &str), message: &str, what: &str) -> Result<String, Error> {
+    let (name, address) = author;
+    let mut command = Command::new("git");
+    command
+        .current_dir(directory)
+        .args(["-c", "commit.gpgsign=false", "commit", "--quiet", "-m", message])
+        .envs([("GIT_AUTHOR_NAME", name), ("GIT_COMMITTER_NAME", name)])
+        .envs([("GIT_AUTHOR_EMAIL", address), ("GIT_COMMITTER_EMAIL", address)])
+        .env("TZ", "UTC");
+    carry_out(command, what)
+}
+
+fn carry_out(mut command: Command, what: &str) -> Result<String, Error> {
     // Otherwise git may open a credential prompt, and a plugin runs without a
     // terminal to answer it on — the call would hang rather than fail.
     command.env("GIT_TERMINAL_PROMPT", "0");

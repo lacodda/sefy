@@ -20,8 +20,10 @@ pub const DIRECTORY: &str = "SEFY_GITHUB_DIR";
 /// Deliberately not the person running it: every commit in this repository says
 /// "a vault moved", and a real name and address attached to that is the one
 /// piece of identifying information the blobs themselves withhold.
-const AUTHOR_NAME: &str = "sefy";
-const AUTHOR_EMAIL: &str = "sefy@localhost";
+///
+/// Nor sefy: what moved is a file that does not say what made it, and its
+/// history would.
+const AUTHOR: (&str, &str) = ("backup", "backup@localhost");
 
 /// What went wrong.
 #[derive(Debug)]
@@ -187,20 +189,7 @@ fn publish(checkout: &Path) -> Result<(), Error> {
     // asked was to sync a vault. And the person's real name and address in the
     // history of a repository full of anonymous blobs says more about the
     // owner than the blobs do.
-    git::run(
-        Some(checkout),
-        &[
-            "-c",
-            &format!("user.name={AUTHOR_NAME}"),
-            "-c",
-            &format!("user.email={AUTHOR_EMAIL}"),
-            "commit",
-            "--quiet",
-            "-m",
-            "update",
-        ],
-        "recording the change",
-    )?;
+    git::commit(checkout, AUTHOR, "update", "recording the change")?;
 
     git::run(Some(checkout), &["push", "--quiet"], "pushing to the remote")?;
     Ok(())

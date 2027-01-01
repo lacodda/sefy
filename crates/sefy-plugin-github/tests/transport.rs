@@ -396,6 +396,54 @@ fn a_push_works_on_a_machine_with_no_git_identity_configured() {
     assert_eq!(std::fs::read(&fetched).unwrap(), b"sealed");
 }
 
+#[test]
+fn a_commit_says_nothing_of_who_made_it_or_with_what() {
+    let directory = tempfile::tempdir().unwrap();
+    let remote = remote(directory.path());
+    let vault = directory.path().join("notes.bak");
+    std::fs::write(&vault, b"sealed").unwrap();
+
+    // Everything a machine can say about its owner: in the environment, which git
+    // heeds over its configuration, and a key every commit is to be signed with.
+    let config = directory.path().join("gitconfig");
+    std::fs::write(
+        &config,
+        "[user]\n\tname = Ada Example\n\temail = ada@example.com\n\tsigningkey = ada\n[commit]\n\tgpgsign = true\n",
+    )
+    .unwrap();
+    let mut child = Command::new(plugin_binary())
+        .arg("run")
+        .env("SEFY_GITHUB_REPO", &remote)
+        .env("SEFY_GITHUB_DIR", directory.path().join("machine"))
+        .env("GIT_CONFIG_GLOBAL", &config)
+        .env("GIT_AUTHOR_NAME", "Ada Example")
+        .env("GIT_AUTHOR_EMAIL", "ada@example.com")
+        .env("GIT_COMMITTER_NAME", "Ada Example")
+        .env("GIT_COMMITTER_EMAIL", "ada@example.com")
+        .env("TZ", "EST5")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        use std::io::Write;
+        child.stdin.take().unwrap().write_all(request("push", &vault, "vault").as_bytes()).unwrap();
+    }
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+
+    let log = Command::new("git")
+        .args(["log", "-1", "--date=format:%z", "--format=%an <%ae> %ad, %cn <%ce> %cd: %B"])
+        .current_dir(&remote)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&log.stdout).trim(),
+        "backup <backup@localhost> +0000, backup <backup@localhost> +0000: update"
+    );
+}
+
 /// Every file under a directory, by name.
 fn files_under(directory: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
