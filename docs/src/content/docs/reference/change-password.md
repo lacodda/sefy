@@ -36,6 +36,9 @@ password changed
 locked the agent: it held the old password
 ```
 
+A new password that is easy to guess is taken with a word about it, as
+[`init`](/sefy/reference/init/) does.
+
 ## What actually changes
 
 The file is rewritten with a **fresh salt and nonce**, so the new vault shares

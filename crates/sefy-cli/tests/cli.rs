@@ -76,6 +76,29 @@ fn init_creates_a_vault_and_refuses_to_overwrite_one() {
     fixture.sefy().arg("init").assert().failure().stderr(contains("already exists"));
 }
 
+#[test]
+fn a_master_password_that_is_easy_to_guess_is_taken_with_a_word_about_it() {
+    let fixture = Fixture::empty();
+    let init = |password: &str, name: &str| {
+        let mut command = fixture.sefy();
+        command.env("SEFY_TEST_PASSWORD", password).env("SEFY_VAULT", fixture.path.with_file_name(name));
+        command.arg("init").assert().success().stdout(contains("created"))
+    };
+    init("password1", "weak.bak").stderr(
+        contains("this password is easy to guess: this is a very common password\n").and(contains("password1").not()),
+    );
+    init("seven-rather-unlikely-words-nobody-says", "strong.bak").stderr("");
+
+    let fixture = Fixture::with_vault();
+    let change = |from: &str, to: &str| {
+        let mut command = fixture.sefy();
+        command.env("SEFY_TEST_PASSWORD", from).env("NEW_PASSWORD", to);
+        command.args(["change-password", "--new-password-env", "NEW_PASSWORD"]).assert().success()
+    };
+    change(MASTER, "qwerty").stderr(contains("easy to guess"));
+    change("qwerty", "seven-rather-unlikely-words-nobody-says").stderr(contains("guess").not());
+}
+
 /// The system's own words come once, after what was being done.
 #[test]
 fn a_failure_to_read_the_vault_is_said_once() {

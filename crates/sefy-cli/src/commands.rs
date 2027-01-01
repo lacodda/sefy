@@ -24,7 +24,27 @@ pub fn init(path: &Path, password_env: Option<&str>) -> Result<()> {
     let password = session::new_password(password_env)?;
     Vault::create(path, password.as_bytes())?;
     println!("created {}", path.display());
+    say_if_easy_to_guess(&password);
     Ok(())
+}
+
+/// A word about a master password that will not hold. It is taken all the same:
+/// whose vault it is decides that, and a vault that refused would be given the
+/// same password with a digit after it.
+///
+/// Anything short of the top of the scale is worth saying here. The scale is made
+/// for a site's password, and at this one a copy of the file is enough to guess.
+fn say_if_easy_to_guess(password: &str) {
+    let strength = sefy_core::estimate(password, &[]);
+    if strength.score == sefy_core::Strength::MAX_SCORE {
+        return;
+    }
+    let why = strength.warning.map(|why| format!(": {}", why.trim_end_matches('.').to_lowercase())).unwrap_or_default();
+    eprintln!(
+        "this password is easy to guess{why}\n\
+         whoever has a copy of the file can try as many as they like\n\
+         for a better one: sefy gen --words 6, then sefy change-password"
+    );
 }
 
 /// Adds an item and saves the vault.
@@ -1239,6 +1259,7 @@ pub fn change_password(vault: &mut Vault, password_env: Option<&str>) -> Result<
     if !locked.is_empty() {
         println!("locked the {}: it held the old password", locked.join(" and the "));
     }
+    say_if_easy_to_guess(&password);
     Ok(())
 }
 

@@ -21,6 +21,20 @@ created /home/you/backups/notes.bak
 The password is asked for twice, because a typo here would lock you out of an
 empty vault forever — there is no recovery path, no hint and no second key.
 
+A password that is easy to guess is taken, with a word about it: whoever has a copy of
+the file can try as many as they like, and [what that costs them](/sefy/concepts/cryptography/#what-a-guess-costs)
+depends on the password alone.
+
+```console
+$ sefy init
+New master password:
+Repeat it:
+created /home/you/backups/notes.bak
+this password is easy to guess: this is a very common password
+whoever has a copy of the file can try as many as they like
+for a better one: sefy gen --words 6, then sefy change-password
+```
+
 `init` refuses to touch a path that already exists, rather than offering to
 overwrite it. Overwriting a vault destroys every secret in it and cannot be
 undone, so that is not a confirmation prompt worth having.
