@@ -2,8 +2,8 @@
 //
 //   node tools/rehearse-update.mjs <older version> <newer version>
 //
-// The two lie in releases/<version>/ as a release page has them: see
-// .github/workflows/update.yml, which builds them. This is the one part of a
+// The two lie in releases/<version>/ as a release page has them, without the list
+// of digests: see .github/workflows/update.yml, which builds them. This is the one part of a
 // program nothing else can check in time: an updater that is broken is found out
 // by the release after it, on every machine that has it.
 //
@@ -38,6 +38,7 @@ const work = mkdtempSync(join(tmpdir(), 'rehearsal-'))
 const vault = join(work, 'notes.bak')
 
 const step = (words) => console.log(`\n== ${words}`)
+const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 function must(truth, words) {
@@ -76,6 +77,9 @@ const server = http.createServer((request, response) => {
     response.writeHead(302, { location: `${place}/tag/v${offered.version}` }).end()
   } else if (request.url === `/raw/v${NEWER}/CHANGELOG.md`) {
     response.end(`# Changelog\n\n## [${NEWER}] - 2027-01-14\n\nWhat is new.\n\n## [${OLDER}] - 2027-01-02\n\nWhat was.\n`)
+  } else if (file === 'SHA256SUMS') {
+    const files = readdirSync(join('releases', version))
+    response.end(files.map((name) => `${digest(join('releases', version, name))}  ${name}\n`).join(''))
   } else if (file && existsSync(join('releases', version, file))) {
     const bytes = readFileSync(join('releases', version, file))
     response.end(offered.spoiled === file ? Buffer.concat([bytes, Buffer.from('.')]) : bytes)
@@ -140,8 +144,7 @@ async function allAre(version) {
   }
 }
 
-const digests = () =>
-  [sefy, window, ...transports].map((file) => createHash('sha256').update(readFileSync(file)).digest('hex')).join()
+const digests = () => [sefy, window, ...transports].map(digest).join()
 const leftAside = () =>
   [programs, join(data, 'plugins')].flatMap((directory) => readdirSync(directory)).filter((name) => name.includes('.old-'))
 

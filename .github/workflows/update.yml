@@ -86,7 +86,6 @@ jobs:
             (cd gui && pnpm tauri build --debug --target "$WINDOW" $BUNDLE)
             bash tools/pack.sh programs "$PROGRAMS" "releases/$version"
             bash tools/pack.sh window "$WINDOW" "releases/$version"
-            (cd "releases/$version" && shasum -a 256 -- * > ../sums && mv ../sums SHA256SUMS && cat SHA256SUMS)
           done
       - name: Update an installed sefy
         run: node tools/rehearse-update.mjs 98.0.0 99.0.0
