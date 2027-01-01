@@ -1,9 +1,14 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
+import { act, render as renderAlone, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks'
 import { describe, expect, it, vi } from 'vitest'
 import type { Draft, Edit, Filter, Forms, ItemCard, ItemRow, VaultStatus, VersionRow } from '@/ipc'
 import { Vault } from '@/screens/Vault'
+import { Updates } from '@/updates'
+
+/** In the window, which is where the word on a newer sefy comes from. */
+const render = (screen: ReactElement) => renderAlone(screen, { wrapper: Updates })
 
 /*
  * The open vault, against a bridge that answers the way the process does:

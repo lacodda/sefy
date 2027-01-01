@@ -35,6 +35,7 @@ const STATUS: VaultStatus = {
 }
 
 const REFUSED: Failure = { kind: 'refused', message: 'wrong password or not a vault file' }
+const NEWER_FORMAT: Failure = { kind: 'newer-format', message: 'format 2 is not one this build reads' }
 
 interface Backend {
   file: string | null
@@ -64,9 +65,12 @@ function backend(file: string | null = STATUS.path, hold = true): Backend {
       }
       case 'unlock': {
         if (state.hold) await new Promise<void>((resolve) => (state.release = resolve))
+        if ((args as { password: string }).password === 'from the future') throw NEWER_FORMAT
         if ((args as { password: string }).password !== 'right') throw REFUSED
         return STATUS
       }
+      case 'this_program':
+        return { version: '0.25.0', channel: 'stable' }
       case 'lock':
         return null
       case 'items':
@@ -271,6 +275,17 @@ describe('the window', () => {
     expect(await screen.findByRole('heading', { name: 'notes.bak' })).toBeInTheDocument()
     watch.disconnect()
     expect(seen).toEqual([])
+  })
+
+  it('offers a look for a newer sefy when that is what the file needs, and asks nobody itself', async () => {
+    const bridge = backend(STATUS.path, false)
+    render(<App />)
+    await typePassword('wrong')
+    await screen.findByRole('alert')
+    expect(screen.queryByRole('button', { name: 'Check for updates' })).toBeNull()
+    await typePassword('from the future')
+    expect(await screen.findByRole('button', { name: 'Check for updates' })).toBeInTheDocument()
+    expect(bridge.calls.map(([cmd]) => cmd)).not.toContain('look_for_update')
   })
 
   it('comes back to the same file after a refusal, with the password to type again', async () => {

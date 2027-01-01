@@ -1,4 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
+import type { Bringing } from './generated/Bringing'
+import type { Channel } from './generated/Channel'
 import type { Copied } from './generated/Copied'
 import type { Draft } from './generated/Draft'
 import type { Edit } from './generated/Edit'
@@ -8,10 +10,12 @@ import type { Filter } from './generated/Filter'
 import type { Forms } from './generated/Forms'
 import type { ItemCard } from './generated/ItemCard'
 import type { ItemRow } from './generated/ItemRow'
+import type { Newer } from './generated/Newer'
 import type { Opening } from './generated/Opening'
 import type { PasswordChanged } from './generated/PasswordChanged'
 import type { PasswordStrength } from './generated/PasswordStrength'
 import type { Policy } from './generated/Policy'
+import type { Program } from './generated/Program'
 import type { Recipe } from './generated/Recipe'
 import type { Revealed } from './generated/Revealed'
 import type { Saved } from './generated/Saved'
@@ -35,6 +39,8 @@ import type { Worth } from './generated/Worth'
  */
 
 export type {
+  Bringing,
+  Channel,
   Copied,
   Draft,
   Edit,
@@ -44,10 +50,12 @@ export type {
   Forms,
   ItemCard,
   ItemRow,
+  Newer,
   Opening,
   PasswordChanged,
   PasswordStrength,
   Policy,
+  Program,
   Recipe,
   Revealed,
   Saved,
@@ -82,6 +90,17 @@ export const takeHandover = () => invoke<string | null>('take_handover')
 
 /** Someone is using the window: the idle time starts over. */
 export const touch = () => invoke<void>('touch')
+
+/** Which sefy this is, and the channel it came from. */
+export const thisProgram = () => invoke<Program>('this_program')
+
+/** Asks the releases for something newer; `null` when there is nothing. Called
+ * because a person pressed a button, and for no other reason. */
+export const lookForUpdate = (channel: Channel) => invoke<Newer | null>('look_for_update', { channel })
+
+/** Puts what `lookForUpdate` named in this one's place and starts over as it.
+ * Rejects with a `Failure`, and then nothing has changed. */
+export const update = () => invoke<void>('update')
 
 /** The system's file dialog, opening beside `near`; `null` when cancelled. */
 export const chooseFile = (near: string | null) => invoke<string | null>('choose_file', { near })

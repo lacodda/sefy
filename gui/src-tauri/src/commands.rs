@@ -7,10 +7,11 @@
 
 use crate::clip::Clip;
 use crate::session::{self, Handover, Session};
+use crate::updating::{self, Updating};
 use crate::wire::{
-    Copied, Draft, Edit, FailedTransfer, Failure, FailureKind, Filter, Forms, ItemCard, ItemRow, Opening,
-    PasswordChanged, PasswordStrength, Policy, Recipe, Revealed, Saved, Shortcut, TagCount, Transfer, Transport,
-    Transports, Underway, VaultStatus, VersionRow, WipeOutcome, WipePart, WipePreview, Worth,
+    Channel, Copied, Draft, Edit, FailedTransfer, Failure, FailureKind, Filter, Forms, ItemCard, ItemRow, Newer,
+    Opening, PasswordChanged, PasswordStrength, Policy, Program, Recipe, Revealed, Saved, Shortcut, TagCount, Transfer,
+    Transport, Transports, Underway, VaultStatus, VersionRow, WipeOutcome, WipePart, WipePreview, Worth,
 };
 use sefy_core::agent::{Client, Seat};
 use std::path::PathBuf;
@@ -296,7 +297,7 @@ pub async fn change_password(app: AppHandle, current: String, new: String) -> Re
 
 /// Tells a separate `sefy agent`, if one runs, to wipe what it holds. The window
 /// itself is the other seat, and is seen to by whoever calls this.
-fn lock_the_agent() -> bool {
+pub fn lock_the_agent() -> bool {
     Client::of(Seat::Agent).and_then(|client| client.lock()) == Some(true)
 }
 
@@ -439,6 +440,28 @@ fn stopped() -> Failure {
 /// What the page shows has moved on: it asks again.
 pub fn tell_changed(app: &AppHandle) {
     let _ = app.emit_to(crate::quick::MAIN, session::CHANGED, ());
+}
+
+/// Which sefy this is, and whose releases it goes on with.
+#[tauri::command]
+pub fn this_program() -> Program {
+    let current = sefy_core::update::current();
+    Program { version: current.to_string(), channel: sefy_core::update::Channel::of(&current).into() }
+}
+
+/// Asks the releases for something newer than this. Only ever because a person
+/// pressed the button: nothing in sefy looks by itself.
+#[tauri::command]
+pub async fn look_for_update(app: AppHandle, channel: Channel) -> Result<Option<Newer>, Failure> {
+    worker(app, move |app| updating::look(&app.state::<Updating>(), channel.into())).await
+}
+
+/// Puts the version [`look_for_update`] named in this one's place, and starts
+/// over as it. The answer is the last thing the page hears.
+#[tauri::command]
+pub async fn update(app: AppHandle) -> Result<(), Failure> {
+    let opened_on = app.state::<Opening>().file.clone().map(PathBuf::from);
+    worker(app, move |app| updating::update(&app, opened_on)).await
 }
 
 /// Puts the quick search window away.

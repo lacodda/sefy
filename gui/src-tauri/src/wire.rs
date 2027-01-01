@@ -1065,6 +1065,89 @@ pub struct Failure {
     pub message: String,
 }
 
+/// Which releases to look among; `sefy_core::update::Channel` for the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum Channel {
+    /// Finished versions.
+    Stable,
+    /// Early builds of the next major version as well.
+    Alpha,
+}
+
+impl From<Channel> for sefy_core::update::Channel {
+    fn from(channel: Channel) -> Self {
+        match channel {
+            Channel::Stable => Self::Stable,
+            Channel::Alpha => Self::Alpha,
+        }
+    }
+}
+
+impl From<sefy_core::update::Channel> for Channel {
+    fn from(channel: sefy_core::update::Channel) -> Self {
+        match channel {
+            sefy_core::update::Channel::Stable => Self::Stable,
+            sefy_core::update::Channel::Alpha => Self::Alpha,
+        }
+    }
+}
+
+/// Which sefy this is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Program {
+    /// Its version.
+    pub version: String,
+    /// The channel it came from, and goes on with until asked for the other.
+    pub channel: Channel,
+}
+
+/// A sefy newer than this one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Newer {
+    /// Its version.
+    pub version: String,
+    /// Whether it is an early build.
+    pub early: bool,
+    /// The address of its page.
+    pub page: String,
+    /// Whether this copy does not replace itself: the installer did not put it
+    /// here.
+    pub by_hand: bool,
+    /// Every release the changelog tells of, newest first. Empty when it could
+    /// not be read.
+    pub brings: Vec<Brings>,
+}
+
+/// What one release brought.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Brings {
+    /// The version.
+    pub version: String,
+    /// The day it came out, as `2026-12-30`.
+    pub released: String,
+    /// The changelog's own Markdown.
+    pub notes: String,
+}
+
+impl From<sefy_core::update::Section> for Brings {
+    fn from(section: sefy_core::update::Section) -> Self {
+        Self { version: section.version.to_string(), released: section.released, notes: section.notes }
+    }
+}
+
+/// How much of the file that is coming down is here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct Bringing {
+    /// In bytes.
+    #[ts(type = "number")]
+    pub bytes: u64,
+}
+
 /// The kinds of failure the page treats differently.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "kebab-case")]

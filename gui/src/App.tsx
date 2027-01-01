@@ -9,6 +9,7 @@ import { reportActivity } from '@/shell/activity'
 import { Splash } from '@/shell/Splash'
 import { Titlebar } from '@/shell/Titlebar'
 import { text } from '@/text'
+import { Updates } from '@/updates'
 
 /**
  * Where the window is.
@@ -66,6 +67,14 @@ function unexpected(cause: unknown): Failure {
 }
 
 export default function App() {
+  return (
+    <Updates>
+      <Window />
+    </Updates>
+  )
+}
+
+function Window() {
   const [stage, setStage] = useState<Stage>({ at: 'starting' })
   // How many files were handed over: the Unlock screen keeps a file it was
   // given in its own state, and starts over on the one handed over.

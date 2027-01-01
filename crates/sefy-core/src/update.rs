@@ -131,6 +131,44 @@ pub fn wanted(newest: &Version, channel: Channel, current: &Version) -> bool {
     newest > current || (channel == Channel::Stable && Channel::of(current) == Channel::Alpha)
 }
 
+/// What one release brought, as the changelog has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Section {
+    /// The version.
+    pub version: Version,
+    /// The day it came out, as `2026-12-30`.
+    pub released: String,
+    /// The words, in the changelog's Markdown.
+    pub notes: String,
+}
+
+/// The releases a changelog tells of, in its order: every part under a heading
+/// that names a version, `## [0.24.0] - 2026-12-30`. What stands above the first
+/// of them is about the file and is left out.
+pub fn sections(changelog: &str) -> Vec<Section> {
+    let mut sections: Vec<Section> = Vec::new();
+    for line in changelog.lines() {
+        if let Some(heading) = line.strip_prefix("## ") {
+            let named = heading.split_once('[').and_then(|(_, rest)| rest.split_once(']'));
+            if let Some((version, rest)) = named
+                && let Ok(version) = Version::parse(version.trim_start_matches('v'))
+            {
+                let released = rest.trim_start_matches([' ', '-']).trim().to_owned();
+                sections.push(Section { version, released, notes: String::new() });
+                continue;
+            }
+        }
+        if let Some(section) = sections.last_mut() {
+            section.notes.push_str(line);
+            section.notes.push('\n');
+        }
+    }
+    for section in &mut sections {
+        section.notes = section.notes.trim().to_owned();
+    }
+    sections
+}
+
 /// The place the releases are at.
 #[derive(Debug, Clone)]
 pub struct Releases {
@@ -457,10 +495,15 @@ impl Installed {
         self.parts.iter().find(|part| matches!(part, Part::Transport(_)))?.path().parent()
     }
 
-    /// Whether the window is among them. One built from the sources is not: it
+    /// The window, when it is among them. One built from the sources is not: it
     /// is in no application, and was started from no AppImage.
+    pub fn window(&self) -> Option<&Path> {
+        self.parts.iter().find(|part| matches!(part, Part::Window(_))).map(Part::path)
+    }
+
+    /// Whether the window is among them.
     pub fn has_window(&self) -> bool {
-        self.parts.iter().any(|part| matches!(part, Part::Window(_)))
+        self.window().is_some()
     }
 }
 
@@ -814,6 +857,31 @@ mod tests {
 
     fn v(version: &str) -> Version {
         Version::parse(version).unwrap()
+    }
+
+    #[test]
+    fn a_changelog_is_taken_apart_by_version() {
+        let changelog = "# Changelog\n\nAbout the file.\n\n## Not a version\n\n## [0.24.0] - 2026-12-30\n\nComing in.\n\n\
+                         ### Fixed\n\n- One\n\n## 🎉 [2.0.0-alpha.1] - 2026-12-01\n\nEarly.\n\n## [Unreleased]\n\nLate.\n";
+        let found = sections(changelog);
+        let told: Vec<(String, &str, &str)> =
+            found.iter().map(|s| (s.version.to_string(), s.released.as_str(), s.notes.as_str())).collect();
+        assert_eq!(
+            told,
+            [
+                ("0.24.0".to_owned(), "2026-12-30", "Coming in.\n\n### Fixed\n\n- One"),
+                // A heading that names no version is the words of the one above.
+                ("2.0.0-alpha.1".to_owned(), "2026-12-01", "Early.\n\n## [Unreleased]\n\nLate."),
+            ]
+        );
+    }
+
+    #[test]
+    fn our_own_changelog_tells_of_this_version() {
+        let changelog = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../CHANGELOG.md");
+        let found = sections(&std::fs::read_to_string(changelog).unwrap());
+        assert!(found.len() > 20, "{}", found.len());
+        assert!(found.iter().all(|s| !s.notes.is_empty() && s.released.len() == 10), "{found:?}");
     }
 
     #[test]

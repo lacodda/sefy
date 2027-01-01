@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { fieldClasses } from '@/components/ui/input'
 import { PasswordField } from '@/components/ui/password-field'
 import { chooseFile, type Failure } from '@/ipc'
+import { UpdateRow } from '@/screens/UpdateRow'
 import { text } from '@/text'
 
 interface Props {
@@ -191,6 +192,8 @@ export function Unlock({ file: offered, failure, notice, busy, onUnlock }: Props
             {explain(failure)}
           </Alert>
         )}
+        {/* Settings is behind the vault that will not open. */}
+        {failure?.kind === 'newer-format' && !busy ? <UpdateRow /> : null}
 
         {notice === undefined ? null : (
           <Alert tone="info" role="status">

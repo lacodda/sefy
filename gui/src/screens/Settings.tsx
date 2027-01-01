@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { Row } from '@/components/Row'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,6 +24,7 @@ import * as ipc from '@/ipc'
 import type { Failure, PasswordChanged, PasswordStrength, Policy, VaultStatus, WipeOutcome, WipePreview } from '@/ipc'
 import { unexpected } from '@/lib/copies'
 import { ago, count, nowSeconds, size, span } from '@/lib/format'
+import { ChannelRow, UpdateRow } from '@/screens/UpdateRow'
 import { text } from '@/text'
 
 interface Props {
@@ -187,6 +189,16 @@ export function Settings({ status, policy, onWiped }: Props) {
         </KeyValue>
       </Panel>
 
+      <Panel
+        role="group"
+        className="flex flex-col gap-1 border border-line p-4 lg:col-span-2"
+        aria-labelledby="updates-label"
+      >
+        <SectionLabel id="updates-label">{text.updates.title}</SectionLabel>
+        <UpdateRow />
+        <ChannelRow />
+      </Panel>
+
       <p className="self-center text-sm text-dim lg:col-span-2">
         {text.vault.agent} {text.vault.honest}
       </p>
@@ -214,19 +226,6 @@ export function Settings({ status, policy, onWiped }: Props) {
         />
       ) : null}
       {wiping ? <Wipe onClose={() => setWiping(false)} onWiped={onWiped} /> : null}
-    </div>
-  )
-}
-
-/** One line of the security panel: what it is, a word about it, and the control. */
-function Row({ label, hint, children }: { label: string; hint: string; children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 border-b border-line py-2.5 last-of-type:border-b-0">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm text-text">{label}</span>
-        <span className="text-xs text-dim">{hint}</span>
-      </div>
-      {children}
     </div>
   )
 }

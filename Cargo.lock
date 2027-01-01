@@ -3470,6 +3470,7 @@ version = "0.24.0"
 dependencies = [
  "clipboard-win",
  "sefy-core",
+ "semver",
  "serde",
  "serde_json",
  "tauri",

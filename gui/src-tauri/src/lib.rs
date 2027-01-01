@@ -13,6 +13,7 @@ pub mod commands;
 pub mod pick;
 pub mod quick;
 pub mod session;
+pub mod updating;
 pub mod wire;
 
 use sefy_core::agent::{self, Seat};
@@ -24,6 +25,14 @@ use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 /// waiting for something to be allocated over it.
 #[global_allocator]
 static ALLOCATOR: sefy_core::memory::Wiping = sefy_core::memory::Wiping::new();
+
+/// Says the version and nothing else: what an update asks of a new window before
+/// it puts it in the old one's place. Starting is what is being tried, so this
+/// comes before anything that would look for a window already open.
+pub fn answers_for_itself(mut args: impl Iterator<Item = std::ffi::OsString>) -> Option<String> {
+    let only = args.nth(1)?;
+    (only == "--version" && args.next().is_none()).then(|| format!("sefy-gui {}", env!("CARGO_PKG_VERSION")))
+}
 
 /// Builds and runs the window.
 pub fn run() {
@@ -55,6 +64,7 @@ pub fn run() {
         .manage(session::Session::default())
         .manage(session::Handover::default())
         .manage(clip::Clip::start())
+        .manage(updating::Updating::default())
         .manage(opening)
         .setup(|app| {
             let shortcut = quick::register(app.handle());
@@ -66,9 +76,8 @@ pub fn run() {
             let handle = app.handle().clone();
             keeper.when_locked(move || commands::lock_everything(&handle));
             agent::start_ticking(keeper.clone());
-            // A window that cannot listen works as before: the command line
-            // goes on asking for the password, which is all it loses.
-            let _ = agent::serve(Seat::Window, keeper);
+            listen(keeper);
+            updating::sweep_later();
 
             // The file can change under the window: the command line writes it
             // through the window's own keys, a sync client replaces it.
@@ -133,6 +142,9 @@ pub fn run() {
             commands::dismiss_failed_transfer,
             commands::under_way,
             commands::dismiss,
+            commands::this_program,
+            commands::look_for_update,
+            commands::update,
         ])
         .build(tauri::generate_context!())
         .expect("the window could not be started");
@@ -144,6 +156,41 @@ pub fn run() {
         if let RunEvent::Exit = event {
             app.state::<clip::Clip>().take_back();
             agent::leave(Seat::Window);
+            updating::let_go(app);
+            app.state::<updating::Updating>().hand_over();
         }
     });
+}
+
+/// Answers the command line for as long as the window lives.
+///
+/// A window that cannot listen works as before: the command line goes on asking
+/// for the password, which is all it loses. The place can be taken for a moment
+/// by the window this one replaced, so it is asked for again.
+fn listen(keeper: std::sync::Arc<agent::Keeper>) {
+    if agent::serve(Seat::Window, keeper.clone()).is_ok() {
+        return;
+    }
+    let _ = std::thread::Builder::new().name("waiting for the seat".to_owned()).spawn(move || {
+        for _ in 0..20 {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            if agent::serve(Seat::Window, keeper.clone()).is_ok() {
+                return;
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_version_is_said_only_when_it_is_all_that_is_asked() {
+        let asked = |args: &[&str]| answers_for_itself(args.iter().map(std::ffi::OsString::from));
+        assert_eq!(asked(&["sefy-gui", "--version"]).unwrap(), format!("sefy-gui {}", env!("CARGO_PKG_VERSION")));
+        assert_eq!(asked(&["sefy-gui"]), None);
+        assert_eq!(asked(&["sefy-gui", "notes.bak"]), None);
+        assert_eq!(asked(&["sefy-gui", "--version", "notes.bak"]), None);
+    }
 }
