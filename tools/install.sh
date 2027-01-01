@@ -6,7 +6,7 @@ set -eu
 REPO="lacodda/sefy"
 
 case "$(uname -s)-$(uname -m)" in
-    Linux-x86_64) TARGET="x86_64-unknown-linux-gnu" ;;
+    Linux-x86_64) TARGET="x86_64-unknown-linux-musl" ;;
     Darwin-arm64) TARGET="aarch64-apple-darwin" ;;
     # Git Bash, MSYS2 and Cygwin run this script happily on Windows, where it
     # has no business being: the Windows build is installed by install.ps1.
@@ -24,30 +24,68 @@ case "$(uname -s)-$(uname -m)" in
         ;;
 esac
 
+# Where the releases are: GitHub's page of them, unless SEFY_RELEASES_URL names
+# another - a mirror, or the test that serves a release from the machine it runs
+# on.
+RELEASES="${SEFY_RELEASES_URL:-https://github.com/$REPO/releases}"
+RELEASES="${RELEASES%/}"
+
 # The tag comes from the /releases/latest redirect rather than the REST API:
 # unauthenticated API calls are capped at 60 per hour per IP, and an installer
 # that fails because someone else on the same address ran it is no installer.
 # SEFY_VERSION pins a specific release.
 TAG="${SEFY_VERSION:-}"
 if [ -z "$TAG" ]; then
-    LOCATION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest" || true)
+    LOCATION=$(curl -fsSLI -o /dev/null -w '%{url_effective}' "$RELEASES/latest" || true)
     TAG="${LOCATION##*/}"
 fi
 case "$TAG" in
     v[0-9]*) ;;
     *)
-        echo "Cannot resolve the latest release of $REPO - set SEFY_VERSION to a tag like v0.24.0" >&2
+        echo "Cannot resolve the latest release of $REPO - set SEFY_VERSION to a release tag (vX.Y.Z)" >&2
         exit 1
         ;;
 esac
 
+# Up to 0.24 the Linux build needed the system's C library, and its name said so;
+# and a release had no list of digests.
+DIGESTS=SHA256SUMS
+case "$TAG" in
+    v0.[0-9].* | v0.1[0-9].* | v0.2[0-4].*)
+        DIGESTS=
+        case "$TARGET" in *-musl) TARGET="${TARGET%musl}gnu" ;; esac
+        ;;
+esac
+
+RELEASE="$RELEASES/download/$TAG"
 NAME="sefy-$TAG-$TARGET"
-URL="https://github.com/$REPO/releases/download/$TAG/$NAME.tar.gz"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-echo "Downloading $URL"
-curl -fsSL "$URL" | tar xz -C "$TMP"
+# fetch <file of the release> <where to>. To a file and not into tar: a transfer
+# that broke is asked for again whole, and what came is held to the digest the
+# release was put out with.
+fetch() {
+    echo "Downloading $RELEASE/$1"
+    curl -fsSL --retry 3 -o "$2" "$RELEASE/$1"
+    [ -n "$DIGESTS" ] || return 0
+    if command -v sha256sum >/dev/null 2>&1; then
+        DIGEST=$(sha256sum < "$2")
+    else
+        DIGEST=$(shasum -a 256 < "$2")
+    fi
+    if ! grep -qxF "${DIGEST%% *}  $1" "$TMP/$DIGESTS"; then
+        echo "$1 is not the file $TAG was put out with: nothing was changed, try again" >&2
+        exit 1
+    fi
+}
+
+if [ -n "$DIGESTS" ]; then
+    curl -fsSL --retry 3 -o "$TMP/$DIGESTS" "$RELEASE/$DIGESTS"
+fi
+
+fetch "$NAME.tar.gz" "$TMP/sefy.tar.gz"
+tar xzf "$TMP/sefy.tar.gz" -C "$TMP"
 
 BIN_DIR="${SEFY_INSTALL_DIR:-$HOME/.local/bin}"
 mkdir -p "$BIN_DIR"
@@ -55,12 +93,22 @@ mkdir -p "$BIN_DIR"
 # wherever it landed rather than assuming a layout.
 BIN=$(find "$TMP" -type f -name sefy -perm -u+x | head -n 1)
 [ -n "$BIN" ] || { echo "The archive did not contain a sefy binary" >&2; exit 1; }
+# Started once before it takes the place of the one that is there: a program that
+# does not run on this machine changes nothing on it, and nobody is told
+# "Installed" about it. Started where it will live, because some machines run
+# nothing from a temporary directory.
+install -m 755 "$BIN" "$BIN_DIR/sefy.new"
+if ! "$BIN_DIR/sefy.new" --version >/dev/null; then
+    rm -f "$BIN_DIR/sefy.new"
+    echo "sefy $TAG does not start on this system, so nothing was changed; build it here instead: cargo install sefy" >&2
+    exit 1
+fi
 # An update locks the vault: an agent left running is the old program, holding
 # a password.
 if [ -x "$BIN_DIR/sefy" ]; then
     "$BIN_DIR/sefy" lock >/dev/null 2>&1 || true
 fi
-install -m 755 "$BIN" "$BIN_DIR/sefy"
+mv -f "$BIN_DIR/sefy.new" "$BIN_DIR/sefy"
 echo "Installed sefy $TAG to $BIN_DIR/sefy"
 
 # SEFY_NO_PATH leaves everything outside the install directory alone: an
@@ -95,7 +143,6 @@ esac
 # replacing the program under it is the person's to do, so a running one is
 # left as it is and the note says how to finish.
 VERSION="${TAG#v}"
-RELEASE="https://github.com/$REPO/releases/download/$TAG"
 if pgrep -x sefy-gui >/dev/null 2>&1 || pgrep -f 'sefy-gui\.AppImage' >/dev/null 2>&1; then
     echo "Note: the desktop app is open - lock it, close it and run the installer again to update it."
     exit 0
@@ -104,9 +151,8 @@ fi
 case "$(uname -s)" in
     Darwin)
         APPS="${SEFY_APPLICATIONS:-$HOME/Applications}"
-        URL="$RELEASE/sefy_${VERSION}_aarch64.app.tar.gz"
-        echo "Downloading $URL"
-        curl -fsSL "$URL" | tar xz -C "$TMP"
+        fetch "sefy_${VERSION}_aarch64.app.tar.gz" "$TMP/app.tar.gz"
+        tar xzf "$TMP/app.tar.gz" -C "$TMP"
         [ -d "$TMP/sefy.app" ] || { echo "The archive did not contain sefy.app" >&2; exit 1; }
         mkdir -p "$APPS"
         rm -rf "$APPS/sefy.app"
@@ -118,9 +164,7 @@ case "$(uname -s)" in
         WHERE="$APPS/sefy.app"
         ;;
     *)
-        URL="$RELEASE/sefy_${VERSION}_amd64.AppImage"
-        echo "Downloading $URL"
-        curl -fsSL -o "$TMP/sefy-gui.AppImage" "$URL"
+        fetch "sefy_${VERSION}_amd64.AppImage" "$TMP/sefy-gui.AppImage"
         mkdir -p "$DATA_DIR/sefy"
         install -m 755 "$TMP/sefy-gui.AppImage" "$DATA_DIR/sefy/sefy-gui.AppImage"
         INSTALLED="$VERSION"
