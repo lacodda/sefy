@@ -54,7 +54,7 @@ tempfile.workspace = true
 zip.workspace = true
 
 # The machine's name, without an `unsafe` here: the crate is already in the tree
-# through tempfile, and this library forbids its own.
+# through tempfile, and this library keeps its own to one module.
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", default-features = false, features = ["std", "system"] }
 

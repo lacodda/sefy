@@ -13,6 +13,7 @@ use rusqlite::{Connection, MAIN_DB, OptionalExtension, params};
 use std::ffi::c_int;
 use std::io::Cursor;
 use std::time::Duration;
+use zeroize::Zeroizing;
 
 /// Schema version of the database inside the blob.
 ///
@@ -50,7 +51,7 @@ impl Stamp {
 
 /// Opens an empty in-memory database with the current schema.
 pub fn create() -> Result<Connection> {
-    let connection = Connection::open_in_memory()?;
+    let connection = in_memory()?;
     configure(&connection)?;
     migrate(&connection)?;
     Ok(connection)
@@ -58,7 +59,7 @@ pub fn create() -> Result<Connection> {
 
 /// Loads a serialized database into memory and brings it up to date.
 pub fn load(database: &[u8]) -> Result<Connection> {
-    let mut connection = Connection::open_in_memory()?;
+    let mut connection = in_memory()?;
     connection.deserialize_read_exact(MAIN_DB, Cursor::new(database), database.len(), false)?;
     configure(&connection)?;
     migrate(&connection)?;
@@ -69,8 +70,8 @@ pub fn load(database: &[u8]) -> Result<Connection> {
 ///
 /// It takes the connection to itself: SQLite may hand back its own pages
 /// rather than a copy, and nothing may write to them while they are read.
-pub fn dump(connection: &mut Connection) -> Result<Vec<u8>> {
-    Ok(connection.serialize(MAIN_DB)?.to_vec())
+pub fn dump(connection: &mut Connection) -> Result<Zeroizing<Vec<u8>>> {
+    Ok(Zeroizing::new(connection.serialize(MAIN_DB)?.to_vec()))
 }
 
 /// A second in-memory database holding what `connection` holds.
@@ -79,10 +80,17 @@ pub fn dump(connection: &mut Connection) -> Result<Vec<u8>> {
 /// the source without taking it to itself, and the pages go from one database
 /// to the other with no buffer of them in between.
 pub(crate) fn copy(connection: &Connection) -> Result<Connection> {
-    let mut copy = Connection::open_in_memory()?;
+    let mut copy = in_memory()?;
     Backup::new(connection, &mut copy)?.run_to_completion(c_int::MAX, Duration::ZERO, None)?;
     configure(&copy)?;
     Ok(copy)
+}
+
+/// The only way this crate opens a database: nowhere but in memory, and with
+/// SQLite told beforehand to wipe what it frees.
+fn in_memory() -> Result<Connection> {
+    crate::memory::wipe_what_sqlite_frees();
+    Ok(Connection::open_in_memory()?)
 }
 
 fn configure(connection: &Connection) -> Result<()> {
@@ -268,7 +276,7 @@ pub fn past_versions(connection: &Connection, id: i64) -> Result<Vec<Version>> {
                 row.get::<_, i64>(2)?,
                 row.get::<_, Option<String>>(3)?,
                 row.get::<_, bool>(4)?,
-                zeroize::Zeroizing::new(row.get::<_, String>(5)?),
+                Zeroizing::new(row.get::<_, String>(5)?),
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -314,9 +322,9 @@ pub fn count_past_versions(connection: &Connection, id: i64) -> Result<usize> {
 /// the newcomer under an identity of its own, because a secret is not thrown
 /// away over a clash of names.
 pub fn keep_version(connection: &Connection, id: i64, version: &Version) -> Result<bool> {
-    let kept: Option<zeroize::Zeroizing<String>> = connection
+    let kept: Option<Zeroizing<String>> = connection
         .query_row("SELECT payload FROM versions WHERE uuid = ?1", params![version.uuid], |row| {
-            row.get::<_, String>(0).map(zeroize::Zeroizing::new)
+            row.get::<_, String>(0).map(Zeroizing::new)
         })
         .optional()?;
 
@@ -368,9 +376,9 @@ pub fn replace_contents(
     // the identity of what they replaced, and that identity may already name a
     // kept version here; the newcomer then takes an identity of its own rather
     // than making one name mean two things.
-    let kept_under_that_name: Option<zeroize::Zeroizing<String>> = connection
+    let kept_under_that_name: Option<Zeroizing<String>> = connection
         .query_row("SELECT payload FROM versions WHERE uuid = ?1", params![stamp.uuid], |row| {
-            row.get::<_, String>(0).map(zeroize::Zeroizing::new)
+            row.get::<_, String>(0).map(Zeroizing::new)
         })
         .optional()?;
     let uuid = match kept_under_that_name {

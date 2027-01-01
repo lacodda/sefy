@@ -19,6 +19,12 @@ use sefy_core::agent::{self, Seat};
 use std::path::Path;
 use tauri::{Emitter, Manager, RunEvent, WindowEvent};
 
+/// Everything freed is overwritten first. This program goes on running after it
+/// has locked, for days, and what it held has to be gone by then rather than
+/// waiting for something to be allocated over it.
+#[global_allocator]
+static ALLOCATOR: sefy_core::memory::Wiping = sefy_core::memory::Wiping::new();
+
 /// Builds and runs the window.
 pub fn run() {
     let opening = session::opening(std::env::args_os(), std::env::var_os("SEFY_VAULT"));

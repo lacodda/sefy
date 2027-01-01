@@ -21,9 +21,11 @@ authors = ["Kirill Lakhtachev <lahtachev@gmail.com>"]
 [workspace.dependencies]
 sefy-core = { path = "crates/sefy-core", version = "0.24.0" }
 
-argon2 = "0.6"
+# `zeroize`, here and for the cipher below: without it a crate leaves its own
+# copies of the key behind when it is done.
+argon2 = { version = "0.6", features = ["zeroize"] }
 base64 = "0.23"
-chacha20poly1305 = { version = "0.11", features = ["alloc"] }
+chacha20poly1305 = { version = "0.11", features = ["alloc", "zeroize"] }
 getrandom = "0.4"
 # One-time passwords (RFC 6238): HMAC over SHA-1, SHA-256 or SHA-512, from the
 # same audited RustCrypto family as the vault's own primitives.

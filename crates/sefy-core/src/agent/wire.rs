@@ -143,14 +143,14 @@ impl Answer {
     pub(super) fn decode(bytes: &[u8]) -> Option<Self> {
         let (&tag, rest) = bytes.split_first()?;
         match tag {
-            ANSWER_KEY => Some(Self::Key(key_from(rest)?)),
+            ANSWER_KEY => Some(Self::Key(DerivedKey::from_bytes(rest)?)),
             ANSWER_FRESH if rest.len() == SALT_LEN + 2 * KEY_LEN => {
                 let (salt, keys) = rest.split_at(SALT_LEN);
                 let (key, proof) = keys.split_at(KEY_LEN);
                 Some(Self::Fresh(FreshKey {
                     salt: salt.try_into().ok()?,
-                    key: key_from(key)?,
-                    proof: key_from(proof)?,
+                    key: DerivedKey::from_bytes(key)?,
+                    proof: DerivedKey::from_bytes(proof)?,
                 }))
             }
             ANSWER_LOCKED if rest.is_empty() => Some(Self::Locked),
@@ -170,15 +170,6 @@ impl Answer {
             _ => None,
         }
     }
-}
-
-fn key_from(bytes: &[u8]) -> Option<DerivedKey> {
-    let mut key = Zeroizing::new([0u8; KEY_LEN]);
-    if bytes.len() != KEY_LEN {
-        return None;
-    }
-    key.copy_from_slice(bytes);
-    Some(DerivedKey::from_bytes(key))
 }
 
 /// Writes one message.
@@ -206,7 +197,7 @@ mod tests {
     use super::*;
 
     fn key(byte: u8) -> DerivedKey {
-        DerivedKey::from_bytes(Zeroizing::new([byte; KEY_LEN]))
+        DerivedKey::from_bytes(&[byte; KEY_LEN]).unwrap()
     }
 
     #[test]

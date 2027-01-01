@@ -214,7 +214,7 @@ impl Vault {
         if !self.is_current() {
             return Err(Error::ChangedOnDisk(self.path.clone()));
         }
-        let database = Zeroizing::new(db::dump(&mut self.connection)?);
+        let database = db::dump(&mut self.connection)?;
         let sealed = match &self.sealer {
             Sealer::Password(password) => format::encode(password, &database)?,
             Sealer::Source { source, opened_salt, opened_key } => {

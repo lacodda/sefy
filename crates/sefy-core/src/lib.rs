@@ -34,7 +34,7 @@
 //! # Ok::<(), sefy_core::Error>(())
 //! ```
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![warn(missing_docs)]
 
 mod address;
@@ -53,6 +53,7 @@ pub mod format;
 pub mod generate;
 pub mod history;
 pub mod keys;
+pub mod memory;
 pub mod merge;
 pub mod model;
 pub mod otp;

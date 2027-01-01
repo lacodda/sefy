@@ -26,7 +26,7 @@ fn host_name() -> Option<String> {
 }
 
 /// `uname(2)`, through the crate that already keeps this library's other Unix
-/// calls safe: this one forbids `unsafe` of its own.
+/// calls safe: this one keeps its own `unsafe` to one module.
 #[cfg(unix)]
 fn host_name() -> Option<String> {
     Some(rustix::system::uname().nodename().to_string_lossy().into_owned())
