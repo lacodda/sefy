@@ -68,7 +68,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get install -y xvfb xclip sway wl-clipboard
-          xvfb-run --auto-servernum bash -ec "$CLIPBOARD_TESTS"
+          # Without -noreset the server starts over whenever its last client
+          # leaves, which here is after every test, and the next one can come
+          # knocking in the middle of that.
+          xvfb-run --auto-servernum --server-args='-screen 0 1280x1024x24 -noreset' bash -ec "$CLIPBOARD_TESTS"
       - name: Test the clipboard (Wayland)
         if: runner.os == 'Linux'
         env:
