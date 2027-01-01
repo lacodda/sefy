@@ -1,5 +1,6 @@
 //! Getting to an open vault: where the file is, and what the password is.
 
+use crate::environment;
 use anyhow::{Context, Result, anyhow, bail};
 use sefy_core::agent::{Client, LockState, Seat};
 use sefy_core::crypto::{DerivedKey, SALT_LEN, random_bytes};
@@ -83,7 +84,7 @@ impl HeldKeys {
         let (salt, key) = opened_with.as_ref().ok_or(Error::KeysGone)?;
         let mut question = "The vault locked while this was running. Master password: ";
         for _ in 0..ATTEMPTS {
-            let answer = Zeroizing::new(prompt(question).map_err(|_| Error::KeysGone)?);
+            let answer = prompt(question).map_err(|_| Error::KeysGone)?;
             if DerivedKey::derive(answer.as_bytes(), salt)?.same_as(key) {
                 *typed = Some(answer.clone());
                 return Ok(answer);
@@ -156,7 +157,7 @@ pub fn unlock(path: &Path, password_env: Option<&str>) -> Result<(Vault, Master)
 pub fn typed(path: &Path, password_env: Option<&str>) -> Result<(Vault, Master)> {
     let password = password(password_env)?;
     let vault = open(path, &password)?;
-    Ok((vault, Master::Typed(Zeroizing::new(password))))
+    Ok((vault, Master::Typed(password)))
 }
 
 /// Opens the vault through whichever agent can, if any can.
@@ -239,17 +240,17 @@ pub fn lock_line(path: &Path, master: Option<&Master>) -> Result<String> {
 }
 
 /// Reads the master password of an existing vault.
-pub fn password(password_env: Option<&str>) -> Result<String> {
+pub fn password(password_env: Option<&str>) -> Result<Zeroizing<String>> {
     if let Some(variable) = password_env {
-        return from_env(variable);
+        return environment::secret(variable);
     }
     prompt("Master password: ")
 }
 
 /// Reads a new master password, asking twice so a typo cannot lock the vault.
-pub fn new_password(password_env: Option<&str>) -> Result<String> {
+pub fn new_password(password_env: Option<&str>) -> Result<Zeroizing<String>> {
     if let Some(variable) = password_env {
-        return from_env(variable);
+        return environment::secret(variable);
     }
 
     let first = prompt("New master password: ")?;
@@ -260,16 +261,14 @@ pub fn new_password(password_env: Option<&str>) -> Result<String> {
     Ok(first)
 }
 
-/// Reads a secret that belongs *inside* the vault, such as an account password.
+/// Reads a secret that belongs *inside* the vault, such as an account password:
+/// a plain string, because it is handed to the field that will hold it.
 pub fn secret(prompt_text: &str, password_env: Option<&str>) -> Result<String> {
-    if let Some(variable) = password_env {
-        return from_env(variable);
-    }
-    prompt(prompt_text)
-}
-
-fn from_env(variable: &str) -> Result<String> {
-    std::env::var(variable).with_context(|| format!("cannot read the password from ${variable}"))
+    let mut read = match password_env {
+        Some(variable) => environment::secret(variable)?,
+        None => prompt(prompt_text)?,
+    };
+    Ok(std::mem::take(&mut *read))
 }
 
 /// Asks for a password without echoing it.
@@ -279,7 +278,7 @@ fn from_env(variable: &str) -> Result<String> {
 /// its stdin to the command it starts, and `add note` reads the note from it.
 /// What it refuses is asking when no stream is a terminal — a script or a
 /// service, where nobody is there to answer and a prompt would be a hang.
-fn prompt(text: &str) -> Result<String> {
+fn prompt(text: &str) -> Result<Zeroizing<String>> {
     let someone_is_there =
         std::io::stdin().is_terminal() || std::io::stdout().is_terminal() || std::io::stderr().is_terminal();
     if !someone_is_there {
@@ -289,7 +288,7 @@ fn prompt(text: &str) -> Result<String> {
              or run `sefy agent` first to keep the vault unlocked for a while."
         );
     }
-    rpassword::prompt_password(text).context("cannot read the password")
+    rpassword::prompt_password(text).map(Zeroizing::new).context("cannot read the password")
 }
 
 /// Opens an existing vault, turning a wrong password into a clear message.

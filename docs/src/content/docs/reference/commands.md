@@ -119,6 +119,11 @@ and in every process listing. Password variables are never fixed names either �
 you name them yourself and point sefy at them with `--password-env`,
 `--item-password-env` or `--new-password-env`.
 
+sefy reads such a variable as it starts and takes it out of its own environment,
+so nothing it starts later - an editor, a browser, a transport - inherits it.
+The shell or the CI job that set the variable still has it: keep it to the one
+command, `VAULT_PW="$(…)" sefy --password-env VAULT_PW …`, where you can.
+
 The prompt talks to the terminal itself rather than to stdin, so a command
 whose input comes from a pipe can still ask — `cat notes.txt | sefy add note
 draft` works. With no terminal at all — a script, CI, a service — sefy refuses

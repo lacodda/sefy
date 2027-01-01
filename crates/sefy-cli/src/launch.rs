@@ -45,19 +45,15 @@ impl std::error::Error for NotStarted {}
 
 /// Runs `program` with `arguments` in sefy's place and never comes back.
 ///
-/// The environment is sefy's own, less `unset`, plus `set`. Returns only when
-/// the command could not be started.
+/// The environment is sefy's own, which the master password is no longer in,
+/// plus `set`. Returns only when the command could not be started.
 pub fn replace_with(
     program: &OsStr,
     arguments: &[OsString],
-    unset: Option<&str>,
     set: Vec<(String, String)>,
 ) -> Result<std::convert::Infallible, NotStarted> {
     let mut command = Command::new(resolve(program));
     command.args(arguments);
-    if let Some(variable) = unset {
-        command.env_remove(variable);
-    }
     command.envs(set);
     hand_over(command, program)
 }

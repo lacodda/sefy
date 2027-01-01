@@ -1203,7 +1203,7 @@ pub fn merge(vault: &mut Vault, other: &Path, other_password_env: Option<&str>, 
 
     // Asked for separately: a copy from another machine may be under a
     // different password, and assuming otherwise would just fail confusingly.
-    let password = session::secret(&format!("Password for {}: ", other.display()), other_password_env)?;
+    let password = Zeroizing::new(session::secret(&format!("Password for {}: ", other.display()), other_password_env)?);
     let source = session::open(other, &password)?;
 
     if dry_run {
@@ -1484,7 +1484,7 @@ pub fn fill(vault: &Vault, args: FillArgs) -> Result<()> {
 /// part of what it needs. The vault is closed first, and the variable that
 /// carried the master password is left out of the command's environment — the
 /// command was given a token, not the key to every other secret.
-pub fn run(vault: Vault, args: RunArgs, password_env: Option<&str>) -> Result<std::convert::Infallible> {
+pub fn run(vault: Vault, args: RunArgs) -> Result<std::convert::Infallible> {
     let mappings = args.env.iter().map(|assignment| Mapping::parse(assignment)).collect::<Result<Vec<_>>>()?;
 
     // Compared without case on every system: Windows holds one variable under
@@ -1511,7 +1511,7 @@ pub fn run(vault: Vault, args: RunArgs, password_env: Option<&str>) -> Result<st
     let (program, arguments) = args.command.split_first().context("no command to run; name one after --")?;
     // Only the failure comes back: wrapping the uninhabited success in `Ok`
     // is unreachable code to rustc.
-    crate::launch::replace_with(program, arguments, password_env, set).map_err(Into::into)
+    crate::launch::replace_with(program, arguments, set).map_err(Into::into)
 }
 
 /// One `--env VAR=REFERENCE[#FIELD]` of `sefy run`.

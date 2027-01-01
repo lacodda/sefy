@@ -52,7 +52,7 @@ pub fn run(args: AgentArgs, vault: Option<PathBuf>, password_env: Option<&str>) 
         );
     }
 
-    let password = Zeroizing::new(session::password(password_env)?);
+    let password = session::password(password_env)?;
     // Checked here, where a typo can be said: otherwise it would surface later
     // as every command asking for the password anyway.
     let vault = session::open(&path, &password)?;
@@ -61,7 +61,7 @@ pub fn run(args: AgentArgs, vault: Option<PathBuf>, password_env: Option<&str>) 
         None => Duration::from_secs(vault.policy()?.lock_after_seconds),
     };
 
-    let pid = start(&password, ttl, password_env)?;
+    let pid = start(&password, ttl)?;
     println!(
         "unlocked for {} of nobody using it, {} at most (agent pid {pid})",
         crate::when::span(ttl),
@@ -83,7 +83,7 @@ pub fn lock() -> Result<()> {
 }
 
 /// Starts the agent process, hands it the password and waits until it listens.
-fn start(password: &str, idle: Duration, password_env: Option<&str>) -> Result<u32> {
+fn start(password: &str, idle: Duration) -> Result<u32> {
     let program = std::env::current_exe().context("cannot find this program to start it")?;
     let mut command = Command::new(program);
     command
@@ -97,9 +97,6 @@ fn start(password: &str, idle: Duration, password_env: Option<&str>) -> Result<u
         // It has no use for where the vault is, and a process's environment
         // can be read by anyone who can read its memory.
         .env_remove("SEFY_VAULT");
-    if let Some(variable) = password_env {
-        command.env_remove(variable);
-    }
     detach(&mut command);
 
     let mut child = command.spawn().context("cannot start the agent")?;
@@ -127,7 +124,6 @@ fn serve(idle: Duration) -> Result<()> {
     if std::io::stdin().is_terminal() {
         bail!("`sefy agent --serve` is what `sefy agent` starts; use that");
     }
-    harden();
 
     let mut password = Zeroizing::new(Vec::with_capacity(LONGEST_PASSWORD));
     std::io::stdin().take(LONGEST_PASSWORD as u64).read_to_end(&mut password).context("cannot read the password")?;
@@ -163,26 +159,6 @@ fn describe(taken: &Taken) -> String {
         // One line: it is read as one line by the process that started this.
         Taken::Occupied => "an agent is already running; `sefy lock` stops it".to_owned(),
         other => other.to_string(),
-    }
-}
-
-/// Keeps other programs of this user out of this process's memory, where the
-/// system offers a way: on Linux it makes the process undumpable, which is
-/// what ssh-agent does, and which also means no core file with a password in
-/// it. Windows and macOS have nothing a program can ask for that its owner
-/// cannot undo; what the agent protects from there is other users.
-fn harden() {
-    #[cfg(target_os = "linux")]
-    {
-        const PR_SET_DUMPABLE: std::ffi::c_int = 4;
-        unsafe extern "C" {
-            fn prctl(option: std::ffi::c_int, ...) -> std::ffi::c_int;
-        }
-        // SAFETY: sets a flag on this process and reads no memory. A failure
-        // leaves it as any other process, which the threat model states.
-        unsafe {
-            prctl(PR_SET_DUMPABLE, 0 as std::ffi::c_ulong);
-        }
     }
 }
 

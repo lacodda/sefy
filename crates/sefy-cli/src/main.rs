@@ -18,6 +18,7 @@ mod commands;
 mod diff;
 mod doctor;
 mod editor;
+mod environment;
 mod launch;
 mod picker;
 mod qr;
@@ -36,8 +37,16 @@ use std::process::ExitCode;
 /// its own failures, so it is never mistaken for one the command returned.
 const RUN_FAILED: u8 = 125;
 
+/// Everything freed is overwritten first: every password typed, every value
+/// read out of a vault, whichever string it was in.
+#[global_allocator]
+static ALLOCATOR: sefy_core::memory::Wiping = sefy_core::memory::Wiping::new();
+
 fn main() -> ExitCode {
-    let arguments = cli::parse();
+    keep_to_itself();
+    // SAFETY: nothing has been started yet, so no other thread is there to be
+    // reading the environment this takes the secrets out of.
+    let arguments = unsafe { cli::parse() };
     let runs_a_command = matches!(arguments.command, Some(Command::Run(_)));
     match run(arguments) {
         Ok(()) => ExitCode::SUCCESS,
@@ -52,6 +61,30 @@ fn main() -> ExitCode {
                 Some(not_started) => ExitCode::from(not_started.status()),
                 None => ExitCode::from(RUN_FAILED),
             }
+        }
+    }
+}
+
+/// Keeps other processes of the same user out of this one, where the platform
+/// has a way to.
+///
+/// On Linux a process can say that nothing may attach to it or read its memory
+/// short of root, whatever the system's own rule about debuggers. It is what
+/// ssh-agent does, and it also means no core file with a password in it. What
+/// `sefy run` becomes is not held to it: starting a program sets this back.
+/// Windows and macOS have nothing a program can ask for that its owner cannot
+/// undo.
+fn keep_to_itself() {
+    #[cfg(target_os = "linux")]
+    {
+        const PR_SET_DUMPABLE: std::ffi::c_int = 4;
+        unsafe extern "C" {
+            fn prctl(option: std::ffi::c_int, ...) -> std::ffi::c_int;
+        }
+        // SAFETY: sets a flag on this process and reads no memory. A failure
+        // leaves it as any other process, which the threat model states.
+        unsafe {
+            prctl(PR_SET_DUMPABLE, 0 as std::ffi::c_ulong);
         }
     }
 }
@@ -129,7 +162,7 @@ fn run(arguments: Cli) -> Result<()> {
     // Comes back only when the command could not be started; it takes the
     // vault with it, and changes nothing that could need syncing.
     let command = match command {
-        Command::Run(args) => match commands::run(vault, args, password_env)? {},
+        Command::Run(args) => match commands::run(vault, args)? {},
         other => other,
     };
 

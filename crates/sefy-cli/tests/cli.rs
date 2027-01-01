@@ -779,6 +779,9 @@ fn transport_directory(remote: &Path) -> tempfile::TempDir {
     // Whatever `name` arrives in the request is recorded here, so a test can
     // check what sefy told the transport rather than only what it printed.
     let seen = directory.join("seen-name.txt").display().to_string();
+    // And everything it could learn from where it was started: its own
+    // environment, and its parent's as far as the system shows it.
+    let surroundings = directory.join("seen-surroundings.txt").display().to_string();
 
     #[cfg(windows)]
     {
@@ -810,6 +813,7 @@ fn transport_directory(remote: &Path) -> tempfile::TempDir {
             directory.join("sefy-plugin-file.cmd"),
             format!(
                 "@echo off\r\n\
+                 set >> \"{surroundings}\"\r\n\
                  if \"%1\"==\"--manifest\" (type \"{manifest}\" & exit /b 0)\r\n\
                  \"{shell}\" -NoProfile -ExecutionPolicy Bypass -File \"{script}\"\r\n",
                 manifest = manifest_path.display(),
@@ -828,6 +832,7 @@ fn transport_directory(remote: &Path) -> tempfile::TempDir {
             &path,
             format!(
                 r#"#!/bin/sh
+{{ env; ps eww -o command= -p $PPID; tr '\000' '\n' < /proc/$PPID/environ; }} >> '{surroundings}' 2> /dev/null
 if [ "$1" = "--manifest" ]; then
   printf '%s' '{manifest}'
   exit 0
@@ -855,6 +860,12 @@ fn name_the_transport_saw(data: &Path) -> String {
         .expect("the transport must have been called")
         .trim()
         .to_owned()
+}
+
+/// What the transport could see around it, over all its calls.
+fn surroundings_of_the_transport(data: &Path) -> String {
+    let seen = std::fs::read(plugins_inside(data).join("seen-surroundings.txt")).expect("the transport must have run");
+    String::from_utf8_lossy(&seen).into_owned()
 }
 
 /// A second transport, so a test can ask what happens when the choice is not
@@ -1106,6 +1117,28 @@ fn titles_in(path: &Path, password: &str) -> Vec<String> {
     let mut titles: Vec<String> = vault.list().unwrap().into_iter().map(|item| item.title).collect();
     titles.sort();
     titles
+}
+
+/// A transport is promised sealed bytes and nothing else, and the password in
+/// its environment would be what opens them.
+#[test]
+fn a_transport_finds_no_password_where_it_was_started() {
+    let fixture = Fixture::with_vault();
+    add_note(&fixture, "kept", "text", &[]);
+    let remote = fixture.directory().join("remote.bin");
+    let transports = transport_directory(&remote);
+
+    sefy_with_transport(&fixture, transports.path()).arg("push").assert().success();
+    sefy_with_transport(&fixture, transports.path())
+        .env("SEFY_REMOTE_PASSWORD", MASTER)
+        .env("SEFY_TEST_MARK", "inherited")
+        .args(["sync", "--remote-password-env", "SEFY_REMOTE_PASSWORD"])
+        .assert()
+        .success();
+
+    let seen = surroundings_of_the_transport(transports.path());
+    assert!(seen.contains("SEFY_TEST_MARK=inherited"), "the rest of the environment is inherited:\n{seen}");
+    assert!(!seen.contains(MASTER), "the password is there to be read:\n{seen}");
 }
 
 #[test]

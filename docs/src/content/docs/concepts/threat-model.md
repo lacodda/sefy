@@ -17,6 +17,15 @@ everything below is an expansion of it.
 - **Anyone without the password.** The contents are sealed with
   XChaCha20-Poly1305 under an Argon2id-derived key. Without the password there
   is nothing to read and nothing to tamper with undetected.
+- **Memory sefy has finished with.** Everything sefy frees is overwritten
+  first: the password, the key, the decrypted database and every value read out
+  of it. A desktop app that has locked, or a command that has moved on, leaves
+  nothing for whoever reads that memory later. On Linux other programs of yours
+  cannot read a running command's memory either, and a crash leaves no core
+  file.
+- **What sefy starts.** An editor, a browser, a transport and the `git` or
+  `ssh` under it never find a password in their environment: a variable named
+  with `--password-env` or an option like it is taken out as sefy begins.
 
 ## What it does not protect against
 
@@ -29,7 +38,9 @@ everything below is an expansion of it.
   no plausible-deniability layer, and does not pretend to.
 - **A compromised machine.** A keylogger sees your master password; malware
   with your privileges can read the decrypted database out of sefy's memory
-  while it runs.
+  while it runs. The system may also have written some of that memory to its
+  page file or a hibernation image while it was in use, and sefy cannot reach
+  there: encrypting the disk is what covers it.
 - **Your own clipboard, beyond the timer.** `sefy get` and the desktop app
   clear the clipboard after 45 seconds, or the time set for the vault, and mark
   every copy so that the
@@ -43,8 +54,7 @@ everything below is an expansion of it.
   of your programs from another: anything running as you can ask for a key and
   read the vault until it locks. It locks by itself after 15 minutes of nobody
   using it, or the time set for the vault, and at 12 hours, wiping the password rather than only refusing to
-  use it; without an agent, none of this applies. On Linux the agent makes
-  itself undumpable, as ssh-agent does. The pipe or the socket says that sefy
+  use it; without an agent, none of this applies. The pipe or the socket says that sefy
   is running, not which file: `sefy agent` is never told the path, and nothing
   that crosses the socket names one.
 - **A screen someone else can see.** The [desktop app](/sefy/guides/desktop-app/)

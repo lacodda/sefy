@@ -21,7 +21,14 @@ const OPTIONS_FROM_THE_ENVIRONMENT: [(&str, &str); 2] = [("vault", "SEFY_VAULT")
 /// variable sefy reads. Left to clap, an empty `SEFY_VAULT` is an option given
 /// without a value, which stops every command, including the ones that have no
 /// use for a vault; and PowerShell's `$env:X = ''` is an ordinary way to get one.
-pub fn parse() -> Cli {
+///
+/// The variables it names as holding secrets are taken out of the environment
+/// on the way.
+///
+/// # Safety
+///
+/// As [`crate::environment::take`]: nothing else may be running yet.
+pub unsafe fn parse() -> Cli {
     let mut command = Cli::command();
     for (option, variable) in OPTIONS_FROM_THE_ENVIRONMENT {
         if std::env::var_os(variable).is_some_and(|value| value.is_empty()) {
@@ -29,6 +36,7 @@ pub fn parse() -> Cli {
         }
     }
     let matches = command.get_matches();
+    unsafe { crate::environment::take(&matches) };
     Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit())
 }
 
