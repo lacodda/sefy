@@ -48,7 +48,9 @@ pub struct Cli {
     ///
     /// There is deliberately no default path: a vault at a predictable
     /// location would be exactly the giveaway the format avoids.
-    #[arg(long, short = 'f', global = true, env = "SEFY_VAULT", value_name = "FILE")]
+    // The value is not shown: a page of help is pasted into questions and
+    // pictures, and where the vault lies is what nobody is to be told.
+    #[arg(long, short = 'f', global = true, env = "SEFY_VAULT", hide_env_values = true, value_name = "FILE")]
     pub vault: Option<PathBuf>,
 
     /// Read the master password from this environment variable.

@@ -674,6 +674,19 @@ fn completions_and_help_need_no_vault_and_no_password() {
     }
 }
 
+#[test]
+fn the_help_does_not_say_where_the_vault_is() {
+    for arguments in [vec!["--help"], vec!["add", "login", "--help"]] {
+        Command::cargo_bin("sefy")
+            .unwrap()
+            .env("SEFY_VAULT", "somewhere-of-mine/notes.bak")
+            .args(&arguments)
+            .assert()
+            .success()
+            .stdout(contains("SEFY_VAULT").and(contains("somewhere-of-mine").not()));
+    }
+}
+
 /// Writes a runnable stand-in for a plugin, and returns the directory holding
 /// it — ready to be put on the PATH of a test invocation.
 fn plugin_directory(manifest: &str) -> tempfile::TempDir {

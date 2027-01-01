@@ -36,7 +36,7 @@ plugins  github, sftp
 | `schema` | Version of the database inside the blob — see [Versions](/sefy/concepts/versions/). |
 | `sealed` | How the file is sealed: the key derivation and what it costs, the cipher, the file format — see [Vault format](/sefy/concepts/vault-format/). Read from the numbers the derivation runs on, so it cannot describe one thing while the code does another. |
 | `synced` | When this vault last reached a remote, through which transport, and by which command. |
-| `copies` | The [copies kept beside the vault](/sefy/guides/syncing/#a-copy-before-every-merge) before a merge or an import changed it, and when the newest was taken. |
+| `copies` | The [copies kept beside the vault](/sefy/guides/syncing/#a-copy-before-every-merge) before a merge, an import or a [newer sefy](/sefy/concepts/versions/) changed it, and when the newest was taken. |
 | `policy` | What this vault says about how long it stays unlocked and how long a copy stays on the clipboard. Kept inside it, set with [`settings`](/sefy/reference/settings/) or in the [desktop app](/sefy/guides/desktop-app/#settings), and what [`agent`](/sefy/reference/agent/) and [`get`](/sefy/reference/get/) go by unless told otherwise. |
 | `plugins` | Transports installed on this machine, with any unusable one marked. |
 

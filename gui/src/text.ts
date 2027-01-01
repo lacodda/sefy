@@ -371,7 +371,7 @@ export const text = {
     through: 'through',
     copies: 'copies',
     copy: 'copy',
-    noCopies: 'none yet; one is kept before a merge or an import changes the vault',
+    noCopies: 'none yet; one is kept before a merge, an import or a newer sefy changes the vault',
     besideTheVault: 'beside the vault',
     newest: 'newest',
     honest:

@@ -1756,7 +1756,7 @@ fn sealing(sealing: &sefy_core::Sealing) -> String {
 /// most recent is.
 pub(crate) fn copies_line(copies: &[sefy_core::copies::Copy]) -> String {
     let Some(newest) = copies.first() else {
-        return "none yet; one is kept before a merge or an import changes the vault".to_owned();
+        return "none yet; one is kept before a merge, an import or a newer sefy changes the vault".to_owned();
     };
     let taken = newest
         .taken
