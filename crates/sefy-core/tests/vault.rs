@@ -3,7 +3,7 @@
 
 use sefy_core::{Error, Field, ItemKind, NewItem, Payload, Query, Vault};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 const PASSWORD: &[u8] = b"correct horse battery staple";
 
@@ -20,6 +20,28 @@ fn fixture() -> Fixture {
 
 fn note(text: &str) -> Payload {
     Payload::Note { text: text.to_owned() }
+}
+
+/// Keeps a file where it is from being replaced, for as long as it is held.
+#[cfg(windows)]
+fn in_the_way_of_a_save(path: &Path) -> fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    // Others may read it, and nobody may write, rename or delete it.
+    fs::OpenOptions::new().read(true).share_mode(1).open(path).unwrap()
+}
+
+#[cfg(unix)]
+fn in_the_way_of_a_save(path: &Path) -> impl Drop {
+    use std::os::unix::fs::PermissionsExt;
+    struct ReadOnly(PathBuf);
+    impl Drop for ReadOnly {
+        fn drop(&mut self) {
+            fs::set_permissions(&self.0, fs::Permissions::from_mode(0o700)).unwrap();
+        }
+    }
+    let directory = path.parent().unwrap().to_path_buf();
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o500)).unwrap();
+    ReadOnly(directory)
 }
 
 #[test]
@@ -229,20 +251,37 @@ fn a_failed_save_leaves_the_previous_vault_intact() {
     vault.save().unwrap();
     let before = fs::read(&fixture.path).unwrap();
 
-    // A directory in place of the temporary file makes the write fail after the
-    // vault file already exists.
-    let temporary = fixture.path.with_file_name("notes.bak.sefy-tmp");
-    fs::create_dir(&temporary).unwrap();
-
     vault.add(NewItem::new("lost", note("never saved"))).unwrap();
-    assert!(vault.save().is_err());
+    {
+        let _held = in_the_way_of_a_save(&fixture.path);
+        assert!(vault.save().is_err());
+    }
 
     assert_eq!(fs::read(&fixture.path).unwrap(), before);
-    fs::remove_dir(&temporary).unwrap();
+    let directory = fixture.path.parent().unwrap();
+    let left: Vec<_> = fs::read_dir(directory).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+    assert_eq!(left, ["notes.bak"], "a save that failed leaves nothing behind");
 
     let reopened = Vault::open(&fixture.path, PASSWORD).unwrap();
     assert_eq!(reopened.list().unwrap().len(), 1);
     assert_eq!(reopened.get(id).unwrap().payload, note("original"));
+}
+
+/// A database is whole pages, and a file whose length said so would be told from
+/// other random-looking ones by that alone.
+#[test]
+fn the_length_of_a_vault_is_no_mark_of_sefy() {
+    let fixture = fixture();
+    Vault::create(&fixture.path, PASSWORD).unwrap();
+    let mut lengths = Vec::new();
+    for _ in 0..6 {
+        // Opened anew each time: what follows the database must not pile up.
+        Vault::open(&fixture.path, PASSWORD).unwrap().save().unwrap();
+        lengths.push(fs::metadata(&fixture.path).unwrap().len());
+    }
+    let (shortest, longest) = (lengths.iter().min().unwrap(), lengths.iter().max().unwrap());
+    assert!(longest - shortest < 4096, "{lengths:?}");
+    assert!(lengths.iter().any(|length| length % 4096 != lengths[0] % 4096), "{lengths:?}");
 }
 
 #[test]

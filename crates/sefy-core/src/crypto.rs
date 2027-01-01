@@ -2,8 +2,9 @@
 //!
 //! A master password is stretched with Argon2id into a 256-bit key, which
 //! XChaCha20-Poly1305 uses to seal the serialized database. Nothing here is
-//! home-grown: the primitives come from audited RustCrypto crates, and every
-//! salt and nonce is freshly sampled from the operating system.
+//! home-grown: the primitives come from the RustCrypto crates, and every salt and
+//! nonce is freshly sampled from the operating system. What has been reviewed by
+//! whom is on the docs' page about cryptography.
 
 use crate::error::{Error, Result};
 use argon2::{Algorithm, Argon2, Block, Params, Version};

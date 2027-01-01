@@ -544,11 +544,10 @@ mod tests {
     fn a_merge_that_cannot_keep_a_copy_does_not_write() {
         let (_directory, mut mine, theirs, _) = drifted();
         let before = std::fs::read(mine.path()).unwrap();
-        // The copy is written through a temporary file beside it; a directory
-        // in that place makes the write fail the way a full disk would.
-        let mut blocker = copies::path(mine.path(), 1).into_os_string();
-        blocker.push(".sefy-tmp");
-        std::fs::create_dir(&blocker).unwrap();
+        // There is a copy, and it has nowhere to move on to: a directory with
+        // something in it is not replaced by a file.
+        std::fs::write(copies::path(mine.path(), 2), b"an older copy").unwrap();
+        std::fs::create_dir_all(copies::path(mine.path(), 3).join("occupied")).unwrap();
 
         merge(&mut mine, &theirs).unwrap_err();
 

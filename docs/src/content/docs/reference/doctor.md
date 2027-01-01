@@ -40,7 +40,7 @@ ok    clipboard  reachable
 | Check | What it does |
 | --- | --- |
 | `vault` | Opens the vault with its password and counts what is inside. A vault a newer sefy wrote is a warning: update before changing it here. |
-| `leftover` | Shown only when a write was cut short and left `FILE.sefy-tmp` beside the vault. It is sealed like the vault, and the next change replaces it. |
+| `leftover` | Shown only when a write was cut short and left a file beside the vault: `.FILE.` and six letters, or `FILE.sefy-tmp` from a sefy before 0.25. It is sealed like the vault, and nothing needs it: delete it. |
 | `copies` | The [copies kept before a merge](/sefy/guides/syncing/#a-copy-before-every-merge), and whether each one opens under this vault's password. A copy that would not open is a safety net with a hole in it. |
 | `device` | The machine name versions written here carry, which a [conflict](/sefy/reference/history/) uses to say where a version came from. |
 | `plugins` | Every transport found, with the reason any of them cannot be used. |

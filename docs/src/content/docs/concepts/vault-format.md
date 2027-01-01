@@ -6,7 +6,13 @@ description: The on-disk format, the cryptography behind it, and why the file ca
 ## The file
 
 ```text
-salt (16 B) ‖ nonce (24 B) ‖ ciphertext (SQLite bytes + 16 B Poly1305 tag)
+salt (16 B) ‖ nonce (24 B) ‖ ciphertext ‖ Poly1305 tag (16 B)
+```
+
+and under the seal:
+
+```text
+format version (1 B) ‖ SQLite database ‖ zeros (0 to 4095 B)
 ```
 
 That is the whole layout. No magic number, no header, no length prefix, no
@@ -22,13 +28,17 @@ Because salt and nonce are sampled fresh on every save, two saves of identical
 content share no prefix — there is not even a stable fingerprint to compare
 across backups.
 
+The **zeros at the end** are there for the length. A database is whole pages of 4096
+bytes, and a file that was always 57 bytes longer than so many of them could be told
+by that alone. How many zeros there are is drawn anew at every save, and the
+database's own header says where it ends.
+
 ## The cryptography
 
-- **Key derivation:** Argon2id, 64 MiB of memory, 3 iterations, parallelism 4,
-  producing a 256-bit key.
-- **Encryption:** XChaCha20-Poly1305, authenticating the entire payload with a
-  24-byte random nonce.
-- **Randomness:** the operating system's source, never a userspace PRNG.
+Argon2id makes a 256-bit key of the password and the salt, and XChaCha20-Poly1305
+seals everything else under it. The numbers, where the code comes from, what it is
+held to and what nobody has looked at yet are on a page of their own:
+[Cryptography](/sefy/concepts/cryptography/).
 
 The Argon2 parameters are **compiled in, not stored in the file**. Storing them
 would mean either a parameter block in the clear — a signature — or a
@@ -63,13 +73,15 @@ journal or temporary file can appear on disk.
 
 ## Atomic saves
 
-Saving writes the ciphertext to a sibling file named `<vault>.sefy-tmp`, flushes
-and syncs it, then renames it over the vault. A crash at any point leaves either
-the old vault or the new one — never a half-written file, and never plaintext.
+Saving writes the ciphertext to a file beside the vault, flushes and syncs it, then
+renames it over the vault. A crash at any point leaves either the old vault or the
+new one — never a half-written file, and never plaintext.
 
-The temporary name is derived from the target rather than randomized, so a
-crashed write leaves one predictable file that the next save reuses instead of
-accumulating debris.
+That file is `.<vault>.` and six random letters, the way rsync names one it has not
+finished: whatever watches the directory learns nothing from it, and two programs
+saving at once do not write into the same one. A crash can leave it there.
+[`sefy doctor`](/sefy/reference/doctor/) says so, and
+[`sefy wipe`](/sefy/reference/wipe/) destroys it with the vault.
 
 ## Stability
 

@@ -26,7 +26,7 @@
 
 use crate::copies;
 use crate::error::{Error, Result};
-use crate::vault::{SyncStamp, temporary_path};
+use crate::vault::{SyncStamp, unfinished};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -88,9 +88,9 @@ impl Wiped {
 pub fn parts(vault: &Path) -> Vec<Part> {
     let mut named = vec![(vault.to_path_buf(), Role::Vault)];
     named.extend((1..=copies::KEPT).map(|number| (copies::path(vault, number), Role::Copy(number))));
-    let unfinished: Vec<(PathBuf, Role)> =
-        named.iter().map(|(path, _)| (temporary_path(path), Role::Unfinished)).collect();
-    named.extend(unfinished);
+    let left: Vec<(PathBuf, Role)> =
+        named.iter().flat_map(|(path, _)| unfinished(path)).map(|path| (path, Role::Unfinished)).collect();
+    named.extend(left);
 
     named
         .into_iter()
@@ -186,8 +186,10 @@ mod tests {
         write(&vault, b"vault");
         write(&copies::path(&vault, 1), b"one");
         write(&copies::path(&vault, 3), b"three");
-        write(&temporary_path(&vault), b"crashed save");
-        write(&temporary_path(&copies::path(&vault, 2)), b"crashed copy");
+        let beside = |name: &str| directory.path().join(name);
+        write(&beside(".notes.bak.Ab3xY9"), b"crashed save");
+        write(&beside("notes.bak.sefy-tmp"), b"crashed save of an older sefy");
+        write(&beside(".notes.bak.2.000000"), b"crashed copy");
 
         let found: Vec<(PathBuf, Role)> = parts(&vault).into_iter().map(|part| (part.path, part.role)).collect();
 
@@ -197,8 +199,9 @@ mod tests {
                 (vault.clone(), Role::Vault),
                 (copies::path(&vault, 1), Role::Copy(1)),
                 (copies::path(&vault, 3), Role::Copy(3)),
-                (temporary_path(&vault), Role::Unfinished),
-                (temporary_path(&copies::path(&vault, 2)), Role::Unfinished),
+                (beside(".notes.bak.Ab3xY9"), Role::Unfinished),
+                (beside("notes.bak.sefy-tmp"), Role::Unfinished),
+                (beside(".notes.bak.2.000000"), Role::Unfinished),
             ]
         );
     }
@@ -217,7 +220,17 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let vault = directory.path().join("notes.bak");
         write(&vault, b"vault");
-        for neighbour in ["notes.bak.4", "notes.bak.old", "notes.bak.0", "notes.txt"] {
+        for neighbour in [
+            "notes.bak.4",
+            "notes.bak.old",
+            "notes.bak.0",
+            "notes.txt",
+            ".notes.bak.swp",
+            ".notes.bak.backup2",
+            ".notes.bak.a-b_cd",
+            ".notes.bak.4.Ab3xY9",
+            "other.notes.bak.Ab3xY9",
+        ] {
             write(&directory.path().join(neighbour), b"mine");
         }
         // A directory under a sefy name is not a file sefy wrote.

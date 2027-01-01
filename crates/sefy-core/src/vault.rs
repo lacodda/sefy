@@ -13,6 +13,7 @@ use crate::policy::{self, Policy};
 use crate::wipe::{self, Wiped};
 use rusqlite::Connection;
 use std::cell::Cell;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -820,30 +821,41 @@ pub(crate) fn now() -> i64 {
 
 /// Writes `bytes` to `path` so that the file is either fully replaced or
 /// untouched.
+///
+/// By way of a file beside it, which a rename then makes the vault. That one has
+/// a name of its own each time: two programs saving at once do not write into one
+/// file, and nobody's file is written over. The name says "a file about to become
+/// that one", as rsync's does, and nothing about sefy - it is there for a moment
+/// at every save, which is long enough for whatever watches the directory to
+/// write it down.
 pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
-    let directory = path.parent().filter(|p| !p.as_os_str().is_empty());
-    if let Some(directory) = directory {
-        fs::create_dir_all(directory)
-            .map_err(|source| Error::io(format!("cannot create {}", directory.display()), source))?;
-    }
+    let directory = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    fs::create_dir_all(directory)
+        .map_err(|source| Error::io(format!("cannot create {}", directory.display()), source))?;
 
-    let temporary = temporary_path(path);
+    let prefix = unfinished_prefix(path);
+    let mut beside = tempfile::Builder::new();
+    beside.prefix(&prefix).rand_bytes(UNFINISHED_LETTERS);
+    // As any new file: tempfile would leave the vault to its owner alone, which
+    // is not how somebody who shares it with a group found it.
+    #[cfg(unix)]
+    beside.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o666));
 
-    let write = || -> std::io::Result<()> {
-        let mut file = fs::File::create(&temporary)?;
+    let write = || -> std::io::Result<PathBuf> {
+        let mut file = beside.tempfile_in(directory)?;
         file.write_all(bytes)?;
-        file.sync_all()
+        file.as_file().sync_all()?;
+        // Dropping one that could not be written removes it.
+        Ok(file.keep()?.1)
     };
-    if let Err(source) = write() {
-        let _ = fs::remove_file(&temporary);
-        return Err(Error::io(format!("cannot write {}", temporary.display()), source));
-    }
+    let unfinished = write()
+        .map_err(|source| Error::io(format!("cannot write {}", path.display()), without_temporary_name(source)))?;
 
     // `fs::rename` replaces an existing destination on both Unix and Windows,
     // so the swap is a single step: readers see either vault, never a partial
     // one.
-    if let Err(source) = fs::rename(&temporary, path) {
-        let _ = fs::remove_file(&temporary);
+    if let Err(source) = fs::rename(&unfinished, path) {
+        let _ = fs::remove_file(&unfinished);
         return Err(Error::io(format!("cannot replace {}", path.display()), source));
     }
     Ok(())
@@ -852,9 +864,9 @@ pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
 /// Writes `bytes` that leave the vault to `path`, whole or not at all, through
 /// a temporary file of a random name beside it (see [`Vault::extract`]).
 ///
-/// Not [`write_atomically`]: its temporary name is the vault's own plus a
-/// suffix, which is right for the vault and would leave a file named after
-/// sefy beside anything extracted by a write that crashed.
+/// Not [`write_atomically`]: what a crashed write leaves under the name of a
+/// vault is found again, by a wipe above all, and beside anything extracted
+/// nobody would look for it.
 fn write_out(path: &Path, bytes: &[u8]) -> Result<()> {
     let directory = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let failed = |source| Error::io(format!("cannot write {}", path.display()), without_temporary_name(source));
@@ -877,15 +889,79 @@ fn without_temporary_name(error: std::io::Error) -> std::io::Error {
     }
 }
 
-/// Sibling path holding the ciphertext until the rename makes it the vault.
+/// How many letters and digits set one unfinished save apart from another.
+const UNFINISHED_LETTERS: usize = 6;
+
+fn unfinished_prefix(path: &Path) -> OsString {
+    let mut prefix = OsString::from(".");
+    prefix.push(path.file_name().unwrap_or_default());
+    prefix.push(".");
+    prefix
+}
+
+/// What saves of `path` that were cut short have left beside it. Nothing needs
+/// them: each is a state the vault never had, or had and lost to a crash.
 ///
-/// The name is derived from the target rather than randomized: a leftover
-/// temporary from a crashed write is then reused instead of accumulating, and
-/// anything already sitting at that path — including a directory — surfaces as
-/// a write error rather than being quietly worked around. A wipe looks for it
-/// by the same name.
-pub(crate) fn temporary_path(path: &Path) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_else(|| std::ffi::OsStr::new("vault")).to_os_string();
-    name.push(".sefy-tmp");
-    path.with_file_name(name)
+/// Among them the one a sefy up to 0.24 would have left, which had its name in it.
+pub(crate) fn unfinished(path: &Path) -> Vec<PathBuf> {
+    let mut former = path.file_name().unwrap_or_default().to_os_string();
+    former.push(".sefy-tmp");
+    let prefix = unfinished_prefix(path);
+    let is_one = |name: &OsStr| {
+        let rest = name.as_encoded_bytes().strip_prefix(prefix.as_encoded_bytes());
+        name == former
+            || rest.is_some_and(|rest| rest.len() == UNFINISHED_LETTERS && rest.iter().all(u8::is_ascii_alphanumeric))
+    };
+
+    let directory = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let mut found: Vec<PathBuf> = fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name())
+        .filter(|name| is_one(name))
+        .map(|name| path.with_file_name(name))
+        .collect();
+    found.sort();
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_programs_saving_at_once_do_not_write_into_one_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("notes.bak");
+        let whole = |bytes: &[u8]| bytes.len() == 300_000 && bytes.iter().all(|byte| *byte == bytes[0]);
+        write_atomically(&path, &[0; 300_000]).unwrap();
+        std::thread::scope(|scope| {
+            let writers: Vec<_> = (1..=4u8)
+                .map(|writer| {
+                    let path = &path;
+                    // One may be refused, while Windows is at the other's rename.
+                    scope.spawn(move || (0..40).for_each(|_| drop(write_atomically(path, &vec![writer; 300_000]))))
+                })
+                .collect();
+            while !writers.iter().all(|writer| writer.is_finished()) {
+                if let Ok(bytes) = fs::read(&path) {
+                    assert!(whole(&bytes), "one save's bytes among another's, or the half of one");
+                }
+            }
+        });
+        assert!(whole(&fs::read(&path).unwrap()));
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1, "nothing is left beside it");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_saved_file_is_open_to_whom_any_new_file_is() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir().unwrap();
+        let mode = |name: &str| fs::metadata(directory.path().join(name)).unwrap().permissions().mode();
+        write_atomically(&directory.path().join("notes.bak"), b"sealed").unwrap();
+        fs::write(directory.path().join("any"), b"other").unwrap();
+        assert_eq!(mode("notes.bak"), mode("any"));
+    }
 }

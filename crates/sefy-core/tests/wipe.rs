@@ -33,7 +33,7 @@ fn a_wipe_leaves_nothing_of_the_vault_that_opens() {
     // save would have left.
     copies::keep(&path).unwrap();
     copies::keep(&path).unwrap();
-    let unfinished = directory.path().join("notes.bak.sefy-tmp");
+    let unfinished = directory.path().join(".notes.bak.Ab3xY9");
     fs::copy(&path, &unfinished).unwrap();
     let witnesses: Vec<PathBuf> = [path.clone(), copies::path(&path, 1), copies::path(&path, 2), unfinished.clone()]
         .iter()

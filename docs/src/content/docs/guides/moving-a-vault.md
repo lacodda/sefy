@@ -49,13 +49,14 @@ that deduplicate or delta-compress get no benefit here, and every save uploads
 the whole vault. For a vault of a few megabytes this is not worth thinking
 about; for a vault full of large stored files it is.
 
-**Saves are atomic, but sync is not.** sefy writes to `<vault>.sefy-tmp` and
+**Saves are atomic, but sync is not.** sefy writes to a file beside the vault and
 renames it over the vault, so the file on disk is never half-written. What a
 syncing service does with a rename mid-upload is up to the service — do not save
 on two machines at the same moment and expect it to work out.
 
-Some services also sync the `.sefy-tmp` file if a write is interrupted. It is
-safe to delete; the next save reuses that name anyway.
+If a write is interrupted, that file stays - `.<vault>.` and six letters - and a
+service may sync it too. Nothing needs it: it is safe to delete, and
+[`sefy doctor`](/sefy/reference/doctor/) names it.
 
 ## Two machines, one vault
 

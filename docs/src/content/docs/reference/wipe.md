@@ -31,10 +31,10 @@ ahead only once the vault's file name is typed back:
 $ sefy wipe
 Master password:
 This overwrites with random bytes and deletes, in /home/me/backups:
-  notes.bak           the vault           84.1 KB
-  notes.bak.1         copy 1              84.1 KB
-  notes.bak.3         copy 3              84.1 KB
-  notes.bak.sefy-tmp  an unfinished save  84.1 KB
+  notes.bak          the vault           86.1 KB
+  notes.bak.1        copy 1              84.9 KB
+  notes.bak.3        copy 3              85.3 KB
+  .notes.bak.Ab3xY9  an unfinished save  86.7 KB
 Not touched: the remote copy, last reached through github 2026-10-12 08:40 UTC (4 days ago).
 sefy wipe --remote deletes it too, where the transport can.
 An SSD, a snapshot, a backup or a synced folder's history can keep
@@ -43,7 +43,7 @@ Nothing brings it back. Type the vault's name to wipe it (notes.bak): notes.bak
 wiped  notes.bak
 wiped  notes.bak.1
 wiped  notes.bak.3
-wiped  notes.bak.sefy-tmp
+wiped  .notes.bak.Ab3xY9
 the remote copy is not touched: delete it through github
 ```
 
@@ -141,7 +141,7 @@ Every file sefy writes beside a vault, and nothing else:
 | --- | --- |
 | `FILE` | the vault |
 | `FILE.1`, `FILE.2`, `FILE.3` | the [copies](/sefy/guides/syncing/#a-copy-before-every-merge) kept before a merge, a pull, a sync or an import |
-| `FILE.sefy-tmp`, `FILE.1.sefy-tmp` ... | a save that crashed before it was put in place |
+| `.FILE.XXXXXX`, `.FILE.1.XXXXXX` ... | a save that crashed before it was put in place, six letters and digits at the end; `FILE.sefy-tmp` from a sefy before 0.25 |
 
 A copy goes whether or not the current password opens it: a copy under a
 retired password is exactly what a wipe must not leave behind. Files that only

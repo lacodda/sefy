@@ -12,6 +12,7 @@ use crate::commands::{self, copies_line, size};
 use crate::session::Master;
 use crate::{output, session};
 use anyhow::{Result, bail};
+use sefy_core::wipe::{self, Role};
 use sefy_core::{Plugin, Vault};
 use std::path::{Path, PathBuf};
 
@@ -133,18 +134,15 @@ fn open_vault(path: &Path, password_env: Option<&str>, checks: &mut Vec<Check>) 
     checks.push(Check::new("vault", verdict, detail));
 
     // A write that was cut short leaves its temporary file behind. It holds
-    // ciphertext and the next save replaces it, so it is worth a mention and
-    // nothing more.
-    let mut leftover = path.as_os_str().to_owned();
-    leftover.push(".sefy-tmp");
-    if Path::new(&leftover).exists() {
+    // ciphertext, so it is worth a mention and nothing more.
+    for leftover in wipe::parts(path).into_iter().filter(|part| part.role == Role::Unfinished) {
         checks.push(Check::new(
             "leftover",
             Verdict::Warn,
             format!(
                 "{} is left from a write that was cut short\n\
-                 it is sealed like the vault; the next change replaces it",
-                Path::new(&leftover).display()
+                 it is sealed like the vault, and nothing needs it: delete it",
+                leftover.path.display()
             ),
         ));
     }
