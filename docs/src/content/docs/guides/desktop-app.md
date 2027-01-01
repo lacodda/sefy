@@ -96,6 +96,10 @@ takes the file from:
 On Windows the file dialog is told not to add the vault to the system's recent
 documents either.
 
+The window opens vaults, and does not make them yet. The first one is made on the
+command line, which the same installer puts on the machine:
+[`sefy init --vault FILE`](/sefy/reference/init/).
+
 ## Finding an item
 
 The rail on the left lists every item and each kind with how many there are,

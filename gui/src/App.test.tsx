@@ -146,6 +146,13 @@ describe('the window', () => {
     const file = await screen.findByRole('group', { name: 'Vault file' })
     expect(file).toHaveTextContent('C:\\Backups\\notes.bak')
     await waitFor(() => expect(screen.getByLabelText('Master password')).toHaveFocus())
+    expect(screen.queryByText(/No vault yet/)).not.toBeInTheDocument()
+  })
+
+  it('tells someone with no file how a vault is made', async () => {
+    backend(null)
+    render(<App />)
+    expect(await screen.findByText(/No vault yet/)).toHaveTextContent('sefy init --vault FILE on the command line')
   })
 
   it('goes back to the Unlock screen on the same file when the vault locks without it', async () => {

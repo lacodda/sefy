@@ -202,6 +202,13 @@ export function Unlock({ file: offered, failure, notice, busy, onUnlock }: Props
         )}
 
         <p className="mt-6 text-center text-xs text-faint">{text.unlock.foot}</p>
+        {/* Someone who has one already has it here, or is about to name it. */}
+        {file === null ? (
+          <p className="text-center text-xs text-dim">
+            {text.unlock.noVault[0]} <code className="font-mono text-text select-text">sefy init --vault FILE</code>{' '}
+            {text.unlock.noVault[1]}
+          </p>
+        ) : null}
       </form>
     </main>
   )

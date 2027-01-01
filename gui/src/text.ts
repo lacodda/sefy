@@ -53,6 +53,8 @@ export const text = {
     hide: 'Hide password',
     submit: 'Unlock',
     foot: 'A vault file has no signature or extension — any name, anywhere.',
+    /** On either side of the command. */
+    noVault: ['No vault yet?', 'on the command line makes one.'],
     refused: 'Wrong password, or this file is not a vault. There is no way to tell the two apart.',
     missing: 'There is no file at that path any more.',
     newerFormat: 'This vault was written by a newer sefy. Update sefy to open it.',
