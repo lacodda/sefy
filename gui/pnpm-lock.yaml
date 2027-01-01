@@ -21,8 +21,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
       dowel-ui:
-        specifier: ^1.5.0
-        version: 1.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: ^1.6.1
+        version: 1.6.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       lucide-react:
         specifier: ^1.97.0
         version: 1.97.0(@types/react@19.3.4)(react@19.3.1)
@@ -885,8 +885,8 @@ packages:
   dom-accessibility-api@0.6.3:
     resolution: {integrity: sha512-7ZgogeTnjuHbo+ct10G9Ffp0mif17idi0IyWNVA/wcwcm7NPOD/WEHVP3n7n3MhXqxoIYm8d6MuZohYWIZ4T3w==}
 
-  dowel-ui@1.5.0:
-    resolution: {integrity: sha512-BQnd1utlOSkzDwTFImAv1Mpn1imPhXsrCxAC0W2g3R1n7V6vqUDpOruAujBjX8niAmplqUTzU+NFOWHo+TvyWg==}
+  dowel-ui@1.6.1:
+    resolution: {integrity: sha512-iOwDUsTPL+D3VU/XOK4x2MVuGSIkHWI+qXs2UYjEbSwOus8zI4AIQppkRlJH/Wv0ruZ34Q9Oy3HGQ2YxWrbDhg==}
     hasBin: true
     peerDependencies:
       react: ^19.0.0
@@ -2273,7 +2273,7 @@ snapshots:
 
   dom-accessibility-api@0.6.3: {}
 
-  dowel-ui@1.5.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  dowel-ui@1.6.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       clsx: 2.1.1
       react: 19.3.1

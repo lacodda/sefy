@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useCallback, type ReactNode } from 'react'
 import { NumberField as Base } from '@base-ui/react/number-field'
 import { cn, useLocale } from 'dowel-ui'
 import { fieldClasses } from './input'
@@ -89,6 +89,11 @@ const stepperButton = cn(
   'disabled:pointer-events-none disabled:opacity-50',
 )
 
+/** Out of the tree, and with no name in it: Base UI calls the two "Increase"
+ * and "Decrease" whatever the page's language is, and a word nobody is meant
+ * to hear is still found by a search of the page, a translator, an audit. */
+const unannounced = { 'aria-hidden': true, 'aria-label': undefined } as const
+
 export function NumberField({
   unit,
   hideStepper = false,
@@ -106,19 +111,32 @@ export function NumberField({
    * to look (aria-prohibited-attr). */
   const root: Record<string, unknown> = { ...props }
   for (const key of ['id', 'aria-labelledby', 'aria-describedby', 'aria-invalid']) delete root[key]
+  /* Base UI submits the number through a hidden `<input type="number">` and
+   * gives it `step` as well, so a browser refuses to submit any form whose
+   * number is off the grid `min + k * step` - and says nothing, because the
+   * input it would point at is hidden. kilna's weekly budget (min 0.01, step
+   * 1) would not take 15. `step` here is what the arrows change the number
+   * by, not a rule about which numbers are allowed, so the hidden input takes
+   * any. Set again whenever React writes `step` back, which it does only
+   * when the prop changes - and so does this callback. */
+  const anyStep = useCallback(
+    (input: HTMLInputElement | null) => input?.setAttribute('step', 'any'),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-run when React rewrites the attribute
+    [props.step, props.min],
+  )
   return (
-    <Base.Root {...root} locale={language} className={cn('inline-flex items-center gap-2', className)}>
+    <Base.Root {...root} inputRef={anyStep} locale={language} className={cn('inline-flex items-center gap-2', className)}>
       <Base.Group
         className={cn(
           fieldClasses,
           'flex h-control items-stretch overflow-hidden p-0',
           // The group carries the field's clothes, so the focus ring belongs
           // to the whole control rather than to the bare input inside it.
-          'focus-within:outline-2 focus-within:outline-offset-0 focus-within:outline-accent',
+          'focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent',
         )}
       >
         {!hideStepper && (
-          <Base.Decrement className={cn(stepperButton, 'border-r border-line')} aria-hidden>
+          <Base.Decrement className={cn(stepperButton, 'border-r border-line')} {...unannounced}>
             <svg viewBox="0 0 16 16" className="size-3.5">
               <path d="M4 8h8" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
             </svg>
@@ -140,7 +158,7 @@ export function NumberField({
         />
 
         {!hideStepper && (
-          <Base.Increment className={cn(stepperButton, 'border-l border-line')} aria-hidden>
+          <Base.Increment className={cn(stepperButton, 'border-l border-line')} {...unannounced}>
             <svg viewBox="0 0 16 16" className="size-3.5">
               <path d="M8 4v8M4 8h8" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
             </svg>

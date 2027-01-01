@@ -40,15 +40,15 @@ import { Chip } from './chip'
 export const tagInputVariants = cva(
   cn(
     fieldClasses,
-    'flex flex-wrap items-center gap-1 py-1',
-    'focus-within:outline-2 focus-within:outline-offset-0 focus-within:outline-accent',
+    'flex flex-wrap items-center gap-1',
+    'focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-accent',
   ),
   {
     variants: {
       size: {
-        sm: 'min-h-8 text-xs',
-        md: 'min-h-9',
-        lg: 'min-h-10 text-base',
+        sm: 'py-control-sm text-xs',
+        md: 'py-control',
+        lg: 'py-control-lg text-base',
       },
     },
     defaultVariants: { size: 'md' },
@@ -57,24 +57,20 @@ export const tagInputVariants = cva(
 
 /* The box inside the box.
  *
- * `min-h-*` on the container sets a floor; the input inside it has a height of
- * its own, and that is what a reader actually sees. A size that moved only the
- * container moved nothing - measured, `sm` and `md` both came out 38px tall,
- * because the input was `h-7` in all three and its padding decided the rest.
- *
- * `tailwind-merge` does not rescue this either: `h-7` and `min-h-8` are not
- * the same property, so both survive and the fixed height wins. The two have
- * to be declared together.
+ * It is 24px in every size, which is the line `py-control` counts on: the size
+ * is the row the field stands on, and the space around the line makes it. A
+ * chip is lower than that, so it is the box that says how tall a line is, and
+ * a field with chips in it is no taller than one without.
  */
 const tagInputBoxVariants = cva(
   // 16px under a finger, for the reason `fieldClasses` gives.
-  'w-auto min-w-24 flex-1 bg-transparent px-1 pointer-coarse:text-lg text-text outline-none placeholder:text-faint',
+  'h-6 w-auto min-w-24 flex-1 bg-transparent px-1 pointer-coarse:text-lg text-text outline-none placeholder:text-faint',
   {
     variants: {
       size: {
-        sm: 'h-6 text-xs',
-        md: 'h-7 text-sm',
-        lg: 'h-8 text-base',
+        sm: 'text-xs',
+        md: 'text-sm',
+        lg: 'text-base',
       },
     },
     defaultVariants: { size: 'md' },
@@ -101,7 +97,8 @@ export interface TagInputProps extends VariantProps<typeof tagInputVariants> {
   removeLabel: (tag: string) => string
   /** Cap on how many tags may be added. */
   max?: number
-  /** Dims the field and stops it taking input or removing tags. */
+  /** Dims the field and stops it taking input or removing tags: the tags are
+   * drawn without their crosses. */
   disabled?: boolean
   /** Drawn after the input, inside the box - a counter, a hint. */
   children?: ReactNode
@@ -115,8 +112,8 @@ export function TagInput({
   onValueChange,
   placeholder,
   removeLabel,
-  max,
-  disabled,
+  max = Infinity,
+  disabled = false,
   size,
   children,
   className,
@@ -125,7 +122,7 @@ export function TagInput({
 }: TagInputProps) {
   const [draft, setDraft] = useState('')
 
-  const full = max !== undefined && value.length >= max
+  const full = value.length >= max
 
   const commit = useCallback(
     (raw: string) => {
@@ -156,17 +153,29 @@ export function TagInput({
 
   return (
     <div
-      className={cn(tagInputVariants({ size }), disabled && 'pointer-events-none opacity-50', className)}
+      data-disabled={disabled ? '' : undefined}
+      className={cn(
+        tagInputVariants({ size }),
+        'data-disabled:pointer-events-none data-disabled:opacity-50',
+        className,
+      )}
     >
-      {value.map((tag) => (
-        <Chip
-          key={tag}
-          removeLabel={removeLabel(tag)}
-          onRemove={() => onValueChange(value.filter((entry) => entry !== tag))}
-        >
-          {tag}
-        </Chip>
-      ))}
+      {value.map((tag) =>
+        // No cross while disabled. It used to be drawn and kept from the
+        // pointer alone, so Tab still reached it and Enter took the tag away
+        // from a field that said it could not be changed.
+        disabled ? (
+          <Chip key={tag}>{tag}</Chip>
+        ) : (
+          <Chip
+            key={tag}
+            removeLabel={removeLabel(tag)}
+            onRemove={() => onValueChange(value.filter((entry) => entry !== tag))}
+          >
+            {tag}
+          </Chip>
+        ),
+      )}
       <input
         id={id}
         value={draft}
