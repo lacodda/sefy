@@ -1448,6 +1448,7 @@ pub fn fill(vault: &Vault, args: FillArgs) -> Result<()> {
         let position = format!("{}/{total}", index + 1);
 
         if index + 1 < total {
+            let _taken_back = crate::interrupt::takes_back(&value)?;
             clipboard.put(&value)?;
             print!("{position} {label} is on the clipboard; paste it, then press Enter ");
             flush_stdout();
@@ -1467,7 +1468,7 @@ pub fn fill(vault: &Vault, args: FillArgs) -> Result<()> {
                 println!("{position} {label} is on the clipboard");
             }
             flush_stdout();
-            let hold = clipboard.hold(&value, clear_after)?;
+            let hold = output::hold(clipboard, &value, clear_after)?;
             if hold.cleared {
                 println!("clipboard cleared");
             }

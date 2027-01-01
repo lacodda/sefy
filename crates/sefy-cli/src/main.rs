@@ -19,6 +19,7 @@ mod diff;
 mod doctor;
 mod editor;
 mod environment;
+mod interrupt;
 mod launch;
 mod picker;
 mod qr;

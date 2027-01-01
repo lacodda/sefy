@@ -56,8 +56,13 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 anyhow = "1"
 # Default features off: `image-data` pulls in an image codec for copying
-# pictures, and sefy only ever copies text.
-arboard = { version = "3.7", default-features = false }
+# pictures, and sefy only ever copies text. `wayland-data-control` reaches the
+# clipboard of a Wayland desktop that has no X server to go through; where the
+# desktop does not offer it, the crate falls back to X11 by itself.
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
+# Ctrl+C while a secret is on the clipboard, on Unix. `termination`: a closed
+# terminal and a `kill` count as well.
+ctrlc = { version = "3.5", features = ["termination"] }
 # The agent's socket: a Unix domain socket or a named pipe behind one blocking
 # API, with no async runtime. Writing it by hand would mean unsafe FFI in the
 # one crate that forbids it.

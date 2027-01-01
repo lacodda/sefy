@@ -65,9 +65,8 @@ error: fill waits for Enter between fields, and input is not a terminal
 take one field at a time with: sefy get 1 --field NAME --stdout
 ```
 
-If input closes part-way through, the field on the clipboard is taken back off
-before sefy stops. Interrupting with Ctrl+C is the one way to leave a field
-there: sefy has no chance to act on it.
+If input closes part-way through, or you stop it with Ctrl+C, the field on the
+clipboard is taken back off before sefy ends.
 
 ## Related
 

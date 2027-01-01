@@ -40,11 +40,18 @@ pub fn out(text: std::fmt::Arguments<'_>) {
 /// Puts a secret on the clipboard, and takes it back off after `seconds`.
 ///
 /// Zero seconds means leaving it there until something else overwrites it.
+/// Interrupted before the time is up, it is taken back then and there.
 /// How it is put there - marked so that no clipboard history keeps it, held
 /// by this process where the desktop needs that - is the core's
 /// (`sefy_core::clipboard`), shared with the desktop app.
 pub fn to_clipboard(value: &str, seconds: u64) -> Result<Held> {
-    Ok(open_clipboard()?.hold(value, seconds)?)
+    hold(open_clipboard()?, value, seconds)
+}
+
+/// The same, on a clipboard already open.
+pub fn hold(clipboard: Clipboard, value: &str, seconds: u64) -> Result<Held> {
+    let _taken_back = crate::interrupt::takes_back(value)?;
+    Ok(clipboard.hold(value, seconds)?)
 }
 
 /// Reaches the clipboard, or says how to do without it.

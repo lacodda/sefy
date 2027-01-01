@@ -2,43 +2,40 @@
 //!
 //! These write to the real clipboard of the machine they run on, which would
 //! throw away whatever a person running `cargo test` had copied - so they are
-//! ignored by default and CI runs them on its Windows runner:
+//! ignored by default and CI runs them, on Windows, on macOS, and on Linux
+//! under X11 and under Wayland:
 //!
 //!     cargo test -p sefy-core --features clipboard --test clipboard -- --ignored --test-threads=1
 //!
 //! One at a time: the clipboard is one object for the whole desktop.
 
-#![cfg(all(windows, feature = "clipboard"))]
+#![cfg(feature = "clipboard")]
 
-use sefy_core::clipboard::Clipboard;
+mod outsider;
+
+use sefy_core::clipboard::{Clipboard, Held};
+use std::time::{Duration, Instant};
 
 const SECRET: &str = "not-a-real-secret: correct horse battery staple";
 
-/// Whether the clipboard currently carries the registered format `name`.
-fn carries(name: &str) -> bool {
-    let format = clipboard_win::register_format(name).expect("the format registers");
-    clipboard_win::raw::is_format_avail(format.get())
-}
-
 #[test]
 #[ignore = "writes to the system clipboard"]
-fn a_secret_on_the_clipboard_is_kept_out_of_its_history_and_the_cloud() {
+fn a_secret_can_be_pasted_and_says_that_it_is_one() {
     let mut clipboard = Clipboard::open().unwrap();
     clipboard.put(SECRET).unwrap();
     assert!(clipboard.holds(SECRET));
+    assert_eq!(outsider::paste().as_deref(), Some(SECRET));
 
-    // What Win+V and the cloud clipboard read before they keep a copy, and
-    // what clipboard managers read before they watch it. Without them the
-    // secret outlives "clipboard cleared" in the history, and leaves the
-    // machine with the cloud clipboard.
-    for format in
-        ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard", "ExcludeClipboardContentFromMonitorProcessing"]
-    {
-        assert!(carries(format), "a copied secret does not carry {format}");
+    // Without the marks the secret outlives "clipboard cleared" in whatever
+    // history the desktop keeps, and on Windows leaves the machine with the
+    // cloud clipboard.
+    for mark in outsider::MARKS {
+        assert!(outsider::carries(mark), "a copied secret does not carry {mark}");
     }
 
     assert!(clipboard.take_back(SECRET));
     assert!(!clipboard.holds(SECRET));
+    assert_eq!(outsider::paste(), None);
 }
 
 #[test]
@@ -48,20 +45,40 @@ fn taking_back_leaves_what_the_person_copied_since() {
     clipboard.put(SECRET).unwrap();
 
     // Somebody copies something else before the wait is over.
-    clipboard_win::set_clipboard_string("a shopping list").unwrap();
+    outsider::copy("a shopping list");
+    assert!(outsider::comes_to_hold(Some("a shopping list")));
 
     assert!(!clipboard.take_back(SECRET));
-    assert_eq!(clipboard_win::get_clipboard_string().unwrap(), "a shopping list");
+    assert_eq!(outsider::paste().as_deref(), Some("a shopping list"));
 }
 
 #[test]
 #[ignore = "writes to the system clipboard"]
-fn a_hold_takes_the_secret_back_when_it_ends() {
-    let held = Clipboard::open().unwrap().hold(SECRET, 1).unwrap();
-    assert!(held.cleared);
-    assert!(!Clipboard::open().unwrap().holds(SECRET));
+fn a_hold_lasts_as_long_as_it_was_told_to() {
+    let started = Instant::now();
+    let hold = std::thread::spawn(|| Clipboard::open().unwrap().hold(SECRET, 3).unwrap());
+    assert!(outsider::comes_to_hold(Some(SECRET)), "a held secret cannot be pasted");
+
+    assert_eq!(hold.join().unwrap(), Held { cleared: true });
+    // On Wayland the crate's own deadline is over before it began.
+    assert!(started.elapsed() >= Duration::from_secs(3), "let go after {:?}", started.elapsed());
+    assert!(outsider::comes_to_hold(None), "the hold is over and the secret is still there");
 }
 
+#[test]
+#[ignore = "writes to the system clipboard"]
+fn a_hold_does_not_take_back_what_it_did_not_put_there() {
+    let hold = std::thread::spawn(|| Clipboard::open().unwrap().hold(SECRET, 4).unwrap());
+    assert!(outsider::comes_to_hold(Some(SECRET)));
+
+    outsider::copy("a shopping list");
+    assert_eq!(hold.join().unwrap(), Held { cleared: false });
+    assert_eq!(outsider::paste().as_deref(), Some("a shopping list"));
+}
+
+/// Where the clipboard keeps the value itself. On Linux somebody has to serve
+/// it, so there a hold of zero seconds is a long one.
+#[cfg(not(target_os = "linux"))]
 #[test]
 #[ignore = "writes to the system clipboard"]
 fn a_hold_of_zero_seconds_leaves_the_secret_where_it_is() {

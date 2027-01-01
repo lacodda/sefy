@@ -106,21 +106,19 @@ mod system {
         ///
         /// The platforms differ in more than syntax. On Windows and macOS the
         /// clipboard keeps the value itself, so this sets it, waits and
-        /// clears it. On X11 and Wayland the wait *is* the mechanism: the
-        /// value is served by this process, so it is served for `seconds`
-        /// and then let go.
+        /// clears it. On X11 and Wayland the value is served by whoever put
+        /// it there, so this serves it for `seconds` and then lets go - or
+        /// sooner, when something else has been copied and there is nothing
+        /// left to serve.
         pub fn hold(mut self, value: &str, seconds: u64) -> Result<Held> {
             #[cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))]
             {
-                use arboard::SetExtLinux;
                 // A zero wait means "leave it there" everywhere else, but here
                 // letting go at once would mean it was never pastable at all,
                 // so it becomes a long hold instead.
                 const FOREVER_IN_PRACTICE: u64 = 8 * 60 * 60;
                 let lifetime = if seconds == 0 { FOREVER_IN_PRACTICE } else { seconds };
-                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(lifetime);
-                marked(&mut self.inner).wait_until(deadline).text(value.to_owned()).map_err(unwritable)?;
-                Ok(Held { cleared: true })
+                self.serve(value, std::time::Duration::from_secs(lifetime))
             }
 
             #[cfg(not(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten")))))]
@@ -132,6 +130,38 @@ mod system {
                 std::thread::sleep(std::time::Duration::from_secs(seconds));
                 Ok(Held { cleared: self.take_back(value) })
             }
+        }
+
+        /// Serves `value` to whoever pastes, until `lifetime` is over or
+        /// something else is copied.
+        ///
+        /// The crate can wait for a deadline by itself, and does on X11; on
+        /// Wayland it returns at once instead, and a program that then exits
+        /// takes the value with it. Waiting for a replacement works on both,
+        /// so that is what a thread does, and the deadline is kept here.
+        #[cfg(all(unix, not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))))]
+        fn serve(&mut self, value: &str, lifetime: std::time::Duration) -> Result<Held> {
+            use arboard::SetExtLinux;
+            let (done, replaced) = std::sync::mpsc::channel();
+            let served = Zeroizing::new(value.to_owned());
+            std::thread::spawn(move || {
+                let result = arboard::Clipboard::new()
+                    .and_then(|mut clipboard| marked(&mut clipboard).wait().text(served.as_str().to_owned()));
+                let _ = done.send(result);
+            });
+
+            let held = match replaced.recv_timeout(lifetime) {
+                // Something else is on the clipboard now, or it never got
+                // there.
+                Ok(result) => result.map(|()| Held { cleared: false }).map_err(unwritable),
+                Err(_) => Ok(Held { cleared: self.take_back(value) }),
+            };
+            // The thread ends by itself once it has nothing to serve. Waited
+            // for, so that the desktop has heard of it before the program is
+            // gone, and not for long: a value that could not be taken back is
+            // let go of by the program ending.
+            let _ = replaced.recv_timeout(std::time::Duration::from_secs(1));
+            held
         }
     }
 

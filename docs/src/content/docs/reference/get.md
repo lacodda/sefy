@@ -71,9 +71,13 @@ sefy waits for the timeout before exiting, so the command sits there until the
 secret is taken back off. It clears the clipboard **only if the secret is still
 what is on it** — anything copied in the meantime is left alone.
 
+Done pasting before the time is up? Press Ctrl+C: sefy takes the secret off the
+clipboard and gives you the terminal back. Closing the terminal does the same.
+
 On Linux this works differently, because X11 and Wayland make the *owning
 process* serve the clipboard: sefy keeps serving the value for the timeout and
-then lets go, so the secret disappears when sefy exits either way. There
+then lets go, so the secret disappears when sefy exits either way. It exits
+sooner if you copy something else, since there is nothing left to serve. There
 `--clear-after 0` means "hold it for a long while" rather than "leave it
 forever", since letting go immediately would make the value unpastable.
 

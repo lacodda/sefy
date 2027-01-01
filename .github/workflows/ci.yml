@@ -40,7 +40,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
+    env:
+      CLIPBOARD_TESTS: |
+        cargo test -p sefy-core --features clipboard --test clipboard -- --ignored --test-threads=1
+        cargo test -p sefy --test clipboard -- --ignored --test-threads=1
+        cargo test -p sefy-gui --test clip -- --ignored --test-threads=1
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -53,11 +57,35 @@ jobs:
       # The tests that write to the real clipboard: ignored on a machine where
       # someone may have copied something, run here. One at a time, since the
       # clipboard is one object for the whole desktop.
-      - name: Test the clipboard (Windows)
-        if: runner.os == 'Windows'
+      - name: Test the clipboard
+        if: runner.os != 'Linux'
+        run: ${{ env.CLIPBOARD_TESTS }}
+      # Linux has two clipboards, and a runner has neither: an X server with no
+      # screen, then a Wayland compositor with no screen and no X server to fall
+      # back to.
+      - name: Test the clipboard (X11)
+        if: runner.os == 'Linux'
         run: |
-          cargo test -p sefy-core --features clipboard --test clipboard -- --ignored --test-threads=1
-          cargo test -p sefy-gui --test clip -- --ignored --test-threads=1
+          sudo apt-get install -y xvfb xclip sway wl-clipboard
+          xvfb-run --auto-servernum bash -ec "$CLIPBOARD_TESTS"
+      - name: Test the clipboard (Wayland)
+        if: runner.os == 'Linux'
+        env:
+          WLR_BACKENDS: headless
+          WLR_LIBINPUT_NO_DEVICES: 1
+          WLR_RENDERER: pixman
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          echo 'xwayland disable' > "$XDG_RUNTIME_DIR/sway.conf"
+          sway --config "$XDG_RUNTIME_DIR/sway.conf" > "$XDG_RUNTIME_DIR/sway.log" 2>&1 &
+          for _ in $(seq 50); do
+            socket="$(find "$XDG_RUNTIME_DIR" -name 'wayland-*' -type s -printf '%f')"
+            [ -n "$socket" ] && break
+            sleep 0.2
+          done
+          [ -n "$socket" ] || { cat "$XDG_RUNTIME_DIR/sway.log"; exit 1; }
+          unset DISPLAY
+          WAYLAND_DISPLAY="$socket" bash -ec "$CLIPBOARD_TESTS"
 
   # rust-version is a promise to anyone running `cargo install`. Without a job
   # that actually builds on it, the number silently rots the first time a new

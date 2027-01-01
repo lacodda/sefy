@@ -34,6 +34,9 @@ rpassword.workspace = true
 tempfile.workspace = true
 zeroize.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+ctrlc.workspace = true
+
 [dev-dependencies]
 assert_cmd = "2"
 predicates = "3"
@@ -42,3 +45,8 @@ predicates = "3"
 # entry rasterized from the same master - leaves a container that is perfectly
 # well-formed. Default features off, `png` on: nothing else is read here.
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+# The clipboard as another program sees it, for the tests that look at it from
+# outside. arboard already builds it.
+[target.'cfg(windows)'.dev-dependencies]
+clipboard-win = "5.4"

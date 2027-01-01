@@ -2,11 +2,12 @@
 //!
 //! Like the core's clipboard tests these write to the clipboard of the
 //! machine they run on, so they are ignored by default and CI runs them on
-//! its Windows runner:
+//! every system:
 //!
 //!     cargo test -p sefy-gui --test clip -- --ignored --test-threads=1
 
-#![cfg(windows)]
+#[path = "../../../crates/sefy-core/tests/outsider/mod.rs"]
+mod outsider;
 
 use sefy_core::clipboard::Clipboard;
 use sefy_gui::clip::Clip;
@@ -57,10 +58,11 @@ fn a_second_copy_replaces_the_first_and_is_the_one_taken_back() {
 fn what_the_person_copied_since_is_left_alone() {
     let clip = Clip::start();
     clip.put(Zeroizing::new(SECRET.to_owned()), Duration::from_secs(60)).unwrap();
-    clipboard_win::set_clipboard_string("a shopping list").unwrap();
+    outsider::copy("a shopping list");
+    assert!(outsider::comes_to_hold(Some("a shopping list")));
 
     clip.take_back();
-    assert_eq!(clipboard_win::get_clipboard_string().unwrap(), "a shopping list");
+    assert_eq!(outsider::paste().as_deref(), Some("a shopping list"));
 }
 
 #[test]
