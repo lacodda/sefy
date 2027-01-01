@@ -245,7 +245,7 @@ jobs:
           export PASSWORD='made up words' SECRET='not a real secret'
           sefy="target/$PROGRAMS/release/sefy"
           "$sefy" --password-env PASSWORD init
-          "$sefy" --password-env PASSWORD add login mail someone --item-password-env SECRET
+          "$sefy" --password-env PASSWORD add login mail --login someone --item-password-env SECRET
           echo "$PASSWORD" | "$RUNNER_TEMP/reader/bin/python" tools/open-vault.py "$SEFY_VAULT" | grep -F "$SECRET"
       - name: Build the desktop app
         working-directory: gui
