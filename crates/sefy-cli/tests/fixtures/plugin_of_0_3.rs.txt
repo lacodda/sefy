@@ -1,0 +1,119 @@
+//! A transport written from the 0.3.0 documentation, and frozen there.
+//!
+//! Version 1 of the protocol was a promise to plugin authors from the day it
+//! was described. This is one such author: they read the page of that day, took
+//! it at its word and never looked again. So what it accepts is what the page
+//! said - these two invocations, this request with these three fields and
+//! nothing beside them - and it refuses the rest, the way a program with a
+//! strict JSON library does.
+//!
+//! If a change to sefy makes this plugin fail, the change breaks the protocol.
+//! The answer is a version 2 beside it, never an edit here.
+//!
+//! Compiled with rustc by `tests/plugin_protocol.rs`; not part of any crate.
+//! The "remote" is a file named after the vault in the directory the plugin is
+//! in, and the sentinel files `fails`, `complains` and `silent` there choose
+//! how it answers.
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["--manifest"] => {
+            println!(
+                r#"{{"protocol_version": 1, "name": "shelf", "version": "0.1.0", "description": "Keeps a vault on a shelf", "operations": ["push", "pull"]}}"#
+            );
+            ExitCode::SUCCESS
+        }
+        ["run"] => run(),
+        ref other => refuse(&format!("called with {other:?}, which 0.3.0 never did")),
+    }
+}
+
+fn run() -> ExitCode {
+    let mut request = String::new();
+    std::io::stdin().read_to_string(&mut request).unwrap();
+    let Some((operation, file, name)) = read(&request) else {
+        return refuse(&format!("a request 0.3.0 would not have sent: {request}"));
+    };
+
+    let home = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
+    if home.join("fails").exists() {
+        return refuse("the shelf is out of reach");
+    }
+    if home.join("complains").exists() {
+        println!(r#"{{ "error": "no room on the shelf" }}"#);
+        return ExitCode::SUCCESS;
+    }
+
+    let kept = home.join(format!("{name}.kept"));
+    let (from, to): (&Path, &Path) = if operation == "push" { (&file, &kept) } else { (&kept, &file) };
+    if let Err(error) = std::fs::copy(from, to) {
+        return refuse(&format!("{}: {error}", from.display()));
+    }
+    if !home.join("silent").exists() {
+        println!(r#"{{"message":"{operation}ed {name}"}}"#);
+    }
+    ExitCode::SUCCESS
+}
+
+fn refuse(reason: &str) -> ExitCode {
+    eprintln!("{reason}");
+    ExitCode::FAILURE
+}
+
+/// The request as the page shows it: an object with `operation`, `file` and
+/// `name`, each a string, each once, and nothing more.
+fn read(request: &str) -> Option<(String, PathBuf, String)> {
+    let mut rest = request.trim().strip_prefix('{')?;
+    let (mut operation, mut file, mut name) = (None, None, None);
+    loop {
+        let (key, after) = string(rest.trim_start())?;
+        let (value, after) = string(after.trim_start().strip_prefix(':')?.trim_start())?;
+        let slot = match key.as_str() {
+            "operation" => &mut operation,
+            "file" => &mut file,
+            "name" => &mut name,
+            _ => return None,
+        };
+        if slot.replace(value).is_some() {
+            return None;
+        }
+        rest = after.trim_start();
+        match rest.strip_prefix(',') {
+            Some(more) => rest = more,
+            None => break,
+        }
+    }
+    if rest != "}" {
+        return None;
+    }
+    let operation = operation.filter(|operation| operation == "push" || operation == "pull")?;
+    Some((operation, file?.into(), name?))
+}
+
+/// A JSON string at the start of `text`, and what follows it.
+fn string(text: &str) -> Option<(String, &str)> {
+    let text = text.strip_prefix('"')?;
+    let mut value = String::new();
+    let mut characters = text.char_indices();
+    while let Some((at, character)) = characters.next() {
+        match character {
+            '"' => return Some((value, &text[at + 1..])),
+            '\\' => match characters.next()?.1 {
+                'n' => value.push('\n'),
+                't' => value.push('\t'),
+                'u' => {
+                    let code: String = characters.by_ref().take(4).map(|(_, digit)| digit).collect();
+                    value.push(char::from_u32(u32::from_str_radix(&code, 16).ok()?)?);
+                }
+                other => value.push(other),
+            },
+            other => value.push(other),
+        }
+    }
+    None
+}

@@ -104,7 +104,7 @@ shell script, a Python file. It answers two invocations.
 | `name` | Short name, shown in `plugin list`. |
 | `version` | The plugin's own version, for diagnosis. |
 | `description` | Optional single line. |
-| `operations` | Some of `push`, `pull`. |
+| `operations` | Some of `push`, `pull`. Any other word makes the manifest unreadable. |
 | `delete` | Optional. Present, even as `{}`, it says the plugin can delete the copy it holds. `leaves` ends the sentence "What a delete leaves there:", which [`wipe --remote`](/sefy/reference/wipe/#the-remote-copy-too) prints before it asks. |
 
 A manifest that offers nothing at all makes the plugin unusable.
@@ -132,6 +132,20 @@ nothing to say.
 ```
 
 A plugin runs for the duration of one call; nothing here starts a service.
+
+### What will not change
+
+A plugin written to this page keeps working. Version 1 of the protocol has the
+same two invocations, the same three request fields and the same replies it was
+described with in sefy 0.3.0, and every build of sefy is tested against a
+transport written then and against the first one published. What is added is
+added the way `delete` was: in a field of the manifest that an older sefy passes
+over and an older plugin does not have, so that nothing new is ever sent to a
+plugin that did not ask for it. Anything else would be a version 2, accepted
+beside this one.
+
+A plugin finds the environment sefy was started with, less the variables a
+password was passed in.
 
 ### Why the operations are declared
 

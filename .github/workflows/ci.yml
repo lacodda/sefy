@@ -110,6 +110,21 @@ jobs:
       - name: Build on the declared MSRV
         run: cargo check --workspace ${{ steps.msrv.outputs.exclude }} --all-targets --all-features
 
+  # What only programs already out can tell: a vault goes both ways between
+  # this build and the release before it, and a transport works with the sefy of
+  # any other release, back to the first one.
+  published:
+    name: beside the published releases
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build -p sefy -p sefy-plugin-github
+      - run: bash tools/check-published.sh target/debug
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # The npm wrapper unpacks the release archive on the user's machine, from
   # whatever shell npm was started in: each system's own way of doing it is
   # held here, Windows above all.
