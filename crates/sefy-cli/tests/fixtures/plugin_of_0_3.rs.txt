@@ -55,7 +55,7 @@ fn run() -> ExitCode {
         return refuse(&format!("{}: {error}", from.display()));
     }
     if !home.join("silent").exists() {
-        println!(r#"{{"message":"{operation}ed {name}"}}"#);
+        println!(r#"{{"message":"{operation}ed to the shelf"}}"#);
     }
     ExitCode::SUCCESS
 }
