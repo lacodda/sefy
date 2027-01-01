@@ -137,7 +137,7 @@ A plugin runs for the duration of one call; nothing here starts a service.
 
 A plugin written to this page keeps working. Version 1 of the protocol has the
 same two invocations, the same three request fields and the same replies it was
-described with in sefy 0.3.0, and every build of sefy is tested against a
+first described with, and every build of sefy is tested against a
 transport written then and against the first one published. What is added is
 added the way `delete` was: in a field of the manifest that an older sefy passes
 over and an older plugin does not have, so that nothing new is ever sent to a

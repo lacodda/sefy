@@ -12,6 +12,8 @@ manifests = ["Cargo.toml", "npm/package.json"]
 # Left as written: decisions record what happened at the time.
 as_written = [
     "docs/adr/",
+    # Which release was the first to carry a transport.
+    "tools/check-published.sh",
 ]
 
 [gate]
@@ -56,15 +58,18 @@ wraps = "sefy"
 
 # The files the tag's release page has to carry: checked after the publish,
 # and against the targets the installers ask for on every commit. The command
-# line and its transports for each system, and the desktop app's own bundle.
+# line and its transports for each system, the desktop app, and what
+# `sefy self-update` reads: the digests, and which version each channel offers.
 [page]
 assets = [
     "sefy-{tag}-x86_64-pc-windows-msvc.zip",
-    "sefy-{tag}-x86_64-unknown-linux-gnu.tar.gz",
+    "sefy-{tag}-x86_64-unknown-linux-musl.tar.gz",
     "sefy-{tag}-aarch64-apple-darwin.tar.gz",
-    "sefy_{version}_x64-setup.exe",
+    "sefy-gui-{tag}-x86_64-pc-windows-msvc.zip",
     "sefy_{version}_amd64.AppImage",
     "sefy_{version}_aarch64.app.tar.gz",
+    "SHA256SUMS",
+    "channels.json",
 ]
 
 # sefy is installed for the owner from the release by tools/install.ps1 and

@@ -2,19 +2,66 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # `next` holds the next major version, and its early builds go out from it.
+    branches: [main, next]
   pull_request:
+  # Once a day, macOS with it.
+  schedule:
+    - cron: '17 6 * * *'
+  # A run GitHub lost cannot be started again; this starts another on the same
+  # commit.
   workflow_dispatch:
+
+# A pull request is checked as it is now. A commit on a branch is checked to the
+# end whatever comes after it: it may be a release, and one cut short looks like
+# a branch nobody checked.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
+# One pass from a release commit to the release: the commit that carries a new
+# number is checked here, and when all of it is green the last job tags it and
+# puts the release out. Any other commit is only checked.
 jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+      version: ${{ steps.due.outputs.version }}
+      tag: ${{ steps.due.outputs.tag }}
+      early: ${{ steps.due.outputs.early }}
+      # GitHub has few machines with macOS, and a push has waited an hour for
+      # one: they take a release, the daily run and whoever asks by hand. An
+      # early build is not made for them.
+      os: >-
+        ${{ (steps.due.outputs.due == 'true' && steps.due.outputs.early != 'true'
+        || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        && '["ubuntu-latest", "windows-latest", "macos-latest"]'
+        || '["ubuntu-latest", "windows-latest"]' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Back past the last release commit, which says whose number it is.
+          fetch-depth: 100
+      # Without a release.toml nothing here is released, only checked.
+      - uses: lacodda/furca@v0.22.0
+        if: hashFiles('release.toml') != ''
+      # A number no tag has, a release commit that says it, and nothing of the
+      # next version since: so a fix pushed over a red release goes out under
+      # the same number, and work on what comes next never does.
+      - name: Is a release due
+        id: due
+        if: hashFiles('release.toml') != ''
+        run: furca release due
+
   lint:
     name: fmt + clippy
     runs-on: ubuntu-latest
@@ -35,26 +82,40 @@ jobs:
 
   test:
     name: test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    needs: plan
+    # GitHub's arm64 machines have a queue that a release has stood in for half
+    # an hour, and its Intel ones are free: a release takes one of those, which
+    # builds for arm64 as well, and a run started again takes the other kind.
+    # The daily run is on arm64, which is what the archive is for.
+    runs-on: >-
+      ${{ matrix.os == 'macos-latest' && needs.plan.outputs.due == 'true'
+      && contains(fromJSON('["1", "3", "5"]'), github.run_attempt) && 'macos-26-intel' || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
     env:
       CLIPBOARD_TESTS: |
         cargo test -p sefy-core --features clipboard --test clipboard -- --ignored --test-threads=1
-        cargo test -p sefy --test clipboard -- --ignored --test-threads=1
+        cargo test -p sefy ${{ matrix.os == 'ubuntu-latest' && '--target x86_64-unknown-linux-musl' || '' }} --test clipboard -- --ignored --test-threads=1
         cargo test -p sefy-gui --test clip -- --ignored --test-threads=1
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'Linux' && 'x86_64-unknown-linux-musl' || '' }}
       - uses: Swatinem/rust-cache@v2
-      - name: Install the webview the desktop app builds against
+      - name: Install the webview the desktop app builds against, and a second C library
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf musl-tools
       - run: cargo test --workspace --all-features
+      # It goes out linked statically, against another C library than the desktop
+      # app is.
+      - name: Test the command line as it goes out
+        if: runner.os == 'Linux'
+        run: cargo test --target x86_64-unknown-linux-musl -p sefy -p sefy-plugin-github -p sefy-plugin-sftp
       # The tests that write to the real clipboard: ignored on a machine where
       # someone may have copied something, run here. One at a time, since the
       # clipboard is one object for the whole desktop.
@@ -113,31 +174,95 @@ jobs:
       - name: Build on the declared MSRV
         run: cargo check --workspace ${{ steps.msrv.outputs.exclude }} --all-targets --all-features
 
-  # What only programs already out can tell: a vault goes both ways between
-  # this build and the release before it, and a transport works with the sefy of
-  # any other release, back to the first one.
-  published:
-    name: beside the published releases
-    runs-on: ubuntu-latest
+  # What a release carries, built and packed on every push: a packaging step that
+  # breaks should break here, not in the release. Each system makes its own.
+  pack:
+    name: pack (${{ matrix.os }})
+    needs: plan
+    runs-on: >-
+      ${{ matrix.os == 'macos-latest' && needs.plan.outputs.due == 'true'
+      && contains(fromJSON('["1", "3", "5"]'), github.run_attempt) && 'macos-26-intel' || matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
+    env:
+      # One archive of the command line for every Linux, linked statically: built
+      # against this runner's C library, it would ask a machine for one as new.
+      # The desktop app is built against the system's webview, and cannot be.
+      PROGRAMS: >-
+        ${{ matrix.os == 'windows-latest' && 'x86_64-pc-windows-msvc'
+        || matrix.os == 'ubuntu-latest' && 'x86_64-unknown-linux-musl' || 'aarch64-apple-darwin' }}
+      WINDOW: >-
+        ${{ matrix.os == 'windows-latest' && 'x86_64-pc-windows-msvc'
+        || matrix.os == 'ubuntu-latest' && 'x86_64-unknown-linux-gnu' || 'aarch64-apple-darwin' }}
+      BUNDLE: >-
+        ${{ matrix.os == 'windows-latest' && '--no-bundle'
+        || matrix.os == 'ubuntu-latest' && '--bundles appimage' || '--bundles app' }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
+      - name: Install the webview the desktop app builds against, and a second C library
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf musl-tools
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: gui/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: gui/pnpm-lock.yaml
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ env.PROGRAMS }}
       - uses: Swatinem/rust-cache@v2
-      - run: cargo build -p sefy -p sefy-plugin-github
-      - run: bash tools/check-published.sh target/debug
+      # The transports ship beside the command line: a release that carries only
+      # sefy would leave `sefy sync` with nothing to call.
+      - name: Build the command line and its transports
+        run: cargo build --release --target "$PROGRAMS" -p sefy -p sefy-plugin-github -p sefy-plugin-sftp
+      # What only programs already out can tell: a vault goes both ways between
+      # this build and the release before it, and a transport works with the sefy
+      # of any other release, back to the first one.
+      - name: Hold it beside the published releases
+        if: runner.os == 'Linux'
+        run: bash tools/check-published.sh "target/$PROGRAMS/release"
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: Build the desktop app
+        working-directory: gui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm tauri build --target "$WINDOW" $BUNDLE
+      - name: Pack them
+        run: |
+          bash tools/pack.sh programs "$PROGRAMS" page
+          bash tools/pack.sh window "$WINDOW" page
+      - uses: actions/upload-artifact@v7
+        with:
+          name: page-${{ matrix.os }}
+          path: page
+          if-no-files-found: error
+          retention-days: 7
+          # The archives are compressed already.
+          compression-level: 0
 
   # The npm wrapper unpacks the release archive on the user's machine, from
   # whatever shell npm was started in: each system's own way of doing it is
   # held here, Windows above all.
   npm:
     name: npm wrapper (${{ matrix.os }})
+    needs: plan
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -172,54 +297,143 @@ jobs:
         run: pnpm build
         working-directory: gui
 
-  # The desktop app's bundles, built the way release.yml builds them, on
-  # every push: a packaging step that breaks should break here, not on the
-  # tag, after the crates have gone out.
-  bundle:
-    name: desktop app (${{ matrix.target }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-            bundles: nsis
-            made: nsis/sefy_*_x64-setup.exe
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-            bundles: appimage
-            made: appimage/sefy_*_amd64.AppImage
-          - os: macos-latest
-            target: aarch64-apple-darwin
-            bundles: app
-            made: macos/sefy.app/Contents/MacOS/sefy-gui
+  # The one check a release waits for: every job above passed, or was skipped on
+  # purpose. A rule held to the jobs themselves is held to their names, and the
+  # first matrix that changes makes GitHub wait for a job that no longer runs.
+  # `needs` alone would not do: a job whose dependency failed is skipped, and a
+  # required check that was skipped counts as passed - so this one runs always,
+  # and says.
+  ci:
+    name: ci
+    if: always()
+    needs: [plan, lint, test, msrv, pack, npm, gui]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          failed="$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key): \(.value.result)"' <<< "$NEEDS")"
+          if [ -n "$failed" ]; then
+            echo "$failed"
+            exit 1
+          fi
+          echo "every job passed"
+
+  # The tag is set here and nowhere else, so it only ever names a commit this
+  # run found green.
+  publish:
+    name: publish
+    needs: [plan, ci]
+    # A fork takes the commits of this repository and not its releases.
+    if: needs.plan.outputs.due == 'true' && !github.event.repository.fork
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # To start publish.yml.
+      actions: write
+    concurrency:
+      group: publish
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      EARLY: ${{ needs.plan.outputs.early }}
     steps:
       - uses: actions/checkout@v7
-      - name: Install the webview the desktop app builds against
-        if: runner.os == 'Linux'
+      # A fix pushed while the release commit was still being checked is a
+      # release of the same number: whichever is green first goes out. A run that
+      # stopped between the tag and the page goes on from there.
+      - name: Is it still due
+        id: still
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-      - uses: pnpm/action-setup@v6
+          tagged="$(git ls-remote origin "refs/tags/$TAG^{}" | cut -f1)"
+          draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || true)"
+          if [ -n "$tagged" ] && { [ "$tagged" != "$GITHUB_SHA" ] || [ "$draft" = false ]; }; then
+            echo "::notice::$TAG went out from another run"
+          else
+            echo "due=true" >> "$GITHUB_OUTPUT"
+          fi
+      # The changelog's section for the version, as it is written there, then
+      # .github/release-notes.md: the checklist ticked once the release has been
+      # through it.
+      - name: Write the release notes
+        if: steps.still.outputs.due == 'true'
+        run: |
+          # Whatever the heading wears before the version, an emoji included.
+          awk -v version="[$VERSION]" '
+            /^## / { inside = index($0, version); next }
+            inside { print }
+          ' CHANGELOG.md > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "CHANGELOG.md has no section for $VERSION" >&2
+            exit 1
+          fi
+          echo >> release-notes.md
+          cat .github/release-notes.md >> release-notes.md
+      - uses: actions/download-artifact@v8
+        if: steps.still.outputs.due == 'true'
         with:
-          package_json_file: gui/package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          check-latest: true
-          cache: pnpm
-          cache-dependency-path: gui/pnpm-lock.yaml
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
-      - name: Install
-        run: pnpm install --frozen-lockfile
-        working-directory: gui
-      - name: Build the desktop app (tauri build)
-        run: pnpm tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
-        working-directory: gui
-      - name: The bundle is where the release looks for it
-        shell: bash
-        run: ls -l target/${{ matrix.target }}/release/bundle/${{ matrix.made }}
+          pattern: page-*
+          path: page
+          merge-multiple: true
+      # Which version each channel offers, for a program that looks for a newer
+      # one of itself. It lies on the page of the latest finished version;
+      # `furca release run` writes it anew when an early build has gone out.
+      - uses: lacodda/furca@v0.22.0
+        if: steps.still.outputs.due == 'true' && env.EARLY != 'true'
+      - name: Say what each channel offers
+        if: steps.still.outputs.due == 'true' && env.EARLY != 'true'
+        run: |
+          if grep -q '^ *"channels.json"' release.toml; then
+            furca release channels --with "$TAG" --json | tee channels.json
+          fi
+      # A draft until every file is on it, whole: what the page says a file is
+      # has to be what was built. A draft an earlier attempt left is not a
+      # release, and goes.
+      - name: Lay out the release page
+        if: steps.still.outputs.due == 'true'
+        run: |
+          (cd page && sha256sum -- * > ../SHA256SUMS && mv ../SHA256SUMS . && cat SHA256SUMS)
+          # Not summed: it is written again with every early build.
+          if [ -f channels.json ]; then mv channels.json page/; fi
+          gh release delete "$TAG" --yes 2> /dev/null || true
+          gh release create "$TAG" page/* --draft --prerelease="$EARLY" --target "$GITHUB_SHA" \
+            --title "$TAG" --notes-file release-notes.md
+          (cd page && sha256sum -- *) | sort > built.txt
+          gh release view "$TAG" --json assets \
+            --jq '.assets[] | "\(.digest | ltrimstr("sha256:"))  \(.name)"' | sort > shown.txt
+          diff built.txt shown.txt
+      - name: Tag the commit
+        if: steps.still.outputs.due == 'true'
+        run: |
+          if [ -z "$(git ls-remote origin "refs/tags/$TAG")" ]; then
+            git -c user.name="$(git log -1 --format=%an)" -c user.email="$(git log -1 --format=%ae)" \
+              tag -a "$TAG" -m "$TAG"
+            git push origin "refs/tags/$TAG"
+          fi
+      # A tag pushed with the workflow's own token starts nothing, so the
+      # registries are asked for by name. They stay in a workflow of their own:
+      # each trusts publish.yml and no other file. An early build goes to none -
+      # there it would be what everybody installs.
+      - name: Send it to the registries
+        if: steps.still.outputs.due == 'true' && env.EARLY != 'true'
+        run: |
+          # The tag is seconds old, and GitHub may not know of it yet.
+          for attempt in 1 2 3 4 5; do
+            if gh workflow run publish.yml --ref "$TAG" -f tag="$TAG"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      # Last, so that a run which stopped before it can be started again. An
+      # early build is never "the latest", which is what the installers bring.
+      - name: Put the release out
+        if: steps.still.outputs.due == 'true'
+        run: |
+          if [ "$EARLY" = true ]; then
+            gh release edit "$TAG" --draft=false --prerelease
+          else
+            gh release edit "$TAG" --draft=false --latest
+          fi

@@ -29,17 +29,22 @@ jobs:
       # Windows alone, by release.toml - so lyrn is installed for either.
       - name: Install lyrn
         if: runner.os != 'Windows'
+        # Downloaded whole and asked for again when the network fails: piped
+        # into sh, an answer of 503 passed this step and stopped the next one
+        # with "lyrn: command not found".
+        shell: bash
         run: |
-          curl -fsSL https://raw.githubusercontent.com/lacodda/lyrn/v2.25.0/tools/install.sh | LYRN_VERSION=v2.25.0 sh
+          curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/install-lyrn.sh" https://raw.githubusercontent.com/lacodda/lyrn/v2.29.0/tools/install.sh
+          LYRN_VERSION=v2.29.0 sh "$RUNNER_TEMP/install-lyrn.sh"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Install lyrn
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $env:LYRN_VERSION = "v2.25.0"
+          $env:LYRN_VERSION = "v2.29.0"
           $env:LYRN_INSTALL_DIR = Join-Path $env:RUNNER_TEMP "lyrn"
           $env:LYRN_NO_PATH = "1"
-          irm https://raw.githubusercontent.com/lacodda/lyrn/v2.25.0/tools/install.ps1 | iex
+          irm -MaximumRetryCount 5 -RetryIntervalSec 5 https://raw.githubusercontent.com/lacodda/lyrn/v2.29.0/tools/install.ps1 | iex
           Add-Content $env:GITHUB_PATH $env:LYRN_INSTALL_DIR
       - name: Check the shopfronts
         run: lyrn check

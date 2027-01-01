@@ -19,7 +19,7 @@ const transports = windows
 const NAME = "sefy-vX.Y.Z-test-target";
 const ARCHIVE = windows ? "archive.zip" : "archive.tar.gz";
 
-// A directory with an archive in it laid out as release.yml lays one out: a
+// A directory with an archive in it laid out as tools/pack.sh lays one out: a
 // single directory holding the binary and its neighbours.
 function releaseArchive() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sefy-npm-"));
@@ -29,8 +29,8 @@ function releaseArchive() {
   for (const transport of transports) fs.writeFileSync(path.join(inside, transport), transport);
   fs.writeFileSync(path.join(inside, "LICENSE"), "the licence");
   fs.writeFileSync(path.join(inside, "README.md"), "the readme");
-  // bsdtar writes zip when told to by the suffix (-a); release.yml makes the
-  // zip with Compress-Archive, which this test must not depend on.
+  // bsdtar writes zip when told to by the suffix (-a); tools/pack.sh makes
+  // the zip with 7-Zip, which this test must not depend on.
   const flags = windows ? ["-a", "-cf", ARCHIVE, NAME] : ["-czf", ARCHIVE, NAME];
   const made = spawnSync(systemTar(), flags, { cwd: dir });
   assert.equal(made.status, 0, `cannot make the archive: ${made.stderr}`);
@@ -109,12 +109,9 @@ test("unpacking does not go through the module path PowerShell 7 leaves behind",
   fs.mkdirSync(archiveModule);
   fs.writeFileSync(
     path.join(archiveModule, "Microsoft.PowerShell.Archive.psm1"),
-    [
-      "function Expand-Archive { throw 'the Archive module of another PowerShell' }",
-      "function Compress-Archive { throw 'the Archive module of another PowerShell' }",
-      "Export-ModuleMember -Function Expand-Archive, Compress-Archive",
-      "",
-    ].join("\r\n"),
+    ["Expand", "Compress"]
+      .map((verb) => `function ${verb}-Archive { throw 'the Archive module of another PowerShell' }\r\n`)
+      .join(""),
   );
 
   withEnv({ PSModulePath: modules }, () => unpack(dir, ARCHIVE, NAME));

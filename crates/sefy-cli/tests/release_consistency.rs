@@ -324,11 +324,15 @@ fn is_desktop_app(member: &str) -> bool {
 
 #[test]
 fn every_binary_the_workspace_builds_reaches_the_release() {
-    // A crate added to the workspace does not add itself to the release
-    // workflow, and nothing fails when it is missing: the tag goes out, the
-    // archive is one file short, and whoever downloads it finds `sefy sync`
-    // with no transport to call.
-    let workflow = read(".github/workflows/release.yml");
+    // A crate added to the workspace does not add itself to the release, and
+    // nothing fails when it is missing: the release goes out, the archive is one
+    // file short, and whoever downloads it finds `sefy sync` with no transport to
+    // call.
+    let workflow = read(".github/workflows/ci.yml");
+    let build = workflow.lines().find(|line| line.contains("cargo build --release")).expect("ci.yml builds a release");
+    let packing = read("tools/pack.sh");
+    let packed =
+        packing.lines().find(|line| line.trim().starts_with("for program in ")).expect("pack.sh packs programs");
 
     let binaries: Vec<String> = workspace_members()
         .into_iter()
@@ -347,12 +351,9 @@ fn every_binary_the_workspace_builds_reaches_the_release() {
         let manifest = format!("{member}/Cargo.toml");
         let package = manifest_field(&manifest, "[package]", "name");
         let binary = manifest_field(&manifest, "[[bin]]", "name");
-        assert!(
-            workflow.contains(&format!("-p {package}")),
-            "release.yml does not build {package}; the release would ship without it"
-        );
-        assert!(workflow.contains(&format!("{binary}.exe")), "release.yml does not package {binary}.exe for Windows");
-        assert!(workflow.contains(&format!("release/{binary}\"")), "release.yml does not package {binary} for Unix");
+        let named = |line: &str, name: &str| line.split([' ', ';']).any(|word| word == name);
+        assert!(named(build, &package), "ci.yml does not build {package}; the release would ship without it");
+        assert!(named(packed, &binary), "tools/pack.sh does not pack {binary}");
     }
 }
 
@@ -382,12 +383,11 @@ fn tauri_field(key: &str) -> String {
 #[test]
 fn the_desktop_app_reaches_the_release_and_both_installers() {
     // Kept out of the archive check above, the window still has to ship: a
-    // release whose installers fetch a bundle nobody built fails for every
-    // new user, and one that builds a bundle no installer fetches leaves the
-    // window on the release page and off every machine. The names are
-    // Tauri's - `<productName>_<version>_<arch>` - and the executable inside
-    // is the crate's binary, which must not be `sefy`: on Linux and macOS the
-    // two programs would share one name on PATH.
+    // release whose installers fetch a file nobody built fails for every new
+    // user, and one that builds a file no installer fetches leaves the window on
+    // the release page and off every machine. The executable is the crate's
+    // binary, which must not be `sefy`: the two lie in one directory on Windows,
+    // and share one PATH elsewhere.
     let product = tauri_field("productName");
     let binary = tauri_field("mainBinaryName");
     assert_eq!(product, "sefy");
@@ -398,27 +398,49 @@ fn the_desktop_app_reaches_the_release_and_both_installers() {
     );
     assert_ne!(binary, "sefy", "the window would take the command line's name");
 
-    let windows = format!("{product}_${{version}}_x64-setup.exe");
-    let linux = format!("{product}_${{version}}_amd64.AppImage");
-    let macos = format!("{product}_${{version}}_aarch64.app.tar.gz");
-
-    let release = read(".github/workflows/release.yml");
-    assert!(release.contains("tauri build"), "release.yml never builds the desktop app");
-    for name in [&windows, &linux, &macos] {
-        assert!(release.contains(name.as_str()), "release.yml does not put {name} on the release");
-    }
-
     let ci = read(".github/workflows/ci.yml");
-    assert!(ci.contains("tauri build"), "ci.yml never builds the bundles, so packaging breaks first on the tag");
+    assert!(ci.contains("tauri build"), "ci.yml never builds the desktop app, so packaging breaks first in a release");
 
-    let powershell = read("tools/install.ps1");
-    assert!(powershell.contains(&windows), "install.ps1 does not fetch {windows}");
-    assert!(powershell.contains(&format!("{binary}.exe")), "install.ps1 does not check the {binary}.exe it installed");
+    // Every name as release.toml has it, whatever a file calls its version.
+    let named = |file: &str| {
+        ["${version}", "$version", "${VERSION}", "{version}"]
+            .iter()
+            .fold(read(file), |text, variable| text.replace(variable, "{v}"))
+            .replace("{tag}", "v{v}")
+            .replace("$TAG", "v{v}")
+            .replace("$tag", "v{v}")
+            .replace("$target", "x86_64-pc-windows-msvc")
+    };
+    let windows = format!("{binary}-v{{v}}-x86_64-pc-windows-msvc");
+    let linux = format!("{product}_{{v}}_amd64.AppImage");
+    let macos = format!("{product}_{{v}}_aarch64.app.tar.gz");
+    let everywhere = ["release.toml", "tools/pack.sh", "crates/sefy-core/src/update.rs"];
+    let installers = [("tools/install.ps1", &windows), ("tools/install.sh", &linux), ("tools/install.sh", &macos)];
+    for (file, name) in
+        everywhere.into_iter().flat_map(|file| [(file, &windows), (file, &linux), (file, &macos)]).chain(installers)
+    {
+        assert!(named(file).contains(name.as_str()), "{file} does not name {name}");
+    }
+}
 
-    // The installer spells the variable in capitals, as shell scripts do.
-    let shell = read("tools/install.sh").replace("${VERSION}", "${version}");
-    for name in [&linux, &macos] {
-        assert!(shell.contains(name.as_str()), "install.sh does not fetch {name}");
+#[test]
+fn an_update_asks_for_what_a_release_carries() {
+    // The program that updates itself is the one before the release that breaks
+    // this, and it finds out on every machine that has it.
+    let page = read("release.toml").replace("{tag}", "v{version}");
+    let updater = read("crates/sefy-core/src/update.rs");
+    let assets: Vec<&str> = page
+        .split_once("assets = [")
+        .and_then(|(_, rest)| rest.split_once(']'))
+        .expect("release.toml lists the files of a release")
+        .0
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .collect();
+    assert!(assets.len() >= 8, "found {assets:?}");
+    for asset in assets {
+        assert!(updater.contains(&format!("\"{asset}\"")), "the updater does not know of {asset}");
     }
 }
 
@@ -427,22 +449,29 @@ fn every_crate_that_is_published_is_named_in_the_publish_workflow() {
     // Same trap on the crates.io side, and just as quiet: the tag publishes
     // what the workflow lists, not what the workspace holds.
     let workflow = read(".github/workflows/publish.yml");
+    let published: Vec<&str> = workflow
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("for crate in ")?.strip_suffix("; do"))
+        .expect("publish.yml goes through the crates")
+        .split(' ')
+        .collect();
 
     for member in workspace_members() {
         // The crate's published name, which need not match its directory.
         let name = manifest_field(&format!("{member}/Cargo.toml"), "[package]", "name");
         if unpublished(&member) {
             assert!(
-                !workflow.contains(&format!("--package {name}")),
+                !published.contains(&name.as_str()),
                 "publish.yml publishes {name}, whose manifest says it is never published"
             );
             continue;
         }
         assert!(
-            workflow.contains(&format!("--package {name}")),
+            published.contains(&name.as_str()),
             "publish.yml never publishes {name}; a release would leave it behind on crates.io"
         );
     }
+    assert_eq!(published[0], "sefy-core", "the rest depend on the library");
 }
 
 #[test]
@@ -455,35 +484,6 @@ fn the_installers_place_the_transports_the_release_carries() {
         let text = read(file);
         assert!(text.contains(marker), "{file} never looks for {marker}, so a transport in the archive is discarded");
         assert!(text.contains("plugins"), "{file} does not install anything into sefy's plugins directory");
-    }
-}
-
-#[test]
-fn the_installers_name_a_tag_that_exists() {
-    // Both installers fall back to "set SEFY_VERSION to a tag like vX.Y.Z"
-    // when they cannot resolve the latest release. The example goes stale at
-    // every release, and it is read by someone whose install has just failed -
-    // the worst moment to hand them a tag that 404s. Cheap to keep honest:
-    // it is a version, and the manifest already knows which one.
-    let version = workspace_version();
-    for file in ["tools/install.sh", "tools/install.ps1"] {
-        let text = read(file);
-        for (line_no, line) in text.lines().enumerate() {
-            let Some(at) = line.find("a tag like ") else {
-                continue;
-            };
-            let named = line[at + "a tag like ".len()..]
-                .split_whitespace()
-                .next()
-                .unwrap_or("")
-                .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '.');
-            assert_eq!(
-                named,
-                format!("v{version}"),
-                "{file} line {} offers `{named}` as an example tag, but this release is v{version}",
-                line_no + 1
-            );
-        }
     }
 }
 

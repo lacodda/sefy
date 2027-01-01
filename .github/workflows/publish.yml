@@ -1,14 +1,9 @@
 name: Publish
 
-# Triggered by the tag push directly (not the release event): releases here are
-# created by release.yml with GITHUB_TOKEN, and such events do not start other
-# workflows.
-#
-# crates.io now requires Trusted Publishing for this crate, so there is no
-# token path left: a release goes out on its tag or not at all.
+# Started by ci.yml when it puts a release out: the tag is pushed with
+# GITHUB_TOKEN, and such a push starts no workflow by itself. By hand for a tag
+# whose packages did not make it.
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
@@ -24,38 +19,28 @@ jobs:
   # that failed to build should reach no registry at all. Every job below
   # needs this one.
   release:
-    name: Wait for the release
+    name: The release is out
     runs-on: ubuntu-latest
     permissions:
-      actions: read
       contents: read
-    timeout-minutes: 90
     steps:
-      - name: Wait for release.yml on the tag's commit
+      # ci.yml starts this and puts the page out right after.
+      - name: Wait for its page
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          TAG: ${{ inputs.tag }}
         run: |
-          set -euo pipefail
-          sha=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
-          started=$(date +%s)
-          while :; do
-            run=$(gh run list --workflow release.yml --commit "$sha" --limit 1 \
-              --json status,conclusion,url --jq '.[0] // {} | "\(.status // "none") \(.conclusion // "none") \(.url // "-")"')
-            read -r status conclusion url <<< "$run"
-            case "$status/$conclusion" in
-              completed/success) echo "release.yml put $TAG out: $url"; exit 0 ;;
-              completed/*) echo "release.yml ended '$conclusion' for $TAG: $url" >&2; exit 1 ;;
-              none/*)
-                if [ $(( $(date +%s) - started )) -gt 600 ]; then
-                  echo "release.yml has not started for $TAG in ten minutes" >&2
-                  exit 1
-                fi
-                ;;
-            esac
-            sleep 30
+          for attempt in $(seq 40); do
+            draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null || true)"
+            if [ "$draft" = false ]; then
+              echo "$TAG is out"
+              exit 0
+            fi
+            sleep 15
           done
+          echo "$TAG has no release page, or it is still a draft: ci.yml puts it out" >&2
+          exit 1
   crates-io:
     needs: release
     runs-on: ubuntu-latest
@@ -65,63 +50,44 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          ref: ${{ inputs.tag }}
       - uses: dtolnay/rust-toolchain@stable
+      # The first version of each crate goes up by hand, `cargo publish --package
+      # <name>`, and then the crate is connected to this repository on its
+      # Settings page on crates.io: repository lacodda/sefy, workflow
+      # publish.yml. crates.io creates no crate from here, and a crate nobody
+      # connected answers "the provided access token is not valid", which reads
+      # like a token problem and is not one.
       - name: Get a crates.io token (OIDC trusted publishing)
         uses: rust-lang/crates-io-auth-action@v1
         id: auth
-      # Order matters: sefy depends on sefy-core, and crates.io will not accept
-      # a package whose dependency it cannot resolve yet. `--package` twice
-      # rather than a workspace publish, so the order is explicit.
-      - name: Publish sefy-core
-        run: cargo publish --package sefy-core
+      # In order: the rest depend on the library, and crates.io refuses a package
+      # whose dependency it cannot resolve; cargo waits for each to reach the
+      # index before it returns. A version crates.io holds already is skipped, so
+      # a run started again picks up where a publish stopped.
+      - name: Publish what crates.io does not hold yet
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-      # The index does not carry the new version the instant publish returns,
-      # and the next step resolves sefy-core from it. Waiting for the version
-      # to appear beats a fixed sleep that is either too short or wasteful.
-      - name: Wait for sefy-core to appear in the index
         run: |
-          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          for attempt in $(seq 1 30); do
-            if curl -sf "https://crates.io/api/v1/crates/sefy-core/$version" \
-                 -H 'user-agent: sefy-release' > /dev/null; then
-              echo "sefy-core $version is available"
-              exit 0
-            fi
-            echo "attempt $attempt: not indexed yet"
-            sleep 10
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '[.packages[].version] | unique | .[0]')
+          for crate in sefy-core sefy sefy-plugin-github sefy-plugin-sftp; do
+            status=$(curl -s -o /dev/null -w '%{http_code}' -A 'sefy-publish' "https://crates.io/api/v1/crates/$crate/$version")
+            case "$status" in
+              200) echo "$crate $version is on crates.io already" ;;
+              404)
+                if ! curl -sf -A 'sefy-publish' "https://crates.io/api/v1/crates/$crate" > /dev/null; then
+                  echo "::error::crates.io has no crate $crate yet, and nobody to trust for it: publish its first version by hand - cargo publish --package $crate - then name this workflow as its trusted publisher"
+                  exit 1
+                fi
+                cargo publish --package "$crate"
+                ;;
+              *) echo "crates.io answered $status for $crate $version" >&2; exit 1 ;;
+            esac
           done
-          echo "sefy-core $version never appeared in the index" >&2
-          exit 1
-      - name: Publish sefy
-        run: cargo publish --package sefy
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-      # The transports depend on neither of the two above, so their order is
-      # free. Both need two things done by hand once, and this step fails until
-      # they are:
-      #
-      # 1. **The first version goes up manually.** crates.io refuses to create a
-      #    crate from here: "Trusted Publishing tokens do not support creating
-      #    new crates". Run `cargo publish --package <name>` once.
-      # 2. **Trusted Publishing is configured for that crate.** Publishing by
-      #    hand creates the crate but does not connect it to this repository,
-      #    and the next run fails with "the provided access token is not valid
-      #    for crate <name>" — which reads like a token problem and is not one.
-      #    Add the publisher on the crate's Settings page on crates.io:
-      #    repository lacodda/sefy, workflow publish.yml.
-      #
-      # Caught twice: 0.4.0 on step 1, 0.5.0 on step 2.
-      - name: Publish sefy-plugin-github
-        run: cargo publish --package sefy-plugin-github
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-      - name: Publish sefy-plugin-sftp
-        run: cargo publish --package sefy-plugin-sftp
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
 
+  # The wrapper that downloads the binary from the release page - which is why
+  # it waits for the release above.
   npm:
     needs: release
     runs-on: ubuntu-latest
@@ -131,7 +97,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          ref: ${{ inputs.tag }}
       # npm >= 11.5.1 exchanges the OIDC token itself (trusted publishing);
       # provenance is attached automatically.
       - uses: actions/setup-node@v7
@@ -139,9 +105,60 @@ jobs:
           node-version: 24
           check-latest: true
           registry-url: https://registry.npmjs.org
-      # One README for all three pages: npm/package.json has a prepack script
-      # that copies the root file in. Doing it there rather than as a step here
-      # means a hand-run `npm publish` cannot forget it - which is exactly how
-      # 0.1.1 reached npm with no README and a blank page.
-      - run: npm publish
+      # A version npm holds already is skipped. One README for every page of the
+      # package: npm/package.json copies the root file in before it packs, so a
+      # publish by hand cannot forget it.
+      - name: Publish
         working-directory: npm
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "sefy-cli@$version" version > /dev/null 2>&1; then
+            echo "sefy-cli@$version is on npm already"
+          elif ! npm view sefy-cli version > /dev/null 2>&1; then
+            echo "::error::npm has no package sefy-cli yet: publish the first version by hand - npm publish in npm/ - then name this workflow as its trusted publisher"
+            exit 1
+          else
+            npm publish
+          fi
+
+  # winget takes each version as a pull request to microsoft/winget-pkgs, opened
+  # from its owner's account: WINGET_TOKEN is a classic token of that account
+  # with the public_repo scope. Without it the job says so and passes. It updates
+  # a package winget-pkgs already holds: the first version goes in by hand.
+  winget:
+    needs: release
+    runs-on: windows-latest
+    permissions: {}
+    steps:
+      - name: Look for WINGET_TOKEN and for the package in winget-pkgs
+        id: ready
+        shell: bash
+        env:
+          TOKEN: ${{ secrets.WINGET_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          ID: lacodda.sefy
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::notice::WINGET_TOKEN is not set: this version goes to winget by hand"
+            exit 0
+          fi
+          first="${ID:0:1}"
+          at="manifests/${first,,}/${ID/.//}"
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "authorization: Bearer $GH_TOKEN" -H 'user-agent: sefy-publish' \
+            "https://api.github.com/repos/microsoft/winget-pkgs/contents/$at")
+          case "$code" in
+            200) echo "yes=true" >> "$GITHUB_OUTPUT" ;;
+            404) echo "::notice::$ID is not in winget-pkgs yet: its first version goes there by hand" ;;
+            *) echo "winget-pkgs answered $code" >&2; exit 1 ;;
+          esac
+      # A third-party action that is handed the owner's token: pinned to the
+      # commit behind v2, so a moved tag cannot change what runs.
+      - if: steps.ready.outputs.yes == 'true'
+        uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
+        with:
+          identifier: lacodda.sefy
+          # The command line, and not the desktop app beside it on the page.
+          installers-regex: 'sefy-v.+-x86_64-pc-windows-msvc\.zip$'
+          release-tag: ${{ inputs.tag }}
+          token: ${{ secrets.WINGET_TOKEN }}
